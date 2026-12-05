@@ -26,6 +26,10 @@ passed=0
 n=0
 dir=""
 TOKEN="ghp_Zq7mT2vLx9Rk4Nw8""Hc3Bf6Yd1Sa5Pe0Ju2Gi" # gitleaks:allow: made up, never issued by GitHub (the cases need a match)
+# The two markers without a reason, built at run time too (backlog #0-156): written whole, the lines of this file that
+# add them would be bare markers themselves, which secret-scan.sh refuses in the range it scans.
+GL="gitleaks"":allow"
+BL="betterleaks"":allow"
 
 ok()   { echo "  ok: $1"; passed=$((passed+1)); }
 fail() { echo "::error::$1"; failures=$((failures+1)); }
@@ -47,12 +51,14 @@ commit() {
     if [ -z "$2" ]; then git -C "$dir" rm -q "$1"; else printf '%s\n' "$2" > "$dir/$1"; git -C "$dir" add "$1"; fi
     git -C "$dir" commit -qm "change $1"
 }
-# expect <name> <0|1> <text the output must contain> [<from>] — runs the script on <from> (default BASE)..HEAD.
+# expect <name> <0|1|2> <text the output must contain> [<from>] — runs the script on <from> (default BASE)..HEAD;
+# the exit status must be <want> exactly: 1 is what the range brings, 2 a range that could not be scanned (#0-156).
 expect() {
     local name=$1 want=$2 text=$3 from=${4:-$BASE} out rc=0
     out=$(cd "$dir" && "$SCRIPT" "$BETTERLEAKS" "$from" HEAD 2>&1) || rc=$?
     if [ "$want" = 0 ] && [ "$rc" -ne 0 ]; then fail "$name: refused: $out"; return; fi
-    if [ "$want" = 1 ] && [ "$rc" -eq 0 ]; then fail "$name: accepted: $out"; return; fi
+    if [ "$want" != 0 ] && [ "$rc" -eq 0 ]; then fail "$name: accepted: $out"; return; fi
+    if [ "$rc" != "$want" ]; then fail "$name: exit $rc, not $want: $out"; return; fi
     case "$out" in *"$text"*) ;; *) fail "$name: output does not contain '$text': $out"; return ;; esac
     case "$out" in *"$TOKEN"*) fail "$name: the output carries the secret: $out"; return ;; esac
     ok "$name"
@@ -79,6 +85,57 @@ expect "an allowed line in a file named like a commit line is named" 0 "::warnin
 fresh; commit app.txt "nothing secret here"
 out=$(cd "$dir" && "$SCRIPT" "$BETTERLEAKS" "$BASE" HEAD 2>&1) || true
 case "$out" in *"::warning"*) fail "a range without an allow comment warns: $out" ;; *) ok "a range without an allow comment warns nothing" ;; esac
+
+echo "secret-scan.sh: an allow comment carries its reason (backlog #0-156)"
+fresh; commit fixture.txt "token = $TOKEN # $GL"
+expect "a gitleaks marker without its reason" 1 "::error file=fixture.txt::commit"
+expect "a gitleaks marker without its reason is named as such" 1 "without its reason"
+fresh; commit fixture.txt "token = $TOKEN # $BL"
+expect "a betterleaks marker without its reason" 1 "without its reason"
+fresh; commit fixture.txt "token = $TOKEN # $GL:   "
+expect "a marker with an empty reason" 1 "without its reason"
+fresh; commit app.txt "see $GL"
+expect "a bare marker on a line with no finding" 1 "without its reason"
+fresh; commit fixture.txt "x = 1 // gitleaks:allow: a fixture"; commit fixture.txt "x = 2"
+expect "a line with its reason replaced by one without a marker" 0 "No secret"
+fresh; commit fixture.txt "x = 1 // $GL"; BASE=$(git -C "$dir" rev-parse HEAD); commit fixture.txt ""
+expect "a bare marker removed in the range is not one it adds" 0 "No secret"
+fresh; commit fixture.txt "++i; // $GL"
+expect "an added line starting with ++ is not taken for a header" 1 "::error file=fixture.txt::commit"
+fresh; commit "C 0" "token = $TOKEN # $GL"
+expect "a bare marker in a file named like a commit line" 1 "::error file=C 0::commit"
+fresh; commit config.txt "token = $TOKEN"; commit fixture.txt "x # $GL"
+expect "a finding and a bare marker are both reported" 1 "github-pat in commit"
+expect "a bare marker is reported beside a finding" 1 "without its reason"
+
+echo "secret-scan.sh --staged: what git commit would record (backlog #0-156)"
+# expect_staged <name> <0|1|2> <text> — runs the script on the case's staged change
+expect_staged() {
+    local name=$1 want=$2 text=$3 out rc=0
+    out=$(cd "$dir" && "$SCRIPT" "$BETTERLEAKS" --staged 2>&1) || rc=$?
+    if [ "$rc" != "$want" ]; then fail "$name: exit $rc, not $want: $out"; return; fi
+    case "$out" in *"$text"*) ;; *) fail "$name: output does not contain '$text': $out"; return ;; esac
+    case "$out" in *"$TOKEN"*) fail "$name: the output carries the secret: $out"; return ;; esac
+    ok "$name"
+}
+# stage <file> <content> — writes the file and stages it, without committing
+stage() { printf '%s\n' "$2" > "$dir/$1"; git -C "$dir" add "$1"; }
+fresh; stage app.txt "nothing secret here"
+expect_staged "a clean staged change" 0 "No secret in the staged change"
+fresh; stage config.txt "token = $TOKEN"
+expect_staged "a secret staged, redacted, with its file and line" 1 "::error file=config.txt,line=1::github-pat in the staged change"
+fresh; printf 'token = %s\n' "$TOKEN" > "$dir/config.txt"; stage app.txt "x"
+expect_staged "a secret in the working tree but not staged is not the commit's" 0 "No secret in the staged change"
+fresh; commit config.txt "token = $TOKEN"; stage app.txt "x"
+expect_staged "a secret already committed is not the staged change's" 0 "No secret in the staged change"
+fresh; stage fixture.txt "token = $TOKEN # gitleaks:allow: a test fixture"
+expect_staged "a staged finding allowed with its reason" 0 "No secret in the staged change"
+fresh; stage fixture.txt "token = $TOKEN # $GL"
+expect_staged "a staged marker without its reason" 1 "::error file=fixture.txt::the staged change adds a $GL comment without its reason"
+fresh; stage .gitleaks.toml "[allowlist]"
+expect_staged "a staged .gitleaks.toml at the root" 1 "::error file=.gitleaks.toml::.gitleaks.toml would replace"
+out=$(cd "$dir" && "$SCRIPT" "$BETTERLEAKS" --staged extra 2>&1) && rc=0 || rc=$?
+if [ "$rc" -eq 2 ] && [[ "$out" == *"usage:"* ]]; then ok "--staged takes nothing more"; else fail "--staged with an extra argument: $out"; fi
 
 echo "secret-scan.sh: merge commits"
 fresh; git -C "$dir" switch -qc side; commit README "side"; git -C "$dir" switch -q -
@@ -113,13 +170,13 @@ if [ "$rc" -ne 0 ] && [[ "$out" == *"github-pat in commit"* ]]; then ok "a confi
 
 echo "secret-scan.sh: fails closed"
 fresh; commit app.txt "x"
-expect "an all-zero <from> (a new branch, a force-push)" 1 "no range to scan" 0000000000000000000000000000000000000000
-expect "a <from> that is no commit" 1 "is not a commit of this clone" deadbeefdeadbeefdeadbeefdeadbeefdeadbeef
+expect "an all-zero <from> (a new branch, a force-push)" 2 "no range to scan" 0000000000000000000000000000000000000000
+expect "a <from> that is no commit" 2 "is not a commit of this clone" deadbeefdeadbeefdeadbeefdeadbeefdeadbeef
 out=$(cd "$dir" && "$SCRIPT" /nonexistent/betterleaks "$BASE" HEAD 2>&1) && rc=0 || rc=$?
-if [ "$rc" -ne 0 ] && [[ "$out" == *"is not an executable betterleaks"* ]]; then ok "a missing scanner"; else fail "a missing scanner: $out"; fi
+if [ "$rc" -eq 2 ] && [[ "$out" == *"is not an executable betterleaks"* ]]; then ok "a missing scanner"; else fail "a missing scanner: $out"; fi
 printf '#!/bin/sh\nexit 2\n' > "$WORK/broken-scanner"; chmod +x "$WORK/broken-scanner"
 out=$(cd "$dir" && "$SCRIPT" "$WORK/broken-scanner" "$BASE" HEAD 2>&1) && rc=0 || rc=$?
-if [ "$rc" -ne 0 ] && [[ "$out" == *"betterleaks failed (exit 2)"* ]]; then ok "a scanner that fails"; else fail "a scanner that fails: $out"; fi
+if [ "$rc" -eq 2 ] && [[ "$out" == *"betterleaks failed (exit 2)"* ]]; then ok "a scanner that fails"; else fail "a scanner that fails: $out"; fi
 out=$(cd "$dir" && "$SCRIPT" "$BETTERLEAKS" "$BASE" 2>&1) && rc=0 || rc=$?
 if [ "$rc" -eq 2 ] && [[ "$out" == *"usage:"* ]]; then ok "two arguments"; else fail "two arguments: $out"; fi
 
