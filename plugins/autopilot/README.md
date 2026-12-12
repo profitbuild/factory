@@ -9,8 +9,9 @@ profiles live here; what is the product's stays in the product.
 A product keeps **a pinned copy of this directory** in its own tree, `plugins/autopilot/`, and checks it in CI
 (backlog #0-349 step 5b). The guards refuse a plugin that is not the project's own, and the agents read the plugin's
 files by their path in the product, so the copy is what the product's sessions run, and every change to it is in a
-pull request of the product. Installing it from a marketplace waits until the plugin is addressed independently of the
-product's tree (step 8 of the migration, #0-372 AC6).
+pull request of the product. The copy is pinned to a commit of profitbuild/factory, where the plugin's source lives
+(incident-platform backlog #0-351). Installing it from that repository's marketplace instead waits until the plugin is
+addressed independently of the product's tree (incident-platform backlog #0-392).
 
 ## Starting a new product
 

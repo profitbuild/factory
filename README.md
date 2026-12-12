@@ -1,8 +1,8 @@
 # factory
 
-The AI software factory of profitbuild, product-agnostic. Today it holds the dispatcher and the plugin of the build
-agents; the build VM moves here in a later step (incident-platform ADR-0060 D5). A product loads it read-only,
-at a pinned tag; nothing here is specific to one product.
+The AI software factory of profitbuild, product-agnostic. Today it holds the dispatcher, the plugin of the build
+agents and the autopilot plugin (`plugins/autopilot/`); the build VM moves here in a later step (incident-platform
+ADR-0060 D5). A product loads it read-only, at a pinned tag; nothing here is specific to one product.
 
 Decided in [incident-platform](https://github.com/profitbuild/incident-platform), the product it is proven on:
 
