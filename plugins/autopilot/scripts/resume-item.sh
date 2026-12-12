@@ -11,7 +11,7 @@
 # nothing: the tree stays on main.
 #
 # Fixed (backlog #0-215): on resume the picker ran this `git switch` itself, so its Bash had to hold the autopilot's
-# git write rules (`git switch *` matches `git switch -c` too, and `git commit *`, `git push -u origin *` came with it)
+# git write rules (`git switch *`, until #0-391, matches `git switch -c` too, and `git commit *`, `git push -u origin *` came with it)
 # while it reads text an outsider can write (PR titles); a guard of its own could only check the branch's shape, never
 # that it is the branch the owner gave (args.branch). The switch has one right result, so it is code, as the start of
 # an item is (start-item.sh, #0-209), and the picker's Bash is read-only (readonly-bash.sh --picker).

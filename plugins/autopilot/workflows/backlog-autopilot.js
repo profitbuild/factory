@@ -751,7 +751,7 @@ async function main() {
     }
     // The switch to the owner's branch is code (backlog #0-215), as the start of an item is (#0-209): the picker's Bash is
     // read-only (readonly-bash.sh --picker). Fixed: the picker ran `git switch <branch>` itself, so its session held the
-    // autopilot's git write rules (`git switch *` matches `-c` too), and no guard could tell the owner's branch from
+    // autopilot's git write rules (`git switch *`, until #0-391, matches `-c` too), and no guard could tell the owner's branch from
     // another item's. A refusal changes nothing (the tree stays on main) and stops the item at `pick`, recorded and
     // notified, as a picker that failed; the item is the one the branch names.
     resumeId = (ITEM_BRANCH.exec(String(params.branch)) ?? [])[1]

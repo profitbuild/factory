@@ -15,7 +15,7 @@
 # Backlog #0-156 (ADR-0075): the push this allows is scanned first, with the configuration's secretScan.command on
 # <the run's base commit>..refs/heads/<branch>, the commits CI's Secret Scan will read once they are pushed. Both ends
 # are exact (review round 1 of #0-156, sec-5c1e): the start is base_ref's, the commit the LOCK records, never the name
-# origin/<base>, which a local branch called `origin/main` (git switch -c is allowed) would shadow, `refs/heads/` resolving
+# origin/<base>, which a local branch called `origin/main` (made with git switch -c, which the session allowed until #0-391) would shadow, `refs/heads/` resolving
 # before `refs/remotes/`, and an empty range would pass anything. A finding (exit 1) or a scan that
 # cannot run (any other exit) refuses the push: this repository is public, so a secret pushed is published, and the
 # answer is rotating it, not deleting it. The test gate scans the same commits before the panel (run-tests.sh), where the
