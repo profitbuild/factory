@@ -22,10 +22,10 @@ settings deny writes to these paths.
      definition, a core rule or a skill is the plugin's: see the next point), each line
      ending with ` (R-…)` so the next audit can find it; an adjustment for every dimension goes to the product's
      `.ai/rules/review/_calibration.md` (made if it does not exist), never to the plugin's `_common.md`, which is the
-     same for every product and which the product's pinned copy may not change (incident-platform backlog #0-351 AC5);
+     same for every product and which the product's pinned copy may not change (backlog #0-351 AC5);
    - change nothing under the product's `plugins/autopilot/` (an agent definition, a core rule, a skill): it is a copy
      pinned to a commit of the plugin's own repository, whose check fails on any change. Such a recommendation becomes
-     a draft backlog item instead, a change of the plugin there (incident-platform #0-351, #0-394);
+     a draft backlog item instead, a change of the plugin there (backlog #0-351, #0-394);
    - for a recommendation that is a draft backlog item, add it to `BACKLOG.md` with the next free number
      and no `**Autopilot:**` line;
    - append one row per recommendation (every decision, including reject and defer) to
