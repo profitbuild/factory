@@ -96,6 +96,10 @@ fresh; commit fixture.txt "token = $TOKEN # $GL:   "
 expect "a marker with an empty reason" 1 "without its reason"
 fresh; commit app.txt "see $GL"
 expect "a bare marker on a line with no finding" 1 "without its reason"
+# The scan's own script, added whole by a product (incident-platform #0-351 AC6): it names the marker in its comments
+# and messages, and every one of them must carry its colon and a reason's place, or the scan refuses itself.
+fresh; commit secret-scan.sh "$(cat "$SCRIPT")"
+expect "the scan's own script, added whole, is no marker without a reason" 0 "No secret"
 fresh; commit fixture.txt "x = 1 // gitleaks:allow: a fixture"; commit fixture.txt "x = 2"
 expect "a line with its reason replaced by one without a marker" 0 "No secret"
 fresh; commit fixture.txt "x = 1 // $GL"; BASE=$(git -C "$dir" rev-parse HEAD); commit fixture.txt ""
