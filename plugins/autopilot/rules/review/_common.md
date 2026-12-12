@@ -170,5 +170,5 @@ A product's adjustments that apply to every dimension are the product's, not thi
 `.ai/rules/review/_calibration.md`, read from the base branch as a dimension's file is, when the base has one, and
 added there only by `/autopilot:apply-audit` from an accepted audit recommendation (id in parentheses). This file is
 the plugin's core, the same for every product, and a product runs a pinned copy of it whose check fails on any change
-(incident-platform backlog #0-351 AC5, where the one line this section held moved to). A dimension's own adjustments
+(backlog #0-351 AC5, where the one line this section held moved to). A dimension's own adjustments
 stay in the `## Calibration` section of its file.

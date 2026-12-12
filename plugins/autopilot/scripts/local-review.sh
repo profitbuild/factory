@@ -26,7 +26,7 @@ if ! common=$(rule_of plugins/autopilot/rules/review/_common.md .ai/rules/review
    || ! general=$(rule_of .ai/rules/review/general.md); then
     echo '{"ran":false,"reason":"the review rules cannot be read from the base commit"}'; exit 0
 fi
-# The product's adjustments for every dimension (incident-platform backlog #0-351 AC5), when its base has the file.
+# The product's adjustments for every dimension (backlog #0-351 AC5), when its base has the file.
 calibration=$(rule_of .ai/rules/review/_calibration.md) || calibration=""
 # The model gets the rules and the diff on stdin and no tool that can change anything: it only reads.
 out=$( { printf '%s\n%s\n%s\n' "$common" "$calibration" "$general"; echo; echo "=== DIFF for backlog item $item ==="; \
