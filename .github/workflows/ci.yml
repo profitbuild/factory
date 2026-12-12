@@ -35,7 +35,8 @@ jobs:
   test:
     name: Test
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    # 10, not 5: the autopilot plugin's hook tests below take about a minute and a half on a runner.
+    timeout-minutes: 10
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -48,6 +49,12 @@ jobs:
       - name: The dispatcher's tests
         working-directory: dispatcher
         run: node --test
+
+      # The autopilot plugin's hook tests (incident-platform backlog #0-351 step 8a): every guard of an autopilot
+      # session, fed each call as JSON, against a product the test builds itself (#0-351 AC7). bash, git, jq and
+      # python3 are the runner's own. A step of `Test`, so the required check covers it with no change to the ruleset.
+      - name: The autopilot plugin's hook tests
+        run: plugins/autopilot/hooks/test-hooks.sh
 
   test-git-2-43:
     name: Test (git 2.43)
