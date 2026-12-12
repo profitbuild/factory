@@ -1,7 +1,8 @@
 # Review rules common to every dimension
 
 Owned by the maintainer. Agents read this file and never edit it. Every reviewer reads this file and
-the file of its own dimension (the product's, in `.ai/rules/review/`), no other review rule file — except `factory.md`, which
+the file of its own dimension (the product's, in `.ai/rules/review/`), no other review rule file — except the product's
+`.ai/rules/review/_calibration.md` when there is one ("Calibration" below), and `factory.md`, which
 `review-security` and `review-architecture` also read when the diff touches a path of the Owner-only list
 of `.ai/rules/protected-paths.md`: its `FAC-S` rules are security's, its `FAC-A` rules architecture's
 (backlog #0-161). This file and `factory.md` are the plugin's core, `plugins/autopilot/rules/review/` (#0-348 step
