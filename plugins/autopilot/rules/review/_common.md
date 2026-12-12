@@ -165,11 +165,9 @@ In both review rounds of backlog #0-60, three of four reviewers reported runs of
 
 ## Calibration
 
-Project-specific adjustments that apply to every dimension. Added only by `/autopilot:apply-audit` from an
-accepted audit recommendation (id in parentheses).
-- A claim the repository or the gate settles is not `unverified` (R-2026-12-08-02). What a tracked manifest,
-  overlay or config file holds is read with `git grep` and cited as `file:line`: an overlay's patch is the
-  render's input, and CI renders it. A CI result on an "Enforced by" rule is neither a finding nor
-  `unverified`. Outside k8s, what the manifests render is one `outOfScope` line. A library's or framework's
-  runtime behaviour stays `unverified`, as "Your limits" says, even when a test of the change asserts it: the
-  verifier, or the owner, settles it, not the branch's own test. (R-2026-12-08-02, modified)
+A product's adjustments that apply to every dimension are the product's, not this file's: they are in its
+`.ai/rules/review/_calibration.md`, read from the base branch as a dimension's file is, when the base has one, and
+added there only by `/autopilot:apply-audit` from an accepted audit recommendation (id in parentheses). This file is
+the plugin's core, the same for every product, and a product runs a pinned copy of it whose check fails on any change
+(incident-platform backlog #0-351 AC5, where the one line this section held moved to). A dimension's own adjustments
+stay in the `## Calibration` section of its file.

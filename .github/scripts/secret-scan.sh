@@ -96,7 +96,9 @@ report=$work/report.json
 [ "$staged" = true ] || git log -m --format='%x09%H' --name-only -G'leaks.allow' "$from..$to" -- \
     | awk '/^\t[0-9a-f]+$/ { c = substr($0, 2, 12); next } NF { print c "\t" $0 }' | sort -u \
     | while IFS=$'\t' read -r commit file; do
-        echo "::warning file=$file::commit $commit adds or removes a gitleaks:allow comment in $file: read the line and its reason in that commit (backlog #0-109)"
+        # The marker is named with its colon and a reason's place: written bare, this line was itself a marker without a
+        # reason, and the scan refused its own script in a range that adds it whole (incident-platform #0-351 AC6).
+        echo "::warning file=$file::commit $commit adds or removes an allow comment (gitleaks:allow: <reason>) in $file: read the line and its reason in that commit (backlog #0-109)"
     done
 
 # Every line the range (or the staged change) adds with an allow marker and no reason (backlog #0-156), by commit and

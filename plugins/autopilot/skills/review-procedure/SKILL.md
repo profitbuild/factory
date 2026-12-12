@@ -60,7 +60,8 @@ four times in one review, and one stopped reading after a refusal.
 
 ## 2. What to read, and only that
 
-1. `_common.md` and your dimension's file; for security and architecture also `factory.md` when the diff
+1. `_common.md`, the product's `.ai/rules/review/_calibration.md` when the base has one (its adjustments for every
+   dimension, `_common.md`'s "Calibration"), and your dimension's file; for security and architecture also `factory.md` when the diff
    touches a path of the Owner-only list of `.ai/rules/protected-paths.md` (`_common.md` says which of its
    rules are yours). Read them as they are on the base branch, `git show refs/remotes/origin/HEAD:<path>` (origin's
    default branch, the configuration's `baseBranch`, backlog #0-372 AC6; the full name: a local branch or tag called

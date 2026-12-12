@@ -19,7 +19,9 @@ settings deny writes to these paths.
    `chore/audit-2026-11-03-pipeline`: one audit writes a report per target, so the date alone would collide):
    - apply each accepted or modified change exactly as shown, to the target file named in the
      recommendation (an agent definition, or the `## Calibration` section of a rule file), each line
-     ending with ` (R-…)` so the next audit can find it;
+     ending with ` (R-…)` so the next audit can find it; an adjustment for every dimension goes to the product's
+     `.ai/rules/review/_calibration.md` (made if it does not exist), never to the plugin's `_common.md`, which is the
+     same for every product and which the product's pinned copy may not change (incident-platform backlog #0-351 AC5);
    - for a recommendation that is a draft backlog item, add it to `BACKLOG.md` with the next free number
      and no `**Autopilot:**` line;
    - append one row per recommendation (every decision, including reject and defer) to
