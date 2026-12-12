@@ -109,7 +109,7 @@ if [ "$mode" = --gh-read ]; then
 fi
 # The picker (backlog #0-215): the two reads of its definition beyond git, in the one form each needs. Its branch is
 # made and switched to in code (start-item.sh, resume-item.sh), so no git write passes here, `git switch` least of all:
-# it reads PR titles an outsider can write, and under the autopilot's allow rules alone `git switch *` let it run
+# it reads PR titles an outsider can write, and under the autopilot's allow rules alone `git switch *` (until #0-391) let it run
 # `git switch -c`, and `git commit *`, `git push -u origin *` came with it.
 # `gh pr list` in its one form, matched as a whole command (review round 1 of #0-215): matched by its first words, any
 # option passed, `--web` in a form a pattern misses (`-w=true`, `-ws open`) and `-R <host>/<owner>/<repo>`, which sends
