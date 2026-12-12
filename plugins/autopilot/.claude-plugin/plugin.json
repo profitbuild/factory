@@ -1,0 +1,5 @@
+{
+  "name": "autopilot",
+  "version": "0.1.0",
+  "description": "The factory's session runner as a Claude Code plugin (ADR-0070): the guards of the autopilot's agents and session, its deterministic scripts and its stack profiles. Built in incident-platform until it moves to profitbuild/factory (step 8 of .ai/context/migration/plugin.md)."
+}

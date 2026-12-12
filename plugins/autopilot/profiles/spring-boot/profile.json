@@ -1,0 +1,52 @@
+{
+  "name": "spring-boot",
+  "description": "A Maven multi-module Spring Boot product: the gate is `mvnw verify` of the modules a change reaches (Surefire and JaCoCo reports, `dependency:tree`), Flyway migrations and JPA entities call the migration reviewer, Kubernetes manifests, Dockerfiles and POMs the k8s reviewer.",
+  "scripts": {
+    "build": "build.sh",
+    "paths": "paths.sh",
+    "compile": "compile.sh",
+    "preflight": "preflight.sh"
+  },
+  "dimensions": [
+    "migration",
+    "k8s"
+  ],
+  "stackWords": [
+    "\\./mvnw\\b",
+    "\\bmvnw\\b",
+    "\\bmvn\\b",
+    "\\w*maven\\w*",
+    "\\bflyway\\b",
+    "\\w*spring\\w*",
+    "\\bjacoco\\b",
+    "\\bsurefire\\b",
+    "\\bpom\\.xml\\b",
+    "\\bpoms?\\b",
+    "\\btestcontainers\\b",
+    "\\bjava\\b",
+    "\\.java\\b",
+    "\\bgradlew?\\b",
+    "\\bdependency:tree\\b",
+    "\\bddl-auto\\b",
+    "\\bhibernate\\b",
+    "\\bjpa\\b",
+    "(?-i:@(?:Entity|Version|Table|Column)\\b)",
+    "\\bjunit\\b",
+    "\\bmockito\\b",
+    "\\btomcat\\b",
+    "\\barchunit\\b",
+    "(?-i:(?<![\\w-])-pl\\s)",
+    "(?-i:(?<![\\w(-])-D[A-Za-z](?:[\\w.]*\\w)?)",
+    "(?-i:\\bdb/migration\\b)",
+    "(?-i:\\bV\\d+__\\w*)",
+    "\\bapplication(?:-\\w+)?\\.ya?ml\\b"
+  ],
+  "hooks": {
+    "Bash": [
+      "guard-maven.sh"
+    ],
+    "Edit": [
+      "guard-migrations.sh"
+    ]
+  }
+}

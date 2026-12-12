@@ -1,0 +1,9 @@
+{
+  "name": "factory",
+  "owner": { "name": "profitbuild" },
+  "description": "profitbuild's AI software factory, product-agnostic: two plugins. factory, the build agents the dispatcher runs (this repository's root), and autopilot, the session runner a product loads (plugins/autopilot, moved here from incident-platform: its backlog #0-351, ADR-0070). A product pins autopilot by the commit it copies (autopilot-vendor) until it installs it from here (incident-platform backlog #0-392).",
+  "plugins": [
+    { "name": "factory", "source": "./", "description": "The build agents (architect, implementer, implementer-light) and their hooks, run by the dispatcher in a task container." },
+    { "name": "autopilot", "source": "./plugins/autopilot", "description": "The autopilot: its agents, skills, workflows, guards (hooks/hooks.json), scripts, profiles and rules." }
+  ]
+}

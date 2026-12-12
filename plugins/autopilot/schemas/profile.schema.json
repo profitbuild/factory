@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "profile.schema.json",
+  "title": "An autopilot profile's profile.json",
+  "description": "What the plugin's core needs to know of a profile, plugins/autopilot/profiles/<name>/profile.json (backlog #0-345, ADR-0070 as amended). The contract of each script, its arguments and its answer, is in .ai/context/migration/plugin.md, \"The profile's contract\". Checked by .github/scripts/check-autopilot-config.sh for the configured profile.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "name",
+    "description",
+    "scripts",
+    "dimensions"
+  ],
+  "properties": {
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$",
+      "description": "The profile's name: its directory's, and the configuration's `profile`."
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The stack this profile builds, for a product's authors."
+    },
+    "scripts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "build",
+        "paths",
+        "compile",
+        "preflight"
+      ],
+      "description": "The four scripts the core runs, each a file beside profile.json, run with bash from the repository's root and the configuration in AUTOPILOT_CONFIG.",
+      "properties": {
+        "build": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._-]+\\.sh$"
+        },
+        "paths": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._-]+\\.sh$"
+        },
+        "compile": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._-]+\\.sh$"
+        },
+        "preflight": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._-]+\\.sh$"
+        }
+      }
+    },
+    "dimensions": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string"
+      },
+      "description": "The review dimensions the paths script may name beyond the panel's five; each must be one the workflow runs a reviewer for (PANEL_ON_DEMAND in plugins/autopilot/workflows/backlog-autopilot.js)."
+    },
+    "stackWords": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "The words of this stack, as regular expressions (Ruby's, matched in any case unless a part is wrapped in (?-i:...)), that no text of the plugin's core may hold: read by .github/scripts/check-plugin-neutral.rb (backlog #0-372 AC5), so a new profile brings its own and the check holds none.",
+      "minItems": 1
+    },
+    "hooks": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The profile's guards, files of its hooks/ directory, by the kind of call plugins/autopilot/hooks/profile-hook.sh runs them for (backlog #0-346 AC5): each gets the call on stdin and refuses it with exit 2. Checked by .github/scripts/check-hook-entries.rb (each a file there, executable, with a row in test-hooks.sh's PROFILE_FAILS_CLOSED; every file there named).",
+      "properties": {
+        "Bash": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9.-]*\\.sh$"
+          }
+        },
+        "Edit": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9.-]*\\.sh$"
+          }
+        }
+      }
+    }
+  }
+}

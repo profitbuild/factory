@@ -1,0 +1,196 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "autopilot.schema.json",
+  "title": "A product's configuration for the autopilot plugin (.factory/autopilot.json)",
+  "description": "What the autopilot needs to know of a product (ADR-0070 decision 3, backlog #0-344). Every field is required and no other is allowed, and the file holds exactly one object. Read from the run's base commit (plugins/autopilot/scripts/_config.sh); the exception is the base branch's own name, which the preflight reads from the checkout it is on, validated, to know which branch to fetch. The validator in _config.sh is binding: this schema describes it for a product's authors, and check-autopilot-config.sh holds its `required` to the validator's fields; a rule only the validator states (no name both a module and an area) is in the field's description.",
+  "type": "object",
+  "required": [
+    "version",
+    "profile",
+    "baseBranch",
+    "modules",
+    "sharedModules",
+    "areas",
+    "branchPrefixes",
+    "labels",
+    "ciWorkflow",
+    "queue",
+    "protectedPaths",
+    "gate",
+    "verifierDomains",
+    "secretScan"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": 1,
+      "description": "The version of this schema the file follows."
+    },
+    "profile": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$",
+      "description": "The plugin's profile for the product's stack (profiles/<name>/): its gate, path triggers and guards; one of the directories under profiles/ (#0-345, #0-333)."
+    },
+    "baseBranch": {
+      "type": "string",
+      "pattern": "^(?!.*\\.\\.)[A-Za-z0-9._][A-Za-z0-9._/-]*$",
+      "description": "The branch the autopilot starts from and opens pull requests against. Not starting with - or / (git would read an option), no .."
+    },
+    "modules": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9-]*$"
+      },
+      "description": "The product's build modules: the values a **Touches:** line and the architect's plan may name."
+    },
+    "sharedModules": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "uniqueItems": true,
+      "description": "The modules every other module builds on (the profile's reach: a change to one of them builds and tests every module). Each is one of `modules`; may be empty."
+    },
+    "areas": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]*$"
+      },
+      "description": "The other values a **Touches:** line may name: places outside the modules (e.g. root, docs, k8s, docker, ci). No name is both a module and an area."
+    },
+    "branchPrefixes": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[a-z]+$"
+      },
+      "description": "An item's branch prefix by its **Type:** (lower case). A type not listed has none, and the autopilot does not start such an item.",
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9-]*$"
+      }
+    },
+    "labels": {
+      "type": "object",
+      "required": [
+        "autopilot",
+        "shadow",
+        "blocked",
+        "riskHigh",
+        "needsDecision",
+        "stop"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "autopilot": {
+          "type": "string",
+          "pattern": "^(?![Hh][Uu][Mm][Aa][Nn]:)[^\\s,][^\\n,]*$"
+        },
+        "shadow": {
+          "type": "string",
+          "pattern": "^(?![Hh][Uu][Mm][Aa][Nn]:)[^\\s,][^\\n,]*$"
+        },
+        "blocked": {
+          "type": "string",
+          "pattern": "^(?![Hh][Uu][Mm][Aa][Nn]:)[^\\s,][^\\n,]*$"
+        },
+        "riskHigh": {
+          "type": "string",
+          "pattern": "^(?![Hh][Uu][Mm][Aa][Nn]:)[^\\s,][^\\n,]*$"
+        },
+        "needsDecision": {
+          "type": "string",
+          "pattern": "^(?![Hh][Uu][Mm][Aa][Nn]:)[^\\s,][^\\n,]*$"
+        },
+        "stop": {
+          "type": "string",
+          "pattern": "^(?![Hh][Uu][Mm][Aa][Nn]:)[^\\s,][^\\n,]*$"
+        }
+      },
+      "description": "The names of the labels the autopilot sets and reads; the preflight refuses to start while one is missing. None starts with human: (the owner's labels) or holds a comma (backlog #0-372 AC10)."
+    },
+    "ciWorkflow": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]+\\.ya?ml$",
+      "description": "The workflow file whose latest run of a push to the base branch must be green for a run to start."
+    },
+    "queue": {
+      "type": "object",
+      "required": [
+        "kind",
+        "files"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "backlog-md"
+        },
+        "files": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[^\\n]+$"
+          }
+        }
+      },
+      "description": "Where the work comes from. Equal to .factory/adapter.json's `queue` where both exist."
+    },
+    "protectedPaths": {
+      "type": "object",
+      "required": [
+        "file"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "file": {
+          "const": ".ai/rules/protected-paths.md"
+        }
+      },
+      "description": "The file listing the paths no agent writes: always .ai/rules/protected-paths.md, the path the plugin's hooks, scripts and skills read (backlog #0-372 AC6: a key no code read was a choice that changed nothing). Equal to .factory/adapter.json's where both exist."
+    },
+    "gate": {
+      "type": "object",
+      "required": [
+        "contract"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "contract": {
+          "const": "gate.schema.json"
+        }
+      },
+      "description": "The contract of the test gate's answer (the dispatcher's gate.schema.json). The gate's command is the profile's, not a path here (ADR-0070 decision 3)."
+    },
+    "verifierDomains": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9.-]+\\.[a-z]+/"
+      },
+      "description": "The URL prefixes the verifier may fetch (host and path). The hook, the settings and the devcontainer's firewall hold the same list (check-web-access.sh)."
+    },
+    "secretScan": {
+      "type": "object",
+      "required": [
+        "command"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "type": "string",
+          "pattern": "^(?!.*\\.\\.)[A-Za-z0-9._][A-Za-z0-9._/-]*$",
+          "description": "A bash script's path in the repository, not starting with - or /, no .."
+        }
+      },
+      "description": "The product's secret scan of a range of commits (backlog #0-156, ADR-0075): `bash <command> <from> <to>` (a bash script: the plugin runs it with bash) exits 0 for nothing found, 1 for something the range brings (named by commit and file, never the value), 2 when it cannot scan. The test gate runs it on the branch's commits and the push guard before the autopilot's push; any exit but 0 stops either (a commit is fixed before it exists, by the product's pre-commit hook, which no agent may rewrite past). Run from the working tree, as the profile's scripts are: it must be a path no agent may write (the product's protected paths)."
+    }
+  }
+}

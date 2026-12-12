@@ -1,0 +1,79 @@
+# The autopilot plugin
+
+Takes one ready backlog item from pick to pull request, unattended: plan, implement, test gate, review panel,
+verification, acceptance, ship (ADR-0070). Its agents, workflows, skills, guard hooks, scripts, core rules and stack
+profiles live here; what is the product's stays in the product.
+
+## How a product runs it
+
+A product keeps **a pinned copy of this directory** in its own tree, `plugins/autopilot/`, and checks it in CI
+(backlog #0-349 step 5b). The guards refuse a plugin that is not the project's own, and the agents read the plugin's
+files by their path in the product, so the copy is what the product's sessions run, and every change to it is in a
+pull request of the product. Installing it from a marketplace waits until the plugin is addressed independently of the
+product's tree (step 8 of the migration, #0-372 AC6).
+
+## Starting a new product
+
+1. **Pin and copy the plugin.** Write `.factory/plugin.pin`:
+   ```
+   PLUGIN_SOURCE=https://github.com/<owner>/<repository>.git
+   PLUGIN_COMMIT=<the 40-character commit id>
+   ```
+   then run the copy's own `plugins/autopilot/bin/autopilot-vendor` (for the first copy, the source's), and commit
+   `plugins/autopilot/`. A CI job of the product runs the check **from its base branch's copy of the script**, so a
+   pull request that changed the copy and the script together cannot check itself:
+   `git show origin/<base>:plugins/autopilot/bin/autopilot-vendor | bash -s -- --check`. To update, move the pin, run it
+   again, commit; the pull request names the commit and links it on the source's main branch (a commit id alone does
+   not show where a commit was made: GitHub serves a fork's commit by its id through the source's URL too).
+   And ignore the runtime state the plugin writes: `.ai/runs/` and `.ai/STOP` in `.gitignore` (`/autopilot:challenge`
+   and the gate write under `.ai/runs/`; unignored, a new run would see the last one's files as part of the change).
+2. **The marketplace, under the product's own name.** `plugins/.claude-plugin/marketplace.json`:
+   ```json
+   { "name": "<your-product>", "owner": { "name": "<you>" },
+     "plugins": [ { "name": "autopilot", "source": "./autopilot" } ] }
+   ```
+   The name must be the product's: two clones registering one name would run each other's hooks. Enable it in
+   `.claude/settings.json`: `"enabledPlugins": { "autopilot@<your-product>": true }`, with the same marketplace in
+   `extraKnownMarketplaces` (`{"source": "directory", "path": "./plugins"}`).
+3. **The configuration, `.factory/autopilot.json`** (`schemas/autopilot.schema.json`): the profile (`spring-boot` today),
+   the base branch, the modules and the shared ones, the areas, the branch prefixes, the labels, the CI workflow, the
+   queue, the protected-path file, the gate, the verifier's hosts and the secret scan. Its fields only: an unknown key,
+   a `$comment` included, is refused.
+4. **The protected paths, `.ai/rules/protected-paths.md`** (format: `rules/protected-paths-format.md`): what no agent
+   writes. `plugins/` must be on its Owner-only list, as must `.factory/`, `.claude/`, `.github/` and the rules.
+5. **The review dimensions' rules, `.ai/rules/review/<dimension>.md`**: `general`, `security`, `performance`,
+   `architecture`, `docs`, and the profile's (`migration`, `k8s` for spring-boot). The core rules (`rules/`, here) say
+   what is blocking; these say what is wrong in this product.
+6. **The product's architectural principles**, read by the ready-checker and the architect before any design:
+   `.ai/context/architecture.md`, or the file the product's `CLAUDE.md` names. Write the style the product is built in
+   (a modular monolith, services and a broker, …), the patterns it has decided and those it rejected, so a plan follows
+   them rather than a generic choice (#0-383).
+7. **`CLAUDE.md`**: the commands (how to test one module, as the profile's gate runs it), and the plugin's general
+   words in this product's terms (a customer, the operator, a message, the shared security chains): the plugin's text
+   names no product, so this is where they meet it.
+8. **The session's settings.** Write `.factory/settings.extra.json` (the product's own secret files to deny, its
+   marketplace, the three limits of `env` if not the defaults), then run `plugins/autopilot/bin/autopilot-settings`,
+   which writes `.claude/settings.autopilot.json`; a CI job runs it with `--check`. Never edit that file by hand.
+9. **The devcontainer**: the pinned Claude Code, the firewall, the repository's clone for the autopilot apart from the
+   owner's working one. Start a session there with `claude --settings .claude/settings.autopilot.json`, ready an item
+   with `/autopilot:ready`, approve a queue with `/autopilot:plan-backlog`, then `/autopilot:backlog-autopilot`.
+   A copy of the source repository's `.devcontainer/` works (its build context is that directory alone); give it its
+   own Claude volume (`~/.claude` holds the marketplace registration, and every product's plugin is at
+   `/workspace/plugins`).
+10. **What the plugin also reads from the product** (found by the first product, backlog #0-350):
+    - `.devcontainer/claude-code.pin`: the Claude Code the preflight requires;
+    - `.github/repository-settings/repository.json`: `admins` (the owner, whose labels and approvals count) and
+      `writers` (the bot), read by `scripts/owner-login.sh`;
+    - the secret scan the configuration's `secretScan.command` names, and what it calls (in the source repository
+      `.github/scripts/secret-scan-local.sh` and `secret-scan.sh`, with the scanner's version in the CI workflow), run by
+      the push guard; and `.githooks/pre-commit` and `pre-push`, which the devcontainer's git hooks run;
+    - the labels of the configuration's `labels`, which the shipper sets: create them in the repository;
+    - a bot account with write access, logged in to `gh` in the devcontainer, whose token reaches the repository (a
+      fine-grained token reaches only its owner's repositories).
+11. **The owner's ship step.** `/autopilot:ready`, `/autopilot:plan-backlog` and `/autopilot:review` end by naming the
+    owner's ship step: name its command in `CLAUDE.md` if the product has one; without one, the owner commits on the
+    skill's branch, pushes and opens the pull request, the `## Ready check` section in its body for `/ready`
+    (#0-372 AC7). The factory's own commits are scoped `autopilot` (`chore(autopilot): start backlog #0-N`).
+    Before it, `/autopilot:challenge` has a subagent review the change independently: a frozen patch and a fixed brief,
+    `skills/challenge/brief.md`, with no summary of the change; its whole report is shown, then the session's summary
+    (#0-377).
