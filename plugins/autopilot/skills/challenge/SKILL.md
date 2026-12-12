@@ -1,0 +1,82 @@
+---
+name: challenge
+description: An independent review of the current uncommitted change by a subagent - a frozen patch and a fixed brief with no summary of the change; its whole report shown, then the session's summary of it
+disable-model-invocation: true
+allowed-tools: Bash(git var GIT_AUTHOR_IDENT) Bash(git log refs/remotes/origin/HEAD..HEAD --format=%ae %ce) Bash(git status --short) Bash(git ls-files --others --exclude-standard) Bash(git rev-parse HEAD) Bash(git rev-parse --show-toplevel) Bash(mkdir -p .ai/runs/manual) Bash(git diff HEAD --binary --output=.ai/runs/manual/challenge.patch) Bash(git hash-object .ai/runs/manual/challenge.patch) Bash(git diff HEAD --binary --output=.ai/runs/manual/challenge-now.patch) Bash(git hash-object .ai/runs/manual/challenge-now.patch) Bash(git show refs/remotes/origin/HEAD:plugins/autopilot/skills/challenge/brief.md) Read
+---
+
+An independent review of the current change by a subagent (backlog #0-377). The panel (`/autopilot:review`) reviews a
+change dimension by dimension, read-only; a reviewer told to break it, and able to run it, found what the panel had
+passed (#0-348 step 4c.1, #0-372 part a). Its edge was its task and what it could run, not a fresh session (#0-376's
+Problem): every subagent starts from a fresh context, so this skill gives one that task, the frozen change and nothing
+of its author's view of it. A subagent, not a second session the owner opens (the owner, 2026-12-10: it does what
+the second session did, one step instead of four).
+
+Use it on every change of the factory (no other independent review reaches one: the autopilot never works on the
+factory's paths), and on any change that adds a check or moves a rule, after a clean `/autopilot:review`.
+
+Only the exact commands of `allowed-tools` run without asking, as for `/autopilot:review` (backlog #0-165): `git diff`
+takes `--output=<file>`, which writes anywhere, so each command here names its one file. Run every command from the
+repository's root: the paths are relative to it, and the brief names the patch by the root's absolute path.
+
+**Only a change the owner made in their own session.** The subagent has every tool and no guard of the plugin keyed on its agent
+type (it is no plugin agent), it reads the diff, it runs the change's own code, and the owner's credentials (`gh`, the network)
+are in its reach: the three parts the rule of two keeps apart (FAC-S01). On a change the owner wrote, the code it runs
+is the owner's own; on a branch someone else wrote (a bot's, a contributor's) it would run theirs. The owner typing
+this command is the statement that the change is theirs: no model starts this skill (`disable-model-invocation`), and
+the autopilot's session has no one to type it. Ask nothing (backlog #0-389: the owner, 2026-12-12; the question was
+answered by reflex). What the owner's word cannot see, a branch checked out from someone else, is checked instead:
+`git var GIT_AUTHOR_IDENT` (the owner's address, between its `<` and `>`: git's own identity, which an exported
+`GIT_AUTHOR_EMAIL` sets before `user.email`), then `git log refs/remotes/origin/HEAD..HEAD --format=%ae %ce` (the author
+and the committer of each of the branch's commits since the base: someone who amends or rebases the owner's commits
+keeps the owner as author and is the committer). When either command fails, or the identity holds no address, stop and
+say why: a check that cannot run is no pass. Compare the addresses without regard to case. When any author, or any
+committer but GitHub's own (`noreply@github.com`, a merge made on GitHub, whose author is checked), is not the owner,
+stop before Step 1: name them, and point to
+`/autopilot:review`'s "A branch you did not write" (read what the branch changes first) and to its panel, which runs
+nothing of the change but its gate. No commit yet, or only the owner's: go on (README "Infrastructure Hardening";
+ADR-0076 as amended by #0-389).
+
+## Step 1: Freeze the change
+
+1. `git status --short`. Nothing changed: say so and stop.
+2. `git ls-files --others --exclude-standard`. A new file `git diff HEAD` does not show would be missing from the
+   patch: when it lists any, stop and ask the owner to mark them (`git add -N <file>…`, which stages no content), then
+   run this again. Never mark them yourself.
+3. `mkdir -p .ai/runs/manual`, then `git diff HEAD --binary --output=.ai/runs/manual/challenge.patch` (a new file
+   marked with `-N` included), `git hash-object .ai/runs/manual/challenge.patch` (the patch's id), `git rev-parse HEAD`
+   (its base) and `git rev-parse --show-toplevel` (to name the patch by its absolute path). The patch is written over
+   any earlier one: its id ties the report to it.
+
+## Step 2: The brief
+
+Read the brief as the base branch has it, `git show
+refs/remotes/origin/HEAD:plugins/autopilot/skills/challenge/brief.md`, never from the working tree: a change must not
+set the brief it is reviewed by (the rule of the reviewers' rules, #0-165; the independent review of #0-377, finding
+1). Only when the base has no brief yet (the pull request that adds it) say so and read the working tree's copy. Take
+the text after its `---` line exactly, with `{patch}` the
+patch's absolute path, `{base}` the base and `{hash}` the patch's id. Add nothing: no summary of the change, no list of
+what to look for, no word on what you think of it, not even when you made the change yourself (#0-160, ADR-0037: the
+review must not be steered by its author).
+
+## Step 3: The subagent
+
+Invoke one `general-purpose` agent (it can make the worktree and run the change's tests and checks, which a reviewer
+of the panel cannot) with that brief as its whole prompt, and wait for its report. Do not edit the tree while it runs:
+it reviews the frozen patch, and its worktree is apart from yours.
+
+## Step 4: The report, then your summary
+
+1. Check the report is about this patch: `git diff HEAD --binary --output=.ai/runs/manual/challenge-now.patch`, then
+   `git hash-object .ai/runs/manual/challenge-now.patch`. A different id means the change moved while it ran: say that
+   its findings are about the earlier version.
+2. Show the owner the subagent's report **whole and as it came**, under its own heading, before any word of yours:
+   the owner reads the reviewer, not the author's account of it.
+3. Then, under a heading of your own, your summary: each finding with your view of it (true, not true, already known
+   or deferred, and why), most severe first, and a proposal for each true one. Never drop a finding from the summary.
+4. Change nothing: no edit, no commit, until the owner says which to apply (the owner's rule of the review: findings
+   and a proposal first). The subagent never applies a fix either (its brief says so): the change keeps one author.
+5. Once the owner has decided, give one line for the pull request's description, under its notes for reviewers:
+   `Independent review: challenge <the patch's id, 12 characters>, <N> findings, <M> taken (#0-377)`, with the
+   findings not taken and why in a sentence each. It is the record a later count reads (#0-374's judgement after the
+   first uses, #0-376's measure of a challenger): nothing else keeps it.

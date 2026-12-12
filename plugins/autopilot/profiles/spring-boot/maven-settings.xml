@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Maven settings of the factory's Maven calls: the autopilot's test gate (this profile's build.sh, run by
+  plugins/autopilot/scripts/run-tests.sh) and the compile of a /autopilot:seed-bugs plant (compile.sh, run by plugins/autopilot/scripts/seed-compile.sh,
+  backlog #0-181) pass it as both -s and -gs, through lib.sh's factory_mvn. Moved here from plugins/autopilot/scripts/ with the
+  Maven calls (the spring-boot profile, backlog #0-345).
+  Empty on purpose: Maven's defaults (Maven Central, ~/.m2/repository). The gate must not read
+  ~/.m2/settings.xml or the distribution's conf/settings.xml, which code run by an agent could rewrite (an active profile setting
+  maven.test.skip, a mirror serving altered artifacts). Lives under plugins/autopilot/, an Owner-only path (CODEOWNERS,
+  the settings' denies), read beside the profile's scripts: in the dispatcher's task container that is the base's copy.
+-->
+<settings xmlns="http://maven.apache.org/SETTINGS/1.2.0"
+          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:schemaLocation="http://maven.apache.org/SETTINGS/1.2.0 https://maven.apache.org/xsd/settings-1.2.0.xsd">
+</settings>

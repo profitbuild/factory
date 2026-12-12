@@ -1,8 +1,8 @@
 # factory
 
-The AI software factory of profitbuild, product-agnostic. Today it holds the dispatcher and the plugin of the build
-agents; the build VM moves here in a later step (incident-platform ADR-0060 D5). A product loads it read-only,
-at a pinned tag; nothing here is specific to one product.
+The AI software factory of profitbuild, product-agnostic. Today it holds the dispatcher, the plugin of the build
+agents and the autopilot plugin (`plugins/autopilot/`); the build VM moves here in a later step (incident-platform
+ADR-0060 D5). A product loads it read-only, at a pinned tag; nothing here is specific to one product.
 
 Decided in [incident-platform](https://github.com/profitbuild/incident-platform), the product it is proven on:
 
@@ -18,6 +18,8 @@ Decided in [incident-platform](https://github.com/profitbuild/incident-platform)
 | Path | What |
 |---|---|
 | `.claude-plugin/plugin.json`, `agents/`, `hooks/` | The factory's Claude Code plugin, the repository's root its directory (see "The plugin") |
+| `.claude-plugin/marketplace.json` | This repository's marketplace: the factory's plugin (the root) and the autopilot (`plugins/autopilot`) |
+| `plugins/autopilot/` | The autopilot, the session runner a product loads (its own `README.md`): moved here from incident-platform (its backlog #0-351, ADR-0070), which made it. A product runs a copy pinned to a commit of this repository (`plugins/autopilot/bin/autopilot-vendor`) until it installs it from the marketplace (incident-platform #0-392). Its hook tests: `plugins/autopilot/hooks/test-hooks.sh` (a step of `Test` once the owner's change of `ci.yml` adds it) |
 | `dispatcher/` | The dispatcher: Node (`.node-version`), built-in modules only, no package from npm (ADR-0060 D2). Its tests: `cd dispatcher && node --test` |
 | `.github/workflows/ci.yml` | CI: the dispatcher's tests (`Test`); the same whole suite on git 2.43, the build VM's, in an `ubuntu:24.04` container, run as an ordinary user, not root (`Test (git 2.43)`); the workflow linters at incident-platform's pins (`Lint Workflows`); and the secret scan of every commit a pull request or a push adds (`Secret Scan`, betterleaks) |
 | `.github/scripts/install-pinned-tool.sh` | Installs a CI tool pinned by tag and SHA-256; a copy of incident-platform's until stage T makes one template |

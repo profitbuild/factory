@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# ============================================================
+# Puts the autopilot plugin into a product as a pinned copy, or checks that the copy is that commit's (backlog #0-349
+# step 5b, ADR-0070 amended). The product keeps `plugins/autopilot/` in its own tree, so the code its sessions run is
+# what its pull requests showed: the plugin's guards refuse a plugin that is not the project's own
+# (`_lib.sh`, plugin_root_checked), and its agents read the plugin's files by their path in the product
+# (`plugins/autopilot/…`). Installing it from a marketplace instead waits for step 8 and #0-372 AC6.
+#
+#   autopilot-vendor           replace plugins/autopilot/ with the pinned commit's (commit the result)
+#   autopilot-vendor --check   exit 1 unless the committed plugins/autopilot/ (HEAD) is exactly the pinned commit's
+#
+# The pin is the product's `.factory/plugin.pin`, one KEY=value per line (a `#` line is a comment):
+#   PLUGIN_SOURCE=https://github.com/<owner>/<repository>.git    the repository the plugin is made in
+#   PLUGIN_COMMIT=<40 hex characters>                            the commit whose plugins/autopilot/ the product runs
+# Only plugins/autopilot/ is copied: the marketplace that lists it, plugins/.claude-plugin/marketplace.json, is the
+# product's own, under a name of its own (a marketplace's name is the user's: two clones with one name would run each
+# other's hooks).
+#
+# The check compares git tree ids, so one changed byte, file mode, added or removed file fails it; it reads the
+# committed tree (HEAD), as CI checks a commit. A product's CI runs the check from its base branch's copy
+# (`git show origin/<base>:plugins/autopilot/bin/autopilot-vendor | bash -s -- --check`), not from the copy a pull
+# request brings: a pull request that changed the copy and this script together would otherwise check itself. The source is fetched into a throwaway bare repository: none of its
+# hooks or configuration runs. Any missing or malformed input fails, writing nothing.
+# ============================================================
+set -euo pipefail
+
+mode="write"
+case "${1:-}" in
+    '') ;;
+    --check) mode=check ;;
+    *) echo "usage: autopilot-vendor [--check]" >&2; exit 2 ;;
+esac
+
+root=$(git rev-parse --show-toplevel) || { echo "autopilot-vendor: not inside a git clone" >&2; exit 1; }
+cd "$root"
+pin=.factory/plugin.pin
+dir=plugins/autopilot
+[ -f "$pin" ] || { echo "autopilot-vendor: no $pin: this product does not run a pinned copy of the plugin" >&2; exit 1; }
+
+value() { sed -n "s/^$1=//p" "$pin" | head -1; }
+source=$(value PLUGIN_SOURCE)
+commit=$(value PLUGIN_COMMIT)
+case "$source" in
+    https://*|file://*) ;;
+    *) echo "autopilot-vendor: $pin: PLUGIN_SOURCE must be an https:// (or, for a test, file://) URL, not '$source'" >&2; exit 1 ;;
+esac
+[[ "$commit" =~ ^[0-9a-f]{40}$ ]] || { echo "autopilot-vendor: $pin: PLUGIN_COMMIT must be a full commit id (40 lowercase hex), not '$commit'" >&2; exit 1; }
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+git init -q --bare "$tmp/source"
+git -C "$tmp/source" fetch -q --depth 1 "$source" "$commit" 2>"$tmp/fetch.err" \
+    || { echo "autopilot-vendor: cannot fetch $commit from $source: $(head -1 "$tmp/fetch.err")" >&2; exit 1; }
+want=$(git -C "$tmp/source" rev-parse -q --verify "$commit:$dir" 2>/dev/null) \
+    || { echo "autopilot-vendor: $commit of $source has no $dir/" >&2; exit 1; }
+
+if [ "$mode" = check ]; then
+    got=$(git rev-parse -q --verify "HEAD:$dir" 2>/dev/null) || got=none
+    if [ "$got" != "$want" ]; then
+        echo "autopilot-vendor: the committed $dir/ is not $source at $commit ($pin); run plugins/autopilot/bin/autopilot-vendor and commit the result, or move the pin" >&2
+        exit 1
+    fi
+    echo "autopilot-vendor: $dir/ is $source at $commit"
+    exit 0
+fi
+
+# Written aside first, then hashed as git would commit it: what replaces the copy is exactly the pinned tree (an
+# attribute of the source's, export-ignore or export-subst, would change what git archive writes), and a failure
+# leaves the old copy in place (review round 1 of 5b).
+mkdir "$tmp/out"
+git -C "$tmp/source" archive --format=tar "$commit" "$dir" | tar -xf - -C "$tmp/out"
+git -C "$tmp/out" init -q
+git -C "$tmp/out" -c core.autocrlf=false -c core.attributesFile=/dev/null add -A -- "$dir"
+written=$(git -C "$tmp/out" write-tree --prefix="$dir/")
+[ "$written" = "$want" ] || { echo "autopilot-vendor: what git archive wrote is not $commit's $dir/ (a .gitattributes export rule in the source?); nothing changed" >&2; exit 1; }
+rm -rf "$dir"
+mkdir -p "$(dirname "$dir")"
+mv "$tmp/out/$dir" "$dir"
+echo "autopilot-vendor: wrote $dir/ from $source at $commit; commit it"
