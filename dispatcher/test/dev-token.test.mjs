@@ -5,11 +5,11 @@ import assert from 'node:assert/strict';
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { createVerify } from 'node:crypto';
 import { chmod, mkdtemp, mkdir, readFile, rm, stat, symlink, writeFile, readdir } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { EXPECTED_PERMISSIONS, mint, refreshDelayMs } from '../bin/dev-token.mjs';
+import { APPS, EXPECTED_PERMISSIONS, mint, options, refreshDelayMs } from '../bin/dev-token.mjs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { appKeyPair, decodeJwt, startFakeGitHub } from '../testing/fake-github.mjs';
 import { GITHUB_API } from '../src/github/app-token.mjs';
@@ -387,4 +387,85 @@ test('--installation-id names the installation, and must be a positive integer',
   }
   assert.ok(requests().some((r) => r.method === 'POST'
     && r.path === `/app/installations/${INSTALLATION_ID + 1}/access_tokens`), 'the token is asked of that installation');
+});
+
+// --- --app autopilot (incident-platform backlog #0-330): the same checks, with the autopilot app's values -------------
+
+const AUTOPILOT_PERMISSIONS = { actions: 'read', contents: 'write', issues: 'read', metadata: 'read', pull_requests: 'write' };
+
+/** A fake GitHub for the autopilot's app alone: any other app's, installation's or repository's request is a 404. */
+async function autopilotGitHub(t, answers = {}) {
+  const { installationPermissions = AUTOPILOT_PERMISSIONS, repositories = ['profitbuild/incident-platform'] } = answers;
+  const github = await startFakeGitHub({
+    'GET /repos/profitbuild/incident-platform/installation': ({ headers }) => {
+      const { payload } = decodeJwt(headers.authorization.replace(/^Bearer /, ''));
+      return payload.iss === 6197411
+        ? { status: 200, body: { id: 192440965, app_id: 6197411, repository_selection: 'selected', permissions: installationPermissions } }
+        : { status: 401, body: { message: 'another app' } };
+    },
+    'POST /app/installations/192440965/access_tokens': ({ body }) => ({
+      status: 201, body: { token: TOKEN, expires_at: '2026-12-13T16:00:00Z', permissions: body.permissions },
+    }),
+    'GET /installation/repositories': () => ({
+      status: 200, body: { total_count: repositories.length, repositories: repositories.map((n) => ({ full_name: n })) },
+    }),
+    'DELETE /installation/token': () => ({ status: 204 }),
+  });
+  t.after(() => github.close());
+  return github;
+}
+
+test('--app autopilot asks for its five permissions on the product, and writes the token', async (t) => {
+  const { out, exec } = await setUp();
+  const github = await autopilotGitHub(t);
+  const { code, stderr } = await exec(['--app', 'autopilot', '--api', github.baseUrl]);
+  assert.equal(code, 0, stderr);
+  assert.equal(await readFile(join(out, 'token'), 'utf8'), TOKEN);
+  assert.deepEqual(github.requests.find((r) => r.method === 'POST').body, { permissions: AUTOPILOT_PERMISSIONS });
+  assert.match(stderr, /a token for profitbuild\/incident-platform in /);
+});
+
+test('--app autopilot: an installation without Issues read gets no token (a stop would go unseen)', async (t) => {
+  const { out, exec } = await setUp();
+  const { issues: _, ...installationPermissions } = AUTOPILOT_PERMISSIONS;
+  const github = await autopilotGitHub(t, { installationPermissions });
+  const { code, stderr } = await exec(['--app', 'autopilot', '--api', github.baseUrl]);
+  assert.equal(code, 1);
+  assert.match(stderr, /not exactly .*"issues":"read"/);
+  assert.equal(github.requests.some((r) => r.method === 'POST'), false);
+  await assert.rejects(stat(out), { code: 'ENOENT' });
+});
+
+test('--app autopilot: a token that also reaches the factory is revoked, and nothing is written', async (t) => {
+  const { out, exec } = await setUp();
+  const github = await autopilotGitHub(t, { repositories: ['profitbuild/incident-platform', 'profitbuild/factory'] });
+  const { code, stderr } = await exec(['--app', 'autopilot', '--api', github.baseUrl]);
+  assert.equal(code, 1);
+  assert.match(stderr, /installed on more than this repository/);
+  assert.ok(revoked(github.requests, TOKEN));
+  await assert.rejects(stat(out), { code: 'ENOENT' });
+});
+
+test('each app has a key and a token directory of its own, and an option replaces one value', async () => {
+  for (const [app, { name, repo, permissions }] of Object.entries(APPS)) {
+    const opts = await options(['--app', app]);
+    assert.equal(opts.key, join(homedir(), '.config', name, 'app.pem'));
+    assert.ok(opts.out.endsWith(join('.local', 'state', name)), opts.out);
+    assert.equal(opts.repo, repo);
+    assert.deepEqual(opts.permissions, permissions);
+  }
+  assert.equal((await options([])).repo, 'factory', 'without --app, the dev app');
+  const other = await options(['--app', 'autopilot', '--repo', 'shop', '--installation-id', '7']);
+  assert.deepEqual([other.repo, other.installationId, other.appId], ['shop', 7, 6197411]);
+  assert.deepEqual(other.permissions, AUTOPILOT_PERMISSIONS);
+});
+
+test('an app --app does not know is refused before any request, a name every object has included', async () => {
+  const { exec, requests } = await setUp();
+  for (const app of ['builder', '', 'toString', '__proto__']) {
+    const { code, stderr } = await exec([`--app=${app}`]);
+    assert.equal(code, 1, app);
+    assert.match(stderr, /--app must be one of factory-dev, autopilot, not /);
+  }
+  assert.equal(requests().length, 0);
 });

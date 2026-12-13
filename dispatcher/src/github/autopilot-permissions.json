@@ -1,0 +1,7 @@
+{
+  "actions": "read",
+  "contents": "write",
+  "issues": "read",
+  "metadata": "read",
+  "pull_requests": "write"
+}

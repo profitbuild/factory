@@ -6,9 +6,9 @@
  *
  * Parametrized by the app, the installation, the repository and the permissions, for two callers:
  * - builder-token.mjs (builder-app), through mintCheckedToken, whose token is narrowed to one repository;
- * - dispatcher/bin/dev-token.mjs (the dev app, on the owner's host), through readAppKey and the check* functions one by
- *   one, since its token is not narrowed, on purpose: that the token reaches only profitbuild/factory proves the
- *   installation's scope on every token. Its permissions are not builder-app's either.
+ * - dispatcher/bin/dev-token.mjs (the dev app's and the autopilot's, on the owner's host), through readAppKey and the
+ *   check* functions one by one, since its token is not narrowed, on purpose: that the token reaches only the app's one
+ *   repository proves the installation's scope on every token. Its permissions are not builder-app's either.
  *
  * Nothing here writes to the disk or prints; a refusal's message names what GitHub answered (permissions, repository
  * names, ids), never a token, the JWT or the key.

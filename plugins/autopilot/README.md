@@ -70,13 +70,20 @@ product need not: it checks what is its own (its configuration, its settings, it
 10. **What the plugin also reads from the product** (found by the first product, incident-platform backlog #0-350):
     - `.devcontainer/claude-code.pin`: the Claude Code the preflight requires;
     - `.github/repository-settings/repository.json`: `admins` (the owner, whose labels and approvals count) and
-      `writers` (the bot), read by `scripts/owner-login.sh`;
+      `writers` (the accounts with write access, the app's bot not among them), read by `scripts/owner-login.sh`;
     - the secret scan the configuration's `secretScan.command` names, and what it calls (in the source repository
       `.github/scripts/secret-scan-local.sh` and `secret-scan.sh`, with the scanner's version in the CI workflow), run by
       the push guard; and `.githooks/pre-commit` and `pre-push`, which the devcontainer's git hooks run;
     - the labels of the configuration's `labels`, which the shipper sets: create them in the repository;
-    - a bot account with write access, logged in to `gh` in the devcontainer, whose token reaches the repository (a
-      fine-grained token reaches only its owner's repositories).
+    - a GitHub App of the autopilot's own (incident-platform backlog #0-330), installed on the repository alone, with
+      Contents and Pull requests write and Issues, Actions and Metadata read: without Issues read GitHub shows it no
+      stop issue and no error. Its key stays on the host, never in the container, and
+      `dispatcher/bin/dev-token.mjs --app autopilot --watch` keeps its hour token in a file that `git` and `gh` in the
+      devcontainer read; `--app-id`, `--installation-id`, `--owner`, `--repo`, `--key` and `--out` name another
+      product's. `FACTORY_BOT_LOGIN` and the `GIT_*` names are its bot's, `<slug>[bot]`. The preflight refuses a
+      personal access token, a token that reaches a second repository and another login;
+    - one issue with the stop label, opened and closed once: the preflight refuses while it sees none in any state,
+      since it could not tell "no stop" from "may not read issues" (#0-330 AC4).
 11. **The owner's ship step.** `/autopilot:ready`, `/autopilot:plan-backlog` and `/autopilot:review` end by naming the
     owner's ship step: name its command in `CLAUDE.md` if the product has one; without one, the owner commits on the
     skill's branch, pushes and opens the pull request, the `## Ready check` section in its body for `/ready`

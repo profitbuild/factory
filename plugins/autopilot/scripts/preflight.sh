@@ -6,7 +6,8 @@
 # Refuses to start when: .ai/STOP exists; the working tree is not clean; the product's configuration
 # (.factory/autopilot.json, backlog #0-344) on the base commit is missing or invalid; the current branch is not the
 # configured base branch (main here) or cannot fast-forward to its origin; an open issue carries the configured stop
-# label (`autopilot-stop` here); the latest run of the configured CI workflow on a push to the base branch did not succeed (or has a status gh does not document); the circuit breaker
+# label (`autopilot-stop` here), or no issue, open or closed, ever did (backlog #0-330: the token may not see them); gh's
+# token is not a GitHub App's that reaches this repository alone (backlog #0-330); the latest run of the configured CI workflow on a push to the base branch did not succeed (or has a status gh does not document); the circuit breaker
 # tripped (FACTORY_MAX_BLOCKED consecutive BLOCKED items); an audit is due (FACTORY_AUDIT_EVERY shipped items
 # since the last one); the daily merge limit is reached (FACTORY_MAX_MERGES_PER_DAY); one of those three limits is
 # not set (they come from settings.autopilot.json's env, with no default); another run holds the lock (refreshed less
@@ -68,8 +69,8 @@ done
 # - FACTORY_DEVCONTAINER: devcontainer.json's containerEnv, so the session inherited the container's environment.
 [ "${FACTORY_DEVCONTAINER:-}" = 1 ] \
     || add "not in the devcontainer (FACTORY_DEVCONTAINER is not 1): start the autopilot inside it, as docs/ai-factory.md \"Running it\" says (backlog #0-194)"
-# - The bot's identity: FACTORY_BOT_LOGIN (containerEnv) is the account every commit and PR of a run must be; the
-#   GIT_* names here, gh's login below (the token in the gh volume). Otherwise the PR is the owner's and the human:*
+# - The bot's identity: FACTORY_BOT_LOGIN (containerEnv) is the account every commit and PR of a run must be, the GitHub
+#   App's `<slug>[bot]` since backlog #0-330; the GIT_* names here, gh's login below. Otherwise the PR is the owner's and the human:*
 #   labels mean nothing.
 bot=${FACTORY_BOT_LOGIN:-}
 if [ -z "$bot" ]; then
@@ -253,9 +254,17 @@ if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
     if [ "$config_ok" = true ]; then
         # The label names and the CI workflow are the configuration's (backlog #0-344).
         stop_label=$(config_get .labels.stop)
-        stops=$(gh issue list --label "$stop_label" --state open --json number --jq 'length' 2>/dev/null || echo "?")
-        if ! is_int "$stops"; then add "could not list $stop_label issues"
-        elif [ "$stops" -gt 0 ]; then add "$stops open issue(s) labelled $stop_label"; fi
+        # Fixed (backlog #0-330): this listed the open ones, and an empty list meant no stop. To an app's token without
+        # Issues read GitHub answers a labelled list with none and no error, while a stop is open (seen 2026-12-13). So
+        # the issues of every state are read, and none at all refuses: a product has had one since its start (the
+        # plugin's README), and a token that sees a closed one sees an open one.
+        stops=$(gh issue list --label "$stop_label" --state all --limit 1000 --json state \
+            --jq '"\(length) \(map(select(.state == "OPEN")) | length)"' 2>/dev/null) || stops=""
+        read -r stops_seen stops_open <<<"$stops"
+        if ! is_int "${stops_seen:-}" || ! is_int "${stops_open:-}"; then add "could not list $stop_label issues"
+        elif [ "$stops_seen" -eq 0 ]; then
+            add "no issue labelled $stop_label is visible, open or closed: gh's token may not read issues, and then a stop would go unseen; a new product opens one and closes it (plugins/autopilot/README.md; backlog #0-330)"
+        elif [ "$stops_open" -gt 0 ]; then add "$stops_open open issue(s) labelled $stop_label"; fi
         labels=$(gh label list --limit 200 --json name --jq '.[].name' 2>/dev/null || echo "")
         while IFS= read -r l; do
             grep -qxF -- "$l" <<<"$labels" || add "label '$l' does not exist (backlog #0-113)"
@@ -278,9 +287,18 @@ if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
         elif is_int "$MAX_MERGES" && [ "$merged" -ge "$MAX_MERGES" ]; then add "daily merge limit reached ($merged/$MAX_MERGES)"; fi
     fi
     if [ -n "$bot" ]; then
-        login=$(gh api user --jq .login 2>/dev/null || echo "")
+        # `viewer` names an account and an app alike; REST's /user refuses an app's token (backlog #0-330).
+        login=$(gh api graphql -f query='query { viewer { login } }' --jq .data.viewer.login 2>/dev/null) || login=""
         [ "$login" = "$bot" ] || add "gh is logged in as '${login:-?}', not the bot '$bot': the run's PRs would not be the machine account's (backlog #0-194)"
     fi
+    # The token is a GitHub App's, which lives an hour, and reaches this repository alone (backlog #0-330): GitHub
+    # answers this question to an app's token only, so a personal access token or a person's login refuses here, where
+    # code an agent runs could have taken it.
+    product=$(gh repo view --json nameWithOwner --jq .nameWithOwner 2>/dev/null) || product=""
+    reach=$(gh api installation/repositories --jq '"\(.total_count) \([.repositories[].full_name] | join(" "))"' 2>/dev/null) || reach=""
+    if [ -z "$product" ]; then add "could not read this repository's name with gh: cannot check what its token reaches (backlog #0-330)"
+    elif [ -z "$reach" ]; then add "gh's token is not a GitHub App's, or GitHub did not answer: the autopilot runs on an app's hour token alone, never on a personal access token (backlog #0-330)"
+    elif [ "$reach" != "1 $product" ]; then add "gh's token reaches '${reach#* }', not $product alone (backlog #0-330)"; fi
 else
     add "gh is not installed or not authenticated (the autopilot opens PRs with it)"
 fi
