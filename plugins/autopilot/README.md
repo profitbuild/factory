@@ -60,8 +60,6 @@ addressed independently of the product's tree (incident-platform backlog #0-392)
 9. **The devcontainer**: the pinned Claude Code, the firewall, the repository's clone for the autopilot apart from the
    owner's working one. Start a session there with `claude --settings .claude/settings.autopilot.json`, ready an item
    with `/autopilot:ready`, approve a queue with `/autopilot:plan-backlog`, then `/autopilot:backlog-autopilot`.
-   Before any of it, for a topic whose design is open, `/autopilot:research <topic>` in the owner's own session: the
-   analysis before the code, from current sources; it changes no file (incident-platform backlog #0-397).
    A copy of the source repository's `.devcontainer/` works (its build context is that directory alone); give it its
    own Claude volume (`~/.claude` holds the marketplace registration, and every product's plugin is at
    `/workspace/plugins`).
@@ -82,3 +80,7 @@ addressed independently of the product's tree (incident-platform backlog #0-392)
     Before it, `/autopilot:challenge` has a subagent review the change independently: a frozen patch and a fixed brief,
     `skills/challenge/brief.md`, with no summary of the change; its whole report is shown, then the session's summary
     (#0-377).
+12. **The analysis before the code.** For a topic whose design is open, `/autopilot:research <topic>`, in the owner's own
+    session, never the autopilot's, where the web is off: five steps on current sources, ending in the owner's
+    decisions. It changes no file, and a page it fetches passes Claude Code's own permission check (incident-platform
+    backlog #0-397).
