@@ -53,7 +53,8 @@ cmd=$(json_get "$input" '.tool_input.command'); rc=$?
 json_checked "$rc" "the autopilot's hooks"
 [ -n "$cmd" ] || exit 0
 
-secrets='(docker/\.env|docker/secrets|application-local|\.credentials|\.claude\.json|config/gh|\.ssh/|\.netrc|\.git-credentials|settings-security\.xml|--no-index)'
+# factory-token: the directory the devcontainer mounts the app's hour token in, /run/factory-token (backlog #0-330).
+secrets='(docker/\.env|docker/secrets|application-local|\.credentials|\.claude\.json|config/gh|factory-token|\.ssh/|\.netrc|\.git-credentials|settings-security\.xml|--no-index)'
 if finds "$cmd" "$secrets"; then
     block "the command names a secret file or reads files outside the repository's history (--no-index). Agents never read secrets."
 fi

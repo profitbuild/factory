@@ -112,6 +112,7 @@ if has allow 'WebFetch(domain:advisories.example.org)'; then ok "a verifier host
 else fail "a verifier host got no WebFetch allow"; fi
 
 fresh; jqi .factory/settings.extra.json '.permissions.deny += ["Read(./secret.txt)", "WebSearch"] | .env = {"FACTORY_MAX_BLOCKED": "1"}'; gen >/dev/null
+if has deny 'Read(//run/factory-token/**)'; then ok "the app's token cannot be read (#0-330)"; else fail "the app's token has no Read deny"; fi
 if has deny 'Read(./secret.txt)'; then ok "the product's own deny is added"; else fail "the product's own deny is missing"; fi
 if [ "$(out '[.permissions.deny[] | select(. == "WebSearch")] | length')" = 1 ]; then ok "a rule the core already has is written once"
 else fail "a rule given twice is written twice"; fi
