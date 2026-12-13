@@ -22,7 +22,7 @@
 # that ran on the branch since, which the seeder's read-only Bash cannot; before #0-172, a seeder that switched away
 # and back).
 # ADR-0044.
-# Run by the seed-bugs workflow through factory-ops. Tested by .github/scripts/test-seed-branch.sh.
+# Run by the seed-bugs workflow through factory-ops. Tested by plugins/autopilot/tests/test-seed-branch.sh.
 # ============================================================
 set -uo pipefail
 . "$(dirname "$0")/_common.sh"

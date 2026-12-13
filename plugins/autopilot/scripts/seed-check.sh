@@ -26,7 +26,7 @@
 # the job at its Javadoc, seven lines above the line the seeder named). The optional <file>:<line> places are the
 # half of a defect the seeder left unedited on purpose (P-17's stale Javadoc, P-18's missing README line): at most
 # two, each a regular file at HEAD and a line it has.
-# Run by the seed-bugs workflow through factory-ops. Tested by .github/scripts/test-seed-branch.sh.
+# Run by the seed-bugs workflow through factory-ops. Tested by plugins/autopilot/tests/test-seed-branch.sh.
 # ============================================================
 set -uo pipefail
 . "$(dirname "$0")/_common.sh"

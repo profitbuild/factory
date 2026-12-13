@@ -31,7 +31,7 @@
 # change); stage 4's dispatcher names the repository from its environment instead.
 #
 # Exit 0 and the login on stdout; 1 and the reason on stderr. --github needs gh with a token.
-# Tests: .github/scripts/test-owner-login.sh
+# Tests: plugins/autopilot/tests/test-owner-login.sh
 # ============================================================
 set -uo pipefail
 

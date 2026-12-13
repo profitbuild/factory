@@ -32,7 +32,7 @@
 # (its revert would change the evaluator), a change with no code left to replay or to plant in, and one that no longer
 # applies to main (then a newer commit is needed).
 # On any refusal after the branch exists, the tree goes back to main and the branch is deleted. ADR-0044.
-# Run by the seed-bugs workflow through factory-ops. Tested by .github/scripts/test-seed-branch.sh.
+# Run by the seed-bugs workflow through factory-ops. Tested by plugins/autopilot/tests/test-seed-branch.sh.
 # ============================================================
 set -uo pipefail
 . "$(dirname "$0")/_common.sh"

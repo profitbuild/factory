@@ -26,7 +26,7 @@
 # `git switch -c` left the item's branch behind (#0-206). The steps have one right result, so they are code; the picker
 # only checks the item and names the branch, and the two rules are gone. The model of seed-branch.sh (ADR-0044).
 # Run by the backlog-autopilot workflow through factory-ops, after the picker's answer and before `state.sh branch`.
-# Tested by .github/scripts/test-start-item.sh.
+# Tested by plugins/autopilot/tests/test-start-item.sh.
 # ============================================================
 set -uo pipefail
 . "$(dirname "$0")/_common.sh"

@@ -4,7 +4,7 @@
 # step 5b, ADR-0070 amended). The product keeps `plugins/autopilot/` in its own tree, so the code its sessions run is
 # what its pull requests showed: the plugin's guards refuse a plugin that is not the project's own
 # (`_lib.sh`, plugin_root_checked), and its agents read the plugin's files by their path in the product
-# (`plugins/autopilot/…`). Installing it from a marketplace instead waits for step 8 and #0-372 AC6.
+# (`plugins/autopilot/…`). Installing it from a marketplace instead is deferred (backlog #0-392).
 #
 #   autopilot-vendor           replace plugins/autopilot/ with the pinned commit's (commit the result)
 #   autopilot-vendor --check   exit 1 unless the committed plugins/autopilot/ (HEAD) is exactly the pinned commit's

@@ -44,7 +44,7 @@
 
 # The lock of an item by a branch's name (backlog #0-278 AC11, ADR-0060 D8 as amended): item 0-N is held by a branch
 # whose name contains /0-N- (a slash, the item, a dash), and by no other. A jq definition, put in front of next-item.sh's
-# program; its cases are .github/scripts/fixtures/item-lock-branches.tsv, which test-queue.sh runs through this very
+# program; its cases are plugins/autopilot/tests/fixtures/item-lock-branches.tsv, which test-queue.sh runs through this very
 # definition and profitbuild/factory's dispatcher (src/github/item-lock.mjs) through a copy of the file, held equal to
 # it by check-factory-copies.rb (ADR-0061): one rule, two implementations, the same cases. Fixed: the rule lived only
 # inside next-item.sh's program, and the dispatcher's copy of it was checked against nothing of the product's.

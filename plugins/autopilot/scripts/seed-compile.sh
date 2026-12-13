@@ -17,7 +17,7 @@
 #     tracked file (a reviewer would not read what was compiled).
 # Not the full test gate (minutes and Docker per run, and a defect the tests catch would never reach the panel in the
 # autopilot), and no retry by the seeder. ADR-0044 decision 9.
-# Run by the seed-bugs workflow through factory-ops. Tested by .github/scripts/test-seed-branch.sh.
+# Run by the seed-bugs workflow through factory-ops. Tested by plugins/autopilot/tests/test-seed-branch.sh.
 # ============================================================
 set -uo pipefail
 . "$(dirname "$0")/_common.sh"

@@ -14,7 +14,7 @@
 FROM node:24.22.1-bookworm-slim@sha256:be8204d4bd327363357f532187b752ff62759c31bedf98e9e18fc08c9cbd605c
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        git jq curl ca-certificates gnupg sudo less \
+        git jq python3 curl ca-certificates gnupg sudo less \
         iptables ipset iproute2 dnsutils \
     && rm -rf /var/lib/apt/lists/*
 

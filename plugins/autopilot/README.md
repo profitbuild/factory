@@ -7,11 +7,15 @@ profiles live here; what is the product's stays in the product.
 ## How a product runs it
 
 A product keeps **a pinned copy of this directory** in its own tree, `plugins/autopilot/`, and checks it in CI
-(backlog #0-349 step 5b). The guards refuse a plugin that is not the project's own, and the agents read the plugin's
+(incident-platform backlog #0-349 step 5b). The guards refuse a plugin that is not the project's own, and the agents read the plugin's
 files by their path in the product, so the copy is what the product's sessions run, and every change to it is in a
 pull request of the product. The copy is pinned to a commit of profitbuild/factory, where the plugin's source lives
 (incident-platform backlog #0-351). Installing it from that repository's marketplace instead waits until the plugin is
 addressed independently of the product's tree (incident-platform backlog #0-392).
+
+The plugin's tests are in `tests/`, with `hooks/test-hooks.sh`; `tests/run.sh` runs them all, against a made-up product
+(`tests/_product.sh`), never the product they are copied into. profitbuild/factory's CI runs them on every change, so a
+product need not: it checks what is its own (its configuration, its settings, its protected paths) against the copy.
 
 ## Starting a new product
 
@@ -50,7 +54,7 @@ addressed independently of the product's tree (incident-platform backlog #0-392)
 6. **The product's architectural principles**, read by the ready-checker, the architect and `/autopilot:research` before any design:
    `.ai/context/architecture.md`, or the file the product's `CLAUDE.md` names. Write the style the product is built in
    (a modular monolith, services and a broker, …), the patterns it has decided and those it rejected, so a plan follows
-   them rather than a generic choice (#0-383).
+   them rather than a generic choice (incident-platform backlog #0-383).
 7. **`CLAUDE.md`**: the commands (how to test one module, as the profile's gate runs it), and the plugin's general
    words in this product's terms (a customer, the operator, a message, the shared security chains): the plugin's text
    names no product, so this is where they meet it.
@@ -63,7 +67,7 @@ addressed independently of the product's tree (incident-platform backlog #0-392)
    A copy of the source repository's `.devcontainer/` works (its build context is that directory alone); give it its
    own Claude volume (`~/.claude` holds the marketplace registration, and every product's plugin is at
    `/workspace/plugins`).
-10. **What the plugin also reads from the product** (found by the first product, backlog #0-350):
+10. **What the plugin also reads from the product** (found by the first product, incident-platform backlog #0-350):
     - `.devcontainer/claude-code.pin`: the Claude Code the preflight requires;
     - `.github/repository-settings/repository.json`: `admins` (the owner, whose labels and approvals count) and
       `writers` (the bot), read by `scripts/owner-login.sh`;
@@ -76,10 +80,10 @@ addressed independently of the product's tree (incident-platform backlog #0-392)
 11. **The owner's ship step.** `/autopilot:ready`, `/autopilot:plan-backlog` and `/autopilot:review` end by naming the
     owner's ship step: name its command in `CLAUDE.md` if the product has one; without one, the owner commits on the
     skill's branch, pushes and opens the pull request, the `## Ready check` section in its body for `/ready`
-    (#0-372 AC7). The factory's own commits are scoped `autopilot` (`chore(autopilot): start backlog #0-N`).
+    (incident-platform backlog #0-372 AC7). The factory's own commits are scoped `autopilot` (`chore(autopilot): start backlog #0-N`).
     Before it, `/autopilot:challenge` has a subagent review the change independently: a frozen patch and a fixed brief,
     `skills/challenge/brief.md`, with no summary of the change; its whole report is shown, then the session's summary
-    (#0-377).
+    (incident-platform backlog #0-377).
 12. **The analysis before the code.** For a topic whose design is open, `/autopilot:research <topic>`, in the owner's own
     session, never the autopilot's, where the web is off: five steps on current sources, ending in the owner's
     decisions. It changes no file, and a page it fetches passes Claude Code's own permission check (incident-platform
