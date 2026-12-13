@@ -38,8 +38,8 @@ a new channel, a new combination of powers).
   `plugins/autopilot/hooks/webfetch-allowlist.sh` allows: `https`, a host *and* path prefix, no query string. An entry is a
   path prefix nobody else can write under, never a whole host. A host opened in `.devcontainer/init-firewall.sh` is
   open to every process of the container and by IP, so to every site on the same addresses. `WebSearch` stays
-  denied. A new external service is `NEEDS_HUMAN` (`_common.md`). Backed by: `check-web-access.sh` (only the
-  verifier names `WebFetch`, none `WebSearch`, the hook in the plugin's `hooks.json` with no option, its mode chosen
+  denied. A new external service is `NEEDS_HUMAN` (`_common.md`). Backed by: `check-hook-entries.rb` (only the
+  verifier names `WebFetch`, none `WebSearch`, backlog #0-390), `check-web-access.sh` (the hook in the plugin's `hooks.json` with no option, its mode chosen
   by the session, backlog #0-346, the autopilot's allow
   rules equal the hook's hosts, the firewall opens each) and the hook's own tests (`test-hooks.sh`). Check: a new or
   widened entry of the allow-list, and who else can write under its prefix; a host opened in the firewall, and which
@@ -81,8 +81,8 @@ a new channel, a new combination of powers).
   that lets a command through by its first words allows its options and arguments too, so it names the forms it
   allows, and an argument that reads outside the repository's tracked files (a directory whose own files a tool
   loads, a renderer pointed at a directory) is one of them only when the hook checks where it leads (#0-182). Backed by:
-  `check-web-access.sh` (every agent declares `tools:`, the verifier's exact read scope in the plugin's `hooks.json`),
-  `check-hook-entries.rb` (each agent's guard keyed on it in `hooks.json`, backlog #0-346) and
+  `check-web-access.sh` (the verifier's exact read scope in the plugin's `hooks.json`), `check-hook-entries.rb` (every
+  agent declares `tools:`, backlog #0-390, and each agent's guard is keyed on it in `hooks.json`, backlog #0-346) and
   `check-agent-commands.rb` rule 4 (every Bash allow rule starts with a safe prefix or is a reasoned exemption, and
   holds no shell operator) and `test-hooks.sh` (the forms `git_path_unsafe` and `redirect_unsafe` refuse).
   Check: a widened `tools:`, scope or prefix, or a scope dropped from one of its places; a new allow rule,
