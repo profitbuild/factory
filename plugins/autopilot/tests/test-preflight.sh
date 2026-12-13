@@ -89,10 +89,11 @@ printf '# a comment\nCLAUDE_CODE_VERSION=2.1.310\nCLAUDE_CODE_KEY=%040d\n' 0 > .
 git add -A && git -c user.name=t -c user.email=t@t commit -qm init
 settings_sha=$(plugins/autopilot/scripts/settings-hash.sh .claude/settings.autopilot.json .claude/settings.json)
 
-# The environment of a correct session: in the devcontainer, as the bot, started with this repository's
+# The environment of a correct session: in the devcontainer, as the bot, started with the product's
 # settings.autopilot.json over its settings.json (their hash, the three limits and the two Bash timeouts its env sets).
-# The two timeouts are read from this repository's own settings.autopilot.json, not written here (review round 1 of
-# #0-250): a change that lowered them there would pass this file and refuse only at the next run's preflight.
+# The two timeouts are the plugin's core settings', through the settings generated for the made-up product, not written
+# here (review round 1 of #0-250): a change that lowered them there would pass this file and refuse only at the next
+# run's preflight.
 real_settings="$SRC/.claude/settings.autopilot.json"
 for timeout_var in BASH_DEFAULT_TIMEOUT_MS BASH_MAX_TIMEOUT_MS; do
     timeout_value=$(jq -r --arg v "$timeout_var" '.env[$v] // empty' "$real_settings") \
@@ -273,7 +274,7 @@ for limit in FACTORY_MAX_BLOCKED FACTORY_AUDIT_EVERY FACTORY_MAX_MERGES_PER_DAY;
     else fail "no $limit: not refused: $(printf '%s' "$out" | head -c 400)"; fi
 done
 # The Bash timeouts (backlog #0-250): below 30 minutes the gate's command goes to the background and its answer is
-# lost. The green case above ran with this repository's own values, so they are not below it either.
+# lost. The green case above ran with the plugin's own values, so they are not below it either.
 for timeout_var in BASH_DEFAULT_TIMEOUT_MS BASH_MAX_TIMEOUT_MS; do
     out=$(unset "$timeout_var"; run_preflight "$green")
     if printf '%s' "$out" | jq -e "$(has "$timeout_var is '', below 1800000")" >/dev/null 2>&1; then ok "no $timeout_var stops"

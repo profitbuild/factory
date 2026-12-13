@@ -16,6 +16,10 @@ addressed independently of the product's tree (incident-platform backlog #0-392)
 The plugin's tests are in `tests/`, with `hooks/test-hooks.sh`; `tests/run.sh` runs them all, against a made-up product
 (`tests/_product.sh`), never the product they are copied into. profitbuild/factory's CI runs them on every change, so a
 product need not: it checks what is its own (its configuration, its settings, its protected paths) against the copy.
+The checks of the plugin's structure are in `checks/`, on the Ruby of the repository's `.ruby-version`: the hooks' wiring
+and every agent's guard (`check-hook-entries.rb`), the commands its agents are told to run
+(`check-agent-commands.rb`), and that its text names no product (`check-plugin-neutral.rb`). `checks/run.sh` runs their
+cases and each check on the made-up product, in the same CI.
 
 ## Starting a new product
 
@@ -50,7 +54,8 @@ product need not: it checks what is its own (its configuration, its settings, it
    `architecture`, `docs`, and the profile's (`migration`, `k8s` for spring-boot). The core rules (`rules/`, here) say
    what is blocking; these say what is wrong in this product. Optional: `.ai/rules/review/_calibration.md`, the
    product's adjustments for every dimension, which the reviewers, the audit and `scripts/local-review.sh` read when
-   the base branch has it, and `/autopilot:apply-audit` writes (incident-platform #0-351 AC5).
+   the base branch has it, and `/autopilot:apply-audit` writes
+   (incident-platform backlog #0-351 AC5).
 6. **The product's architectural principles**, read by the ready-checker, the architect and `/autopilot:research` before any design:
    `.ai/context/architecture.md`, or the file the product's `CLAUDE.md` names. Write the style the product is built in
    (a modular monolith, services and a broker, …), the patterns it has decided and those it rejected, so a plan follows
@@ -61,6 +66,9 @@ product need not: it checks what is its own (its configuration, its settings, it
 8. **The session's settings.** Write `.factory/settings.extra.json` (the product's own secret files to deny, its
    marketplace, the three limits of `env` if not the defaults), then run `plugins/autopilot/bin/autopilot-settings`,
    which writes `.claude/settings.autopilot.json`; a CI job runs it with `--check`. Never edit that file by hand.
+   The same job runs the two checks that read both settings files and the product's own agents and skills, from the
+   product's root, on a pinned Ruby 4: `ruby plugins/autopilot/checks/check-hook-entries.rb` and
+   `ruby plugins/autopilot/checks/check-agent-commands.rb`.
 9. **The devcontainer**: the pinned Claude Code, the firewall, the repository's clone for the autopilot apart from the
    owner's working one. Start a session there with `claude --settings .claude/settings.autopilot.json`, ready an item
    with `/autopilot:ready`, approve a queue with `/autopilot:plan-backlog`, then `/autopilot:backlog-autopilot`.
@@ -86,5 +94,5 @@ product need not: it checks what is its own (its configuration, its settings, it
     (incident-platform backlog #0-377).
 12. **The analysis before the code.** For a topic whose design is open, `/autopilot:research <topic>`, in the owner's own
     session, never the autopilot's, where the web is off: five steps on current sources, ending in the owner's
-    decisions. It changes no file, and a page it fetches passes Claude Code's own permission check (incident-platform
-    backlog #0-397).
+    decisions. It changes no file, and a page it fetches passes Claude Code's own permission check
+    (incident-platform backlog #0-397).

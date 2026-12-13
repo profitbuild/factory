@@ -66,13 +66,13 @@
         "type": "string",
         "minLength": 1
       },
-      "description": "The words of this stack, as regular expressions (Ruby's, matched in any case unless a part is wrapped in (?-i:...)), that no text of the plugin's core may hold: read by .github/scripts/check-plugin-neutral.rb (backlog #0-372 AC5), so a new profile brings its own and the check holds none.",
+      "description": "The words of this stack, as regular expressions (Ruby's, matched in any case unless a part is wrapped in (?-i:...)), that no text of the plugin's core may hold: read by plugins/autopilot/checks/check-plugin-neutral.rb (backlog #0-372 AC5), so a new profile brings its own and the check holds none.",
       "minItems": 1
     },
     "hooks": {
       "type": "object",
       "additionalProperties": false,
-      "description": "The profile's guards, files of its hooks/ directory, by the kind of call plugins/autopilot/hooks/profile-hook.sh runs them for (backlog #0-346 AC5): each gets the call on stdin and refuses it with exit 2. Checked by .github/scripts/check-hook-entries.rb (each a file there, executable, with a row in test-hooks.sh's PROFILE_FAILS_CLOSED; every file there named).",
+      "description": "The profile's guards, files of its hooks/ directory, by the kind of call plugins/autopilot/hooks/profile-hook.sh runs them for (backlog #0-346 AC5): each gets the call on stdin and refuses it with exit 2. Checked by plugins/autopilot/checks/check-hook-entries.rb (each a file there, executable, with a row in test-hooks.sh's PROFILE_FAILS_CLOSED; every file there named).",
       "properties": {
         "Bash": {
           "type": "array",
