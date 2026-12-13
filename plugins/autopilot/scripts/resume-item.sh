@@ -22,7 +22,7 @@
 # behind the same guard, so the branch is refused here, before the switch: the tree stays on main, where the workflow's
 # stop releases the lock and tells the owner, and the reason says what to do (merge main into the branch).
 # Run by the backlog-autopilot workflow through factory-ops, before the picker, in resume mode only.
-# Tested by .github/scripts/test-resume-item.sh.
+# Tested by plugins/autopilot/tests/test-resume-item.sh.
 # ============================================================
 set -uo pipefail
 . "$(dirname "$0")/_common.sh"

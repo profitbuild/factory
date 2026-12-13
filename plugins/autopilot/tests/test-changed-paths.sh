@@ -1,0 +1,197 @@
+#!/usr/bin/env bash
+# ============================================================
+# Tests for plugins/autopilot/scripts/changed-paths.sh — the path gate of the autopilot, the areas a diff reaches
+# (compared with Touches and the architect's plan) and the rule files it calls for (the implementer's
+# self-check). Each case starts a branch from main in a temporary repository, commits files, and checks
+# the JSON. Run: plugins/autopilot/tests/test-changed-paths.sh   (profitbuild/factory's CI runs it through run.sh)
+# ============================================================
+set -uo pipefail
+
+# shellcheck source=_product.sh
+. "$(dirname "$0")/_product.sh" || exit 1
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+# The made-up product whose files the cases copy; the plugin in it is this one.
+SRC=$WORK/test-product
+make_product "$SRC" || exit 1
+failures=0
+# A wrong path would read as "flagged" in every case that expects it.
+[ -z "${GUARDS_CHECK:-}" ] || [ -f "$GUARDS_CHECK" ] || { echo "::error::GUARDS_CHECK names no file: $GUARDS_CHECK"; exit 1; }
+
+mkdir -p "$WORK/repo/plugins/autopilot/scripts" "$WORK/repo/.ai/rules"
+cp "$SRC/plugins/autopilot/scripts/_common.sh" "$SRC/plugins/autopilot/scripts/_protected.sh" "$SRC/plugins/autopilot/scripts/_config.sh" \
+   "$SRC/plugins/autopilot/scripts/changed-paths.sh" "$WORK/repo/plugins/autopilot/scripts/"
+# The product's configuration and its profile (backlog #0-345): the scripts read them from the base commit.
+mkdir -p "$WORK/repo/plugins/autopilot/profiles" "$WORK/repo/.factory"
+cp -R "$SRC/plugins/autopilot/profiles/spring-boot" "$WORK/repo/plugins/autopilot/profiles/"
+cp "$SRC/.factory/autopilot.json" "$WORK/repo/.factory/"
+cp "$SRC/.ai/rules/protected-paths.md" "$WORK/repo/.ai/rules/"
+cd "$WORK/repo" || exit 1
+git init -q -b main
+printf '.ai/runs/\n' > .gitignore
+mkdir -p notification-service/src/main/java/n notification-service/src/main/resources/db/migration
+echo 'class A {}' > notification-service/src/main/java/n/A.java
+echo 'create table a();' > notification-service/src/main/resources/db/migration/V1__a.sql
+echo '# readme' > README.md
+git add -A && git -c user.email=t@t -c user.name=t commit -q -m base
+
+# case <name> <jq expression> -- <path=content> ...   (a branch from main with those files committed)
+case_() {
+    local name=$1 expr=$2; shift 3
+    git checkout -q -B feat/0-1-t main
+    for spec in "$@"; do
+        local path=${spec%%=*} content=${spec#*=}
+        mkdir -p "$(dirname "$path")"; printf '%s\n' "$content" > "$path"
+    done
+    git add -A && git -c user.email=t@t -c user.name=t commit -q -m t
+    local out; out=$(plugins/autopilot/scripts/changed-paths.sh main)
+    if printf '%s' "$out" | jq -e "$expr" >/dev/null 2>&1; then echo "  ok: $name"
+    else echo "::error::$name: '$expr' is false for: $(printf '%s' "$out" | jq -c '{areas, ruleFiles, needsHuman, protectedTouched}')"; failures=$((failures+1)); fi
+}
+core='["architecture","general","security"]'
+
+echo "changed-paths: areas and rule files"
+case_ "plain Java change"          ".areas == [\"notification-service\"] and (.ruleFiles | sort) == $core" -- \
+      'notification-service/src/main/java/n/A.java=class A { int x; }'
+case_ "Kafka listener → performance" '.ruleFiles | index("performance")' -- \
+      'notification-service/src/main/java/n/B.java=class B { @KafkaListener(topics = "t") void on() {} }'
+case_ "repository → performance"   '.ruleFiles | index("performance")' -- \
+      'notification-service/src/main/java/n/R.java=interface R extends JpaRepository<A, Long> {}'
+case_ "new migration → migration"  '(.ruleFiles | index("migration")) and (.dimensions | index("migration")) and (.needsHuman | not)' -- \
+      'notification-service/src/main/resources/db/migration/V2__b.sql=create table b();'
+case_ "entity → migration"         '.ruleFiles | index("migration")' -- \
+      'notification-service/src/main/java/n/E.java=@Entity class E { @Version Long v; }'
+case_ "k8s manifest → k8s"         '(.ruleFiles | index("k8s")) and .areas == ["k8s"]' -- \
+      'k8s/base/a.yaml=kind: Deployment'
+case_ ".dockerignore → k8s, root"  '(.ruleFiles | index("k8s")) and .areas == ["root"]' -- \
+      '.dockerignore=*'
+case_ "a nested .dockerignore → no k8s" '(.ruleFiles | index("k8s")) | not' -- \
+      'docs/.dockerignore=*'
+case_ "Dockerfile.dockerignore → k8s" '.ruleFiles | index("k8s")' -- \
+      'auth-service/Dockerfile.dockerignore=*'
+case_ "README → docs, root"        '(.ruleFiles | index("docs")) and .areas == ["root"]' -- \
+      'README.md=# readme, changed'
+big=$(printf 'class K { @KafkaListener(topics = "t") void on() {}\n'; seq 1 40000 | sed 's/.*/  \/\/ filler line &/'; printf '}')
+case_ "Kafka listener in a very large diff → performance" '.ruleFiles | index("performance")' -- \
+      "notification-service/src/main/java/n/K.java=$big"
+case_ "endpoint → docs"            '.ruleFiles | index("docs")' -- \
+      'notification-service/src/main/java/n/C.java=@RestController class C { @GetMapping("/x") String x() { return ""; } }'
+case_ "process files only"         ".areas == [] and (.ruleFiles | sort) == $core" -- \
+      '.ai/work/0-1/progress.md=- [picker] picked' 'BACKLOG.md=# Backlog' '.ai/decisions/0099-x.md=# ADR'
+case_ ".ai/context is root"        '.areas == ["root"]' -- \
+      '.ai/context/security.md=# security'
+case_ "docs/ and docker/"          '.areas == ["docker","docs"]' -- \
+      'docs/x.md=x' 'docker/compose.yml=services: {}'
+
+echo "changed-paths: gate"
+case_ "queue is human-owned"       '.needsHuman and (.protectedTouched | index(".ai/plan/queue.md"))' -- \
+      '.ai/plan/queue.md=x'
+case_ "workflow file is ci and human-owned" '.needsHuman and .areas == ["ci"]' -- \
+      '.github/workflows/x.yml=on: push'
+git checkout -q -B feat/0-1-t main
+echo 'create table a(x int);' > notification-service/src/main/resources/db/migration/V1__a.sql
+git -c user.email=t@t -c user.name=t commit -qam edit
+out=$(plugins/autopilot/scripts/changed-paths.sh main)
+if printf '%s' "$out" | jq -e '.needsHuman and (.details.editedAppliedMigrations | length == 1) and (.humanReasons | any(startswith("applied migrations edited: notification-service/")))' >/dev/null; then echo "  ok: edited applied migration"
+else echo "::error::edited applied migration not flagged"; failures=$((failures+1)); fi
+
+# The coverage check: main gets a POM with a JaCoCo rule, each case changes it on a branch.
+git checkout -q main
+jacoco_pom() { printf '<project><properties>\n<jacoco.version>%s</jacoco.version>\n</properties><build><plugins><plugin>\n<executions><execution><phase>%s</phase><goals>\n<goal>check</goal>\n</goals><configuration><rules><rule><limits><limit>\n<counter>LINE</counter>\n<value>COVEREDRATIO</value>\n<minimum>%s</minimum>\n</limit></limits></rule></rules></configuration></execution></executions></plugin></plugins></build></project>\n' "$1" "$2" "$3"; }
+jacoco_pom 0.8.12 verify 0.60 > pom.xml
+git add pom.xml && git -c user.email=t@t -c user.name=t commit -qm pom
+coverage_case() {
+    local name=$1 want=$2 content=$3
+    git checkout -q -B feat/0-1-t main
+    printf '%s' "$content" > pom.xml
+    git -c user.email=t@t -c user.name=t commit -qam t
+    local got; got=$(plugins/autopilot/scripts/changed-paths.sh main | jq -r '.needsHuman')
+    if [ "$got" = "$want" ]; then echo "  ok: $name"; else echo "::error::$name: needsHuman=$got, expected $want"; failures=$((failures+1)); fi
+    # A product whose CI holds the same rule in a script of its own (incident-platform's check-factory-guards.sh, rule 6)
+    # names it in GUARDS_CHECK: the pattern is then written twice, and only this keeps the two equal.
+    [ -n "${GUARDS_CHECK:-}" ] || return 0
+    local ci=false
+    bash "$GUARDS_CHECK" main HEAD >/dev/null 2>&1 || ci=true
+    if [ "$ci" = "$want" ]; then echo "  ok: $name (factory guards agree)"; else echo "::error::$name: check-factory-guards flagged=$ci, expected $want"; failures=$((failures+1)); fi
+}
+coverage_case "coverage minimum lowered" true  "$(jacoco_pom 0.8.12 verify 0.10)"
+coverage_case "coverage check moved to another phase" true "$(jacoco_pom 0.8.12 deploy 0.60)"
+coverage_case "coverage check goal removed" true "$(jacoco_pom 0.8.12 verify 0.60 | grep -v '<goal>check')"
+coverage_case "coverage narrowed by an include" true "$(jacoco_pom 0.8.12 verify 0.60 | sed 's#</configuration>#\n<includes>\n<include>**/Easy*</include>\n</includes>\n</configuration>#')"
+coverage_case "inherited rule wiped by combine.self" true "$(jacoco_pom 0.8.12 verify 0.60 | sed 's#</configuration>#\n<rules combine.self="override"/>\n</configuration>#')"
+coverage_case "jacoco version bump only" false "$(jacoco_pom 0.8.13 verify 0.60)"
+
+echo "changed-paths: the modules the test gate builds (the spring-boot profile's modules_of / needs_all_modules)"
+case_ "a service change builds that module only" '.modules == ["notification-service"] and .allModules == false' -- \
+      'notification-service/src/main/java/n/B.java=class B {}'
+case_ "a change to shared builds every module" '(.modules | index("shared")) and .allModules == true' -- 'shared/src/main/java/s/S.java=class S {}'
+case_ "a change to service-parent builds every module" '.allModules == true' -- 'service-parent/pom.xml=<project/>'
+case_ "a change to the root POM builds every module" '.modules == [] and .allModules == true' -- 'pom.xml=<project/>'
+case_ "a nested pom.xml is not the root POM" '.allModules == false' -- 'docs/pom.xml=<project/>'
+
+echo "changed-paths: the profile's answer, by neutral names (backlog #0-345)"
+case_ "a Kubernetes manifest calls the k8s dimension" '(.dimensions == ["k8s"]) and (.ruleFiles | index("k8s")) and (.needsHuman | not)' -- \
+      'k8s/base/a.yaml=kind: ConfigMap'
+case_ "a Maven module the configuration does not name is the owner's" \
+      '.needsHuman and (.humanReasons | index("a Maven module the configuration does not name: billing-service")) and .modules == []' -- \
+      'billing-service/pom.xml=<project/>' 'billing-service/src/main/java/b/B.java=class B {}'
+case_ "the factory's plugin is the ci area (#0-346)" '.areas == ["ci"]' -- 'plugins/autopilot/scripts/x.sh=echo'
+case_ "an area is a configured module, not a directory named like one" '.areas == ["root"] and .modules == []' -- \
+      'reports-service/notes.txt=x'
+case_ "an @Disabled added is the profile's reason" \
+      '.needsHuman and (.humanReasons | index("1 @Disabled added")) and (.details.disabledTestsAdded == 1)' -- \
+      'notification-service/src/test/java/n/ATest.java=@Disabled class ATest {}'
+# A git that fails in the profile's reasons is an error, not "no reason" (review round 3): a merge base that is no commit.
+out=$(echo 'a.java' | AUTOPILOT_CONFIG="$(cat .factory/autopilot.json)" bash plugins/autopilot/profiles/spring-boot/paths.sh diff main 0000000000000000000000000000000000000000)
+if printf '%s' "$out" | jq -e '.error | test("cannot list the deleted files")' >/dev/null 2>&1; then echo "  ok: a git that fails in the profile is an error, not no reason"
+else echo "::error::a failing git in paths.sh: expected an error, got $(printf '%s' "$out" | head -c 200)"; failures=$((failures+1)); fi
+# A dimension the profile's paths script names that its profile.json does not declare: the answer is refused.
+git checkout -q main
+jq '.dimensions = ["migration"]' plugins/autopilot/profiles/spring-boot/profile.json > pj.tmp && mv pj.tmp plugins/autopilot/profiles/spring-boot/profile.json
+git -c user.email=t@t -c user.name=t commit -qam "k8s undeclared"
+git checkout -q -B feat/0-1-t main && mkdir -p k8s && echo 'kind: x' > k8s/a.yaml && git add -A && git -c user.email=t@t -c user.name=t commit -q -m t
+out=$(plugins/autopilot/scripts/changed-paths.sh main)
+if printf '%s' "$out" | jq -e '.error | test("does not declare: k8s")' >/dev/null 2>&1; then echo "  ok: a dimension profile.json does not declare is refused"
+else echo "::error::an undeclared dimension: expected an error, got $(printf '%s' "$out" | head -c 200)"; failures=$((failures+1)); fi
+git checkout -q main && git -c user.email=t@t -c user.name=t revert --no-edit HEAD >/dev/null
+# No configuration, or a profile the plugin does not hold, on the base: fail closed, with the reason.
+git checkout -q main
+jq '.profile = "quarkus"' .factory/autopilot.json > cfg.tmp && mv cfg.tmp .factory/autopilot.json
+git -c user.email=t@t -c user.name=t commit -qam "unknown profile"
+git checkout -q -B feat/0-1-t main && echo x > notes.txt && git add notes.txt && git -c user.email=t@t -c user.name=t commit -q -m t
+out=$(plugins/autopilot/scripts/changed-paths.sh main)
+if printf '%s' "$out" | jq -e '.error | test("no profile quarkus")' >/dev/null 2>&1; then echo "  ok: an unknown profile on the base: fail closed"
+else echo "::error::an unknown profile on the base: expected an error, got $out"; failures=$((failures+1)); fi
+out=$(plugins/autopilot/scripts/changed-paths.sh --working-tree main)
+if printf '%s' "$out" | jq -e '.error | test("no profile quarkus")' >/dev/null 2>&1; then echo "  ok: --working-tree reads the working tree's configuration"
+else echo "::error::--working-tree: expected the working tree's (unknown) profile, got $(printf '%s' "$out" | head -c 200)"; failures=$((failures+1)); fi
+git checkout -q main && git -c user.email=t@t -c user.name=t revert --no-edit HEAD >/dev/null
+mkdir -p .ai/runs && echo "run $(git rev-parse HEAD)" > .ai/runs/LOCK
+out=$(plugins/autopilot/scripts/changed-paths.sh --working-tree main)
+if printf '%s' "$out" | jq -e '.error | test("manual /autopilot:review only")' >/dev/null 2>&1; then echo "  ok: --working-tree is refused while a run holds the lock"
+else echo "::error::--working-tree under a lock: expected a refusal, got $(printf '%s' "$out" | head -c 200)"; failures=$((failures+1)); fi
+rm -f .ai/runs/LOCK
+echo "review/aaaaaaaa $(git rev-parse HEAD) $(git rev-parse HEAD)" > .ai/runs/SEED
+out=$(plugins/autopilot/scripts/changed-paths.sh --working-tree main)
+if printf '%s' "$out" | jq -e '.error | test("a /autopilot:seed-bugs run is recorded")' >/dev/null 2>&1; then echo "  ok: --working-tree is refused during a /seed-bugs run"
+else echo "::error::--working-tree during a seed run: expected a refusal, got $(printf '%s' "$out" | head -c 200)"; failures=$((failures+1)); fi
+rm -f .ai/runs/SEED
+git rm -q .factory/autopilot.json && git -c user.email=t@t -c user.name=t commit -qm "no configuration"
+git checkout -q -B feat/0-1-t main && echo y > notes2.txt && git add notes2.txt && git -c user.email=t@t -c user.name=t commit -q -m t
+out=$(plugins/autopilot/scripts/changed-paths.sh main)
+if printf '%s' "$out" | jq -e '.error | test("autopilot.json is missing")' >/dev/null 2>&1; then echo "  ok: no configuration on the base: fail closed"
+else echo "::error::no configuration on the base: expected an error, got $(printf '%s' "$out" | head -c 200)"; failures=$((failures+1)); fi
+git checkout -q main && git -c user.email=t@t -c user.name=t revert --no-edit HEAD >/dev/null
+
+echo "changed-paths: the protected-path list (.ai/rules/protected-paths.md)"
+case_ "audit decisions are human-owned" '.needsHuman and (.protectedTouched | index(".ai/audit/decisions.md"))' -- \
+      '.ai/audit/decisions.md=decided'
+case_ "the wrapper is build configuration" '.needsHuman and (.buildConfigChanged | index("mvnw"))' -- 'mvnw=#!/bin/sh'
+git checkout -q main && git rm -q .ai/rules/protected-paths.md && git -c user.email=t@t -c user.name=t commit -q -m "no list"
+git checkout -q -B feat/0-1-t main && echo x > notes.txt && git add notes.txt && git -c user.email=t@t -c user.name=t commit -q -m t
+out=$(plugins/autopilot/scripts/changed-paths.sh main)   # exits 1 here; under pipefail a pipe into jq would read as false
+if printf '%s' "$out" | jq -e '.error | test("protected-paths.md")' >/dev/null 2>&1; then echo "  ok: no list on the base: fail closed"
+else echo "::error::no list on the base: expected an error"; failures=$((failures+1)); fi
+
+if [ "$failures" -gt 0 ]; then echo "$failures changed-paths test(s) failed"; exit 1; fi
+echo "All changed-paths tests passed."

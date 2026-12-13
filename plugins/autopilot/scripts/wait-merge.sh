@@ -25,7 +25,7 @@
 # protected-paths.md).
 # Allowed to the autopilot session by settings.autopilot.json (`Bash(plugins/autopilot/scripts/*)`) and to
 # /autopilot:autopilot-continuous by its allowed-tools.
-# Tested by .github/scripts/test-wait-merge.sh.
+# Tested by plugins/autopilot/tests/test-wait-merge.sh.
 # ============================================================
 set -uo pipefail
 root=$(git rev-parse --show-toplevel 2>/dev/null) || { echo '{"state":"ERROR","reason":"not inside the repository"}'; exit 1; }

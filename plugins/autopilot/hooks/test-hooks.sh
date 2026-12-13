@@ -5,7 +5,7 @@
 # its own (fixture_config, fixture_protected_list): it reads no file outside the plugin, so it runs the same in the
 # product it is made in, in a copy of the plugin, and in the plugin's own repository (backlog #0-351 AC7).
 #
-# Run: plugins/autopilot/hooks/test-hooks.sh   (also run by .github/workflows/factory-guards.yml)
+# Run: plugins/autopilot/hooks/test-hooks.sh   (profitbuild/factory's CI runs it through ../tests/run.sh)
 # ============================================================
 # The cases hand the hooks a command's text: `$` and backticks in single quotes are literal on purpose, the
 # hooks must see them unexpanded (backlog #0-149).
@@ -23,70 +23,9 @@ WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 failures=0
 
-# The product these cases run against: a configuration and a protected-path list of their own, so the plugin's test
-# reads no file of the product it is run in (backlog #0-351 AC7: it read .factory/autopilot.json and the generated
-# .claude/settings.autopilot.json, which a plugin in a repository of its own has not got). The values are those of the
-# Maven product the plugin was made in, the modules and paths the cases below name; test data, so the neutrality check
-# excepts this file.
-fixture_config() {
-    cat <<'JSON'
-{
-  "version": 1,
-  "profile": "spring-boot",
-  "baseBranch": "main",
-  "modules": ["shared", "service-parent", "auth-service", "ingestion-service", "incident-service",
-              "notification-service", "escalation-service", "postmortem-service", "oncall-service"],
-  "sharedModules": ["shared", "service-parent"],
-  "areas": ["root", "docs", "k8s", "docker", "ci"],
-  "branchPrefixes": {"bug": "fix", "security": "fix", "tech-debt": "refactor", "ci": "ci", "docs": "docs",
-                     "performance": "perf"},
-  "labels": {"autopilot": "autopilot", "shadow": "shadow", "blocked": "blocked", "riskHigh": "risk-high",
-             "needsDecision": "needs-decision", "stop": "autopilot-stop"},
-  "ciWorkflow": "ci.yml",
-  "queue": {"kind": "backlog-md", "files": ["BACKLOG.md", ".ai/plan/queue.md"]},
-  "protectedPaths": {"file": ".ai/rules/protected-paths.md"},
-  "gate": {"contract": "gate.schema.json"},
-  "verifierDomains": ["api.osv.dev/v1/", "osv.dev/vulnerability/", "github.com/advisories/",
-                      "repo1.maven.org/maven2/", "tomcat.apache.org/security-", "spring.io/security/"],
-  "secretScan": {"command": ".github/scripts/secret-scan-local.sh"}
-}
-JSON
-}
-fixture_protected_list() {
-    cat <<'MD'
-# Protected paths (the test's product)
-<!-- protected:start -->
-- `.ai/rules/`
-- `.ai/plan/`
-- `.ai/audit/decisions.md`
-- `.claude/`
-- `.github/`
-- `architecture-tests/`
-- `AGENTS.md`
-- `scripts/factory-admin/`
-- `.devcontainer/`
-- `.factory/`
-- `plugins/`
-- `.githooks/`
-<!-- protected:end -->
-<!-- build-config:start -->
-- `.mvn/`
-- `mvnw`
-- `mvnw.cmd`
-- `.ruby-version`
-- `.node-version`
-<!-- build-config:end -->
-<!-- runtime:start -->
-- `.git/`
-- `.ai/runs/LOCK`
-- `.ai/runs/state.json`
-- `.ai/runs/ops-calls/`
-- `.ai/runs/isolation/`
-- `.ai/runs/plugin-hooks-live`
-- `.ai/STOP`
-<!-- runtime:end -->
-MD
-}
+# The product these cases run against (fixture_config, fixture_protected_list), shared with the plugin's other tests.
+# shellcheck source=../tests/_product.sh
+. "$HOOKS/../tests/_product.sh" || { echo "::error::cannot load the tests' product"; exit 1; }
 
 bash_call() { printf '{"tool_name":"Bash","tool_input":{"command":%s}}' "$(printf '%s' "$1" | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read()))')"; }
 # run_call <agent_id> <tool_use_id> <command> — a Bash call of a factory-ops run, as its hooks see it (backlog #0-169).

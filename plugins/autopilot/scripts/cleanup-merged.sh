@@ -15,7 +15,7 @@
 # not hold (the owner's, not pushed) keeps the branch, for the owner (refused, nothing deleted).
 # The remote one is GitHub's to delete (delete_branch_on_merge, ADR-0034); one left there is reported (remoteLeft), not
 # deleted: the bot pushes only its run's own branch (guard-git-push.sh), and a delete is a push.
-# Tested by .github/scripts/test-cleanup-merged.sh.
+# Tested by plugins/autopilot/tests/test-cleanup-merged.sh.
 # ============================================================
 set -uo pipefail
 . "$(dirname "$0")/_common.sh"

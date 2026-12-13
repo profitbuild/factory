@@ -18,7 +18,7 @@
 # file in one pull request after the series (docs/ai-factory.md). The audit reads only the tracked file.
 # A script, not an agent: the row was written by audit-synthesis, whose answer nothing checked (#0-171); the workflow
 # now reads `appended`. A run id already in either file is refused, so a rerun cannot count twice.
-# Run by the seed-bugs workflow through factory-ops, back on main. Tested by .github/scripts/test-seed-branch.sh.
+# Run by the seed-bugs workflow through factory-ops, back on main. Tested by plugins/autopilot/tests/test-seed-branch.sh.
 # ============================================================
 set -uo pipefail
 . "$(dirname "$0")/_common.sh"

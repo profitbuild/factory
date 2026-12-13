@@ -22,7 +22,7 @@
 # names the server, with no default since backlog #0-283: the devcontainer's firewall opens only the server the image was
 # built with (the Dockerfile's FACTORY_NTFY_SERVER build argument, from the host's variable), so a default here would name
 # a host the firewall has not opened, and https://ntfy.sh, a publishing service, is opened only on purpose.
-# Tests: .github/scripts/test-notify.sh
+# Tests: plugins/autopilot/tests/test-notify.sh
 # ============================================================
 set -uo pipefail
 event=${1:-event}; detail=${2:--}; stage=${3:--}; url=${4:--}
