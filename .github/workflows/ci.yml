@@ -1,7 +1,8 @@
 # ============================================================
 # CI of the factory (backlog #0-267 of incident-platform, ADR-0060): the dispatcher's tests on the Node of
-# .node-version, the workflow linters at incident-platform's pins, and the secret scan of every commit added
-# (#0-268), and the dispatcher's tests on the build VM's git (`Test (git 2.43)`, incident-platform backlog #0-276);
+# .node-version and the autopilot plugin's (incident-platform backlog #0-351, #0-393), the workflow linters at
+# incident-platform's pins, and the secret scan of every commit added (#0-268), and both suites on the
+# build VM's and the autopilot's git (`Test (git 2.43)`, incident-platform backlog #0-276, #0-393);
 # `Lint Workflows` also reads the devcontainer's Dockerfile and checks its Claude Code pin (#0-311).
 # The job names, `Test`, `Test (git 2.43)`, `Lint Workflows` and `Secret Scan`, are the required checks of main's
 # ruleset once their first run has registered them (the owner adds each to the ruleset; `Test (git 2.43)` since
@@ -35,8 +36,8 @@ jobs:
   test:
     name: Test
     runs-on: ubuntu-latest
-    # 10, not 5: the autopilot plugin's hook tests below take about a minute and a half on a runner.
-    timeout-minutes: 10
+    # 15, not 5: the autopilot plugin's tests below take a few minutes on a runner.
+    timeout-minutes: 15
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -50,17 +51,19 @@ jobs:
         working-directory: dispatcher
         run: node --test
 
-      # The autopilot plugin's hook tests (incident-platform backlog #0-351 step 8a): every guard of an autopilot
-      # session, fed each call as JSON, against a product the test builds itself (#0-351 AC7). bash, git, jq and
-      # python3 are the runner's own. A step of `Test`, so the required check covers it with no change to the ruleset.
-      - name: The autopilot plugin's hook tests
-        run: plugins/autopilot/hooks/test-hooks.sh
+      # The autopilot plugin's tests (incident-platform backlog #0-351 step 8a, #0-393): its hooks, scripts, generator and
+      # workflow, against a product the tests make up. tests/run.sh finds them by name, so a new one needs no change here.
+      # FACTORY_CHECKOUT holds the test gate's answers to the dispatcher of this same commit. bash, git, jq and python3
+      # are the runner's own. A step of `Test`, so the required check covers it with no change to the ruleset.
+      - name: The autopilot plugin's tests
+        run: FACTORY_CHECKOUT="$GITHUB_WORKSPACE" plugins/autopilot/tests/run.sh
 
   test-git-2-43:
     name: Test (git 2.43)
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    # Ubuntu 24.04's own git, 2.43.0: the build VM's (incident-platform backlog #0-276, AC6). The runner's git is newer.
+    timeout-minutes: 15
+    # Ubuntu 24.04's own git, 2.43.0: the build VM's (incident-platform backlog #0-276, AC6) and the autopilot's
+    # devcontainer's (#0-393). The runner's git is newer.
     container: ubuntu:24.04@sha256:9c7f200c07e3d4a03e7249d2c16bf66a51120fb876aa2242cf31451412543289
     # In a container a run step's default shell is sh (dash, no pipefail); the image has bash.
     defaults:
@@ -68,11 +71,11 @@ jobs:
         shell: bash
     steps:
       # The job's name is a fact, not a hope: any other upstream git than 2.43 fails it.
-      - name: Install git
+      - name: Install git, and what the plugin's tests need
         run: |
           set -euo pipefail
           apt-get update
-          apt-get install -y --no-install-recommends git ca-certificates
+          apt-get install -y --no-install-recommends git ca-certificates jq python3
           version=$(git --version)
           echo "$version"
           case $version in
@@ -98,6 +101,13 @@ jobs:
           chown -R tester: "$GITHUB_WORKSPACE"
           cd "$GITHUB_WORKSPACE/dispatcher"
           runuser -u tester -- env PATH="$PATH" HOME=/home/tester node --test
+
+      # As the same user, after the step above made it: the autopilot's session is no root either.
+      - name: The autopilot plugin's tests on git 2.43
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE"
+          runuser -u tester -- env PATH="$PATH" HOME=/home/tester FACTORY_CHECKOUT="$PWD" plugins/autopilot/tests/run.sh
 
   lint:
     name: Lint Workflows
