@@ -47,7 +47,7 @@ addressed independently of the product's tree (incident-platform backlog #0-392)
    what is blocking; these say what is wrong in this product. Optional: `.ai/rules/review/_calibration.md`, the
    product's adjustments for every dimension, which the reviewers, the audit and `scripts/local-review.sh` read when
    the base branch has it, and `/autopilot:apply-audit` writes (incident-platform #0-351 AC5).
-6. **The product's architectural principles**, read by the ready-checker and the architect before any design:
+6. **The product's architectural principles**, read by the ready-checker, the architect and `/autopilot:research` before any design:
    `.ai/context/architecture.md`, or the file the product's `CLAUDE.md` names. Write the style the product is built in
    (a modular monolith, services and a broker, …), the patterns it has decided and those it rejected, so a plan follows
    them rather than a generic choice (#0-383).
@@ -80,3 +80,7 @@ addressed independently of the product's tree (incident-platform backlog #0-392)
     Before it, `/autopilot:challenge` has a subagent review the change independently: a frozen patch and a fixed brief,
     `skills/challenge/brief.md`, with no summary of the change; its whole report is shown, then the session's summary
     (#0-377).
+12. **The analysis before the code.** For a topic whose design is open, `/autopilot:research <topic>`, in the owner's own
+    session, never the autopilot's, where the web is off: five steps on current sources, ending in the owner's
+    decisions. It changes no file, and a page it fetches passes Claude Code's own permission check (incident-platform
+    backlog #0-397).
