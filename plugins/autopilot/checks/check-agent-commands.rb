@@ -55,6 +55,7 @@ require 'json'
 require 'open3'
 require 'tmpdir'
 require 'yaml'
+require_relative 'annotation'
 
 # Whatever the locale: without one (a bare container) Ruby reads US-ASCII, and a file or a hook's answer with another
 # character ended the check in an exception, not a finding (backlog #0-393).
@@ -79,6 +80,21 @@ ROOT = File.expand_path(args[0] || '.')
 AGENTS_DIR = File.join(ROOT, 'plugins', 'autopilot', 'agents')
 AGENT_TYPE_PREFIX = 'autopilot:'
 SETTINGS = %w[settings.json settings.autopilot.json].map { |f| File.join(ROOT, '.claude', f) }.freeze
+
+# The product's base branch, as the generator puts it into the settings (`{baseBranch}`, bin/autopilot-settings): the two
+# rules below that name it were `main`, and failed the generated settings of a product with another (the review of
+# factory PR #42).
+CONFIG = begin
+  JSON.parse(File.read(File.join(ROOT, '.factory', 'autopilot.json')))
+rescue SystemCallError, JSON::ParserError => e
+  puts Annotation.error("cannot read .factory/autopilot.json: #{e.message.lines.first.to_s.strip}")
+  exit 1
+end
+BASE_BRANCH = CONFIG['baseBranch']
+unless BASE_BRANCH.is_a?(String) && !BASE_BRANCH.empty?
+  puts Annotation.error('.factory/autopilot.json names no baseBranch')
+  exit 1
+end
 
 # The list of a definition applies to the agents named here too (implementer-light reads implementer.md and follows
 # it exactly); each is checked with the guards keyed on its own agent_type.
@@ -107,7 +123,7 @@ SAFE_PREFIXES = {
   %w[git diff] => 'reads; its --output writes the file it names, which guard-protected-bash.sh refuses into a protected path after resolving // and /./ (a quoted or spliced option word is #0-167)',
   %w[git grep] => 'reads tracked files; -O/--open-files-in-pager, --no-index and --untracked are refused by git_grep_unsafe (_lib.sh, #0-123)',
   %w[git commit] => 'records the index',
-  %w[git fetch origin main] => "updates origin/main; guard-git-push.sh refuses another remote or a refspec into a ref (#0-131)",
+  ['git', 'fetch', 'origin', BASE_BRANCH] => "updates origin's base branch; guard-git-push.sh refuses another remote or a refspec into a ref (#0-131)",
   %w[git push -u origin] => "sends the run's branch, the only one guard-git-push.sh lets through (#0-131)",
   %w[gh pr create] => 'acts on GitHub', %w[gh pr edit] => 'acts on GitHub', %w[gh pr view] => 'reads GitHub',
   %w[gh pr list] => 'reads GitHub', %w[gh pr ready] => 'acts on GitHub', %w[gh pr diff] => 'reads GitHub',
@@ -132,7 +148,7 @@ EXEMPT_RULES = {
   'Bash(plugins/autopilot/scripts/*)' => FACTORY_SCRIPTS,
   'Bash(./plugins/autopilot/scripts/*)' => FACTORY_SCRIPTS,
   'Bash(git add *)' => GIT_TREE, 'Bash(git rm *)' => GIT_TREE, 'Bash(git mv *)' => GIT_TREE,
-  'Bash(git switch main)' => GIT_SWITCH
+  "Bash(git switch #{BASE_BRANCH})" => GIT_SWITCH
 }.freeze
 LOCK_BRANCH = 'fix/0-25-orders-queue-version'
 require_relative 'command-list'
@@ -323,11 +339,11 @@ Dir.mktmpdir('agent-commands') do |repo|
   FileUtils.cp(File.join(ROOT, '.factory', 'autopilot.json'), File.join(repo, '.factory', 'autopilot.json'))
   # guard-git-push.sh scans the push it allows with the configuration's secretScan.command (backlog #0-156): a stub that
   # finds nothing, since this checks the commands' shapes against the rules and hooks, not what any commit holds.
-  scan = File.join(repo, JSON.parse(File.read(File.join(ROOT, '.factory', 'autopilot.json'))).dig('secretScan', 'command'))
+  scan = File.join(repo, CONFIG.dig('secretScan', 'command'))
   FileUtils.mkdir_p(File.dirname(scan))
   File.write(scan, "#!/usr/bin/env bash\nexit 0\n")
   File.chmod(0o755, scan)
-  system('git', '-C', repo, 'add', '.factory', '.github', exception: true)
+  system('git', '-C', repo, 'add', '-A', exception: true) # the scan's directory is the product's, not always .github/
   system('git', '-C', repo, '-c', 'user.name=check', '-c', 'user.email=check@example.invalid', 'commit', '-q',
          '-m', 'base', exception: true)
   head = Open3.capture2('git', '-C', repo, 'rev-parse', 'HEAD')[0].strip
@@ -362,6 +378,6 @@ end
 if @failures.empty?
   puts "Agent commands: #{checked} command form(s) of #{lists.size} definition(s) (#{lists.keys.sort.join(', ')}) pass their hooks and an allow rule of the two settings files, no deny rule, none of a refused family; #{EXEMPT.size} agent(s) with Bash exempt with a reason; of #{rule_sources.count { |r, _| r == 'Bash' || r.start_with?('Bash(') }} Bash allow rule(s), #{EXEMPT_RULES.size} exempt with a reason and none of the others runs a program that removes a path it does not name.#{if HOOKS_FOR.nil? then '' elsif HOOKS_FOR.empty? then ' Hooks run for no agent (--hooks-for none).' else " Hooks run for #{HOOKS_FOR.join(', ')} only (--hooks-for)." end}"
 else
-  @failures.each { |f| puts "::error::#{f}" }
+  @failures.each { |f| puts Annotation.error(f) }
   exit 1
 end
