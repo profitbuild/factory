@@ -21,8 +21,8 @@
 # secret; the Grep and Glob tools do not exist in every Claude Code version, plugins/autopilot/rules/review/_common.md), so
 # `cat` and plain `grep` stay off the list on purpose; see plugins/autopilot/skills/review-procedure/SKILL.md, "Tools".
 # Frontmatter hooks are documented for agents of the Agent tool in a trusted workspace, never in `claude -p` nor
-# for the agents a Workflow spawns; so both settings files run this hook again with `--agent` (backlog #0-164,
-# ADR-0041), and Factory guards checks that the two stay equal (check-hook-entries.rb).
+# for the agents a Workflow spawns; so the plugin's hooks.json runs this hook, keyed on the agent's type with `--agent` (backlog #0-164,
+# #0-346, ADR-0041 as amended), and check-hook-entries.rb checks that every agent with Bash has such an entry.
 # ============================================================
 set -uo pipefail
 # Fails closed (backlog #0-162): Claude Code runs the call after any exit status but 2, so a crash (an unset

@@ -1,0 +1,27 @@
+# ============================================================
+# Sets up the Ruby the autopilot plugin's checks run on: the exact version in .ruby-version (incident-platform ADR-0040, a
+# copy of its action until stage T of its ADR-0055 makes the template; its backlog #0-393).
+#
+# The only place ruby/setup-ruby is used, pinned by SHA, and without a `ruby-version` input, so .ruby-version alone
+# decides the version. It is no action of GitHub's own: this repository's Actions settings allow it by name
+# (`ruby/setup-ruby@*`), and the SHA is still required. The runner's own Ruby is not used: its gems once changed the
+# answer of one of these very checks.
+#
+# setup-ruby downloads a prebuilt Ruby from ruby/ruby-builder and checks no SHA-256 or attestation: the binary's
+# integrity rests on that action. No Bundler: the checks load default gems only. Needs the repository checked out.
+# ============================================================
+name: Set up Ruby
+description: Installs the Ruby of .ruby-version and prints the versions of Ruby, json and psych
+
+runs:
+  using: composite
+  steps:
+    - name: Ruby from .ruby-version
+      uses: ruby/setup-ruby@7f797815d8adceb1c412e7abefdd1ab4abc47a5f # v1.335.0
+
+    # What ran, in the log: the same Ruby version is not the same Ruby when its gems differ (PR #517). A block, not a
+    # plain scalar: there ` #` starts a YAML comment and would cut the line short.
+    - name: Ruby, json and psych versions
+      shell: bash
+      run: |
+        ruby -rjson -rpsych -e 'puts "#{RUBY_DESCRIPTION}; json #{JSON::VERSION}, psych #{Psych::VERSION}"'

@@ -1,5 +1,5 @@
 {
   "name": "autopilot",
   "version": "0.1.0",
-  "description": "The factory's session runner as a Claude Code plugin (ADR-0070): the guards of the autopilot's agents and session, its deterministic scripts and its stack profiles. Its source is profitbuild/factory, moved there from incident-platform, which made it (incident-platform backlog #0-351); a product runs a copy pinned to a commit of it (bin/autopilot-vendor)."
+  "description": "The factory's session runner as a Claude Code plugin (ADR-0070): the guards of the autopilot's agents and session, its deterministic scripts and its stack profiles. Its source is profitbuild/factory, moved there from the product it was first made in (incident-platform backlog #0-351); a product runs a copy pinned to a commit of it (bin/autopilot-vendor)."
 }

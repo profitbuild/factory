@@ -171,7 +171,8 @@ a new channel, a new combination of powers).
 Lint Workflows (`ci.yml`) runs actionlint, shellcheck of every tracked `.sh` (`check-shell.rb`), no download
 outside `install-pinned-tool.sh` (`check-downloads.rb`), zizmor, the pinned tools against their publisher
 (`check-pinned-tools.sh`) and the repository settings (`repository-settings.rb check`); Factory guards runs the
-factory scripts' tests (`test-*.sh`), the escape markers' and the queue's checks. No rule of this file rests on
+tests of the product's own checks, the escape markers' and the queue's checks; the plugin's tests (`tests/`,
+`hooks/test-hooks.sh`) and the cases of its checks (`checks/`) run in `profitbuild/factory`'s CI (backlog #0-393). No rule of this file rests on
 them: the rules for CI's supply chain are #0-136's. A check that is missing for a rule above is not a reason to
 block; name it in `ruleGap` as a candidate.
 

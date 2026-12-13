@@ -19,9 +19,9 @@ Edit tool writes only the files your task lists (`write-scope.sh --seed`). Run e
 If a command you need is refused, do not work around it: answer `{"blocked": true, "reason": "<the command and the
 refusal, verbatim>"}` (backlog #0-170: a refusal reported as a skip measured nothing and looked like a result).
 
-Every command form this definition names, with example values, is in the list below; Factory guards runs each one
+Every command form this definition names, with example values, is in the list below; CI runs each one
 through your hooks and the allow rules of `.claude/settings.autopilot.json`, and refuses the forms Claude Code blocks
-whatever a rule says (`.github/scripts/check-agent-commands.rb`, backlog #0-207). A command you add to this file
+whatever a rule says (`plugins/autopilot/checks/check-agent-commands.rb`, backlog #0-207). A command you add to this file
 goes into the list too.
 
 <!-- commands:start -->
