@@ -30,8 +30,8 @@ a second one.
 
 The PR's title, in both modes, is the item's **conventional subject**: `<type>(<scope>): <what it does>`, the type
 its **Type:** line's (`bug` and `security` → `fix`, `tech-debt` → `refactor`, `performance` → `perf`, `feature` →
-`feat`; `ci` and `docs` as they are), never the branch's prefix, which may be the same for every item (#0-330), the
-scope the module the change touches (as `CLAUDE.md`
+`feat`; any other, `ci` and `docs` among them, as it is), never the branch's prefix, which may be the same for every
+item (#0-330), the scope the module the change touches (as `CLAUDE.md`
 "Conventions" names scopes, or `factory`), the rest from the item's title. The same rule gives a BLOCKED draft and the shipped PR the
 same title, and it is the merge commit's message on `main`: its subject on a squash merge (step 7), its body under
 "Merge pull request #n" on the owner's `--merge` (backlog #0-254).

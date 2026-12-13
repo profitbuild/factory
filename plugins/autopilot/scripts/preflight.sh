@@ -276,7 +276,9 @@ if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
         # No run at all prints nothing (`// empty`), so it reaches the "" arm, not `*` as "null/null".
         ci=$(gh run list --workflow "$(config_get .ciWorkflow)" --branch "$main_branch" --event push --limit 1 --json status,conclusion --jq '.[0] // empty | "\(.status)/\(.conclusion)"' 2>/dev/null || echo "?")
         case "$ci" in
-            completed/success|"") ;;  # green, or no run of main yet
+            # Green, or no run of main yet. A token without Actions read could get the same empty answer; dev-token.mjs
+            # mints none (it asks for the app's permissions exactly), which is all that tells the two apart (#0-330).
+            completed/success|"") ;;
             completed/*) add "latest CI run on $main_branch: $ci" ;;
             "?") add "could not read CI status of $main_branch" ;;
             requested/*|queued/*|pending/*|waiting/*|in_progress/*) ;;  # not finished: the next preflight decides
@@ -299,6 +301,12 @@ if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
     if [ -z "$product" ]; then add "could not read this repository's name with gh: cannot check what its token reaches (backlog #0-330)"
     elif [ -z "$reach" ]; then add "gh's token is not a GitHub App's, or GitHub did not answer: the autopilot runs on an app's hour token alone, never on a personal access token (backlog #0-330)"
     elif [ "$reach" != "1 $product" ]; then add "gh's token reaches '${reach#* }', not $product alone (backlog #0-330)"; fi
+    # The questions above see the token gh uses now. A login gh keeps (an earlier setup's personal access token) stays
+    # readable to code an agent runs while the app's token is the one in use (review round 1 of factory PR #43).
+    gh_login_file=${GH_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/gh}/hosts.yml
+    if [ -e "$gh_login_file" ] || [ -L "$gh_login_file" ]; then
+        add "gh keeps a login of its own in $gh_login_file, beside the app's token: run 'env -u GH_TOKEN /usr/bin/gh auth logout' in the devcontainer, then delete the file if it is left (backlog #0-330)"
+    fi
 else
     add "gh is not installed or not authenticated (the autopilot opens PRs with it)"
 fi

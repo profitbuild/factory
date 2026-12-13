@@ -116,6 +116,9 @@ export FACTORY_DEVCONTAINER=1 FACTORY_BOT_LOGIN=bot GIT_AUTHOR_NAME=bot GIT_COMM
     GIT_AUTHOR_EMAIL=1+bot@users.noreply.github.com GIT_COMMITTER_EMAIL=1+bot@users.noreply.github.com \
     FACTORY_MAX_BLOCKED=2 FACTORY_AUDIT_EVERY=10 FACTORY_MAX_MERGES_PER_DAY=5 FACTORY_SETTINGS_SHA256="$settings_sha" \
     FACTORY_SESSION=autopilot
+# No login that gh keeps (backlog #0-330): the machine's own would refuse every case.
+export GH_CONFIG_DIR="$WORK/gh-config"
+mkdir -p "$GH_CONFIG_DIR" && printf 'git_protocol: https\n' > "$GH_CONFIG_DIR/config.yml"
 
 # run_preflight <runs JSON> — prints preflight's JSON; removes the lock a passing run takes. $CV is the version the
 # claude stub prints (unset: a current one), $EXEC the CLAUDE_CODE_EXECPATH (unset: none, as outside Claude Code),
@@ -243,6 +246,13 @@ FACTORY_BOT_LOGIN=$app GH_LOGIN=$app GIT_AUTHOR_NAME=$app GIT_COMMITTER_NAME=$ap
 GH_REACH=fail expect "a personal access token, refused the app's question, stops" "$green" "$(has "gh's token is not a GitHub App's")"
 GH_REACH="acme/shop acme/other" expect "a token of two repositories stops" "$green" "$(has "gh's token reaches 'acme/shop acme/other', not acme/shop alone")"
 GH_REACH=acme/other expect "a token of another repository stops" "$green" "$(has "gh's token reaches 'acme/other', not acme/shop alone")"
+printf 'github.com:\n    oauth_token: x\n' > "$GH_CONFIG_DIR/hosts.yml"
+expect "a login gh keeps beside the app's token stops" "$green" "$(has "gh keeps a login of its own")"
+mkdir -p "$WORK/home/.config/gh" && mv "$GH_CONFIG_DIR/hosts.yml" "$WORK/home/.config/gh/"
+out=$(unset GH_CONFIG_DIR XDG_CONFIG_HOME; HOME=$WORK/home run_preflight "$green")
+if printf '%s' "$out" | jq -e "$(has "gh keeps a login of its own in $WORK/home/.config/gh/hosts.yml")" >/dev/null 2>&1
+then ok "... and so does one in gh's default directory"
+else fail "a login in gh's default directory: not refused: $(printf '%s' "$out" | head -c 400)"; fi
 GH_PRODUCT=fail expect "a repository gh cannot name stops" "$green" "$(has "could not read this repository's name")"
 STOPS='[]' expect "no stop issue in any state stops (the token may not see them)" "$green" "$(has "no issue labelled autopilot-stop is visible")"
 STOPS='[{"state":"CLOSED"},{"state":"OPEN"},{"state":"CLOSED"}]' expect "an open stop among closed ones stops" "$green" \

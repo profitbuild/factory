@@ -6,9 +6,11 @@
  *   (incident-platform backlog #0-269, ADR-0060 D5 as amended);
  * - `autopilot`: `profitbuild-autopilot`, for the autopilot's runs on the product, in place of a bot account's classic
  *   PAT (incident-platform backlog #0-330, ADR-0034 as amended).
- * Run on the host, from the owner's clone on `main`, never inside a container: the key stays on the host, and no
- * container can change this file before the host runs it (the factory's has a workspace volume of its own, and the
- * product's mounts the product's clone, not this one).
+ * Run on the host, from the owner's clone on `main`, never inside a container: the key stays on the host, and neither
+ * container mounts it or this file (the factory's has a workspace volume of its own, the product's mounts the product's
+ * clone). That is no boundary for the product's container: it holds the host's Docker, and whoever holds that mounts
+ * any directory Docker Desktop shares (incident-platform backlog #0-116). So share neither the keys' directories nor
+ * the clone this runs from.
  *
  *   node dispatcher/bin/dev-token.mjs [--app <name>]            one token, then exit
  *   node dispatcher/bin/dev-token.mjs [--app <name>] --watch    a new token 10 minutes before the last one expires;
