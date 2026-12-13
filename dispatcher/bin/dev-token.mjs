@@ -33,8 +33,9 @@
  *
  * In `--watch`, a refusal (one of the checks above) revokes the last token and deletes the file, so the container is
  * left with none rather than with one GitHub's answers no longer back; a failure to reach GitHub keeps the last token,
- * still valid, and tries again. `--retry-seconds` (default 60) is the wait before another try and the shortest wait
- * before a refresh; the tests shorten it.
+ * still valid, and tries again. `--retry-seconds` (default 60) is the wait before another try, the shortest wait before a
+ * refresh and the longest between two looks at the clock; the tests shorten it. A Mac that slept past the expiry leaves
+ * the file with a dead token until the first look after it wakes.
  */
 import { realpathSync } from 'node:fs';
 import { chmod, mkdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
@@ -244,6 +245,13 @@ async function watch(opts, fetchImpl) {
       return false;
     }
   };
+  // Fixed (incident-platform backlog #0-330): one timer of some 50 minutes. Timers stand still while the Mac sleeps, so
+  // the refresh came late by as long as it slept, and the file held an expired token (2026-12-13). The clock does not
+  // stand still: it is looked at every `retryMs` at the latest.
+  const refreshAt = (due) => {
+    const wait = Math.min(Math.max(due - Date.now(), 0), opts.retryMs);
+    timer = setTimeout(() => (Date.now() >= due ? schedule() : refreshAt(due)), wait);
+  };
   const round = async () => {
     try {
       const previous = current;
@@ -252,7 +260,8 @@ async function watch(opts, fetchImpl) {
         await revokeQuietly(opts, previous.token, fetchImpl);
       }
       if (!stopping) {
-        timer = setTimeout(schedule, refreshDelayMs(current.expiresAt, Date.now(), opts.retryMs));
+        const now = Date.now();
+        refreshAt(now + refreshDelayMs(current.expiresAt, now, opts.retryMs));
       }
     } catch (error) {
       if (error instanceof RefusedError) {

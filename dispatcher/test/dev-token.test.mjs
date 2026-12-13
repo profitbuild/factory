@@ -96,8 +96,8 @@ async function setUp({ keyMode = 0o600 } = {}) {
       (error, stdout, stderr) => resolve({ code: error ? error.code : 0, stdout, stderr }));
   });
   // --watch, as a child process the test signals; resolves the child and a reader of its stderr so far.
-  const watch = () => {
-    const child = spawn(process.execPath, [SCRIPT, '--api', fake.baseUrl, '--key', key, '--out', out, '--watch',
+  const watch = (nodeOptions = []) => {
+    const child = spawn(process.execPath, [...nodeOptions, SCRIPT, '--api', fake.baseUrl, '--key', key, '--out', out, '--watch',
       '--retry-seconds', '0.2']);
     children.add(child);
     let stderr = '';
@@ -223,6 +223,25 @@ test('--watch: a refresh replaces the token and revokes the one before', async (
   await until(() => revoked(requests(), TOKEN), 'the first token revoked');
   child.kill('SIGTERM');
   assert.equal(await exited, 0);
+});
+
+// Incident-platform backlog #0-330: while a Mac sleeps its timers stand still and its clock does not. The child's clock
+// jumps on SIGUSR2 and no timer fires for it, which is what a wake-up looks like to the process.
+test('--watch: a clock that jumped past the expiry (the Mac slept) gets a new token at the next look', async () => {
+  const { out, watch, requests } = await setUp();
+  state.expiresAt = () => new Date(Date.now() + 60 * 60 * 1000).toISOString();
+  const jump = 'data:text/javascript,' + encodeURIComponent(
+    'const now = Date.now; let slept = 0; Date.now = () => now() + slept; process.on("SIGUSR2", () => { slept = 4 * 3600 * 1000; });',
+  );
+  const { child, exited, stderr } = watch(['--import', jump]);
+  await until(() => exists(join(out, 'token')), 'the token file');
+  await sleep(600);
+  assert.equal(state.minted, 1, 'no refresh before its time, though the clock was looked at');
+  child.kill('SIGUSR2');
+  await until(async () => (await readFile(join(out, 'token'), 'utf8')) !== TOKEN, 'a new token after the sleep');
+  await until(() => revoked(requests(), TOKEN), 'the expired token revoked');
+  child.kill('SIGTERM');
+  assert.equal(await exited, 0, stderr());
 });
 
 test('--watch: a refresh refused by a check revokes the last token and deletes the file', async () => {

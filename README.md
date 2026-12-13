@@ -292,7 +292,9 @@ The session runs in `.devcontainer/`, on the owner's Mac:
 
 1. On the host, from a clone on `main`: `node dispatcher/bin/dev-token.mjs --watch`. It reads the app's key
    (`~/.config/profitbuild-factory-dev/app.pem`, mode 600), checks the installation and the token against GitHub,
-   and keeps `~/.local/state/profitbuild-factory-dev/token` fresh; Ctrl-C revokes the token and deletes the file.
+   and keeps `~/.local/state/profitbuild-factory-dev/token` fresh; Ctrl-C revokes the token and deletes the file. After
+   the Mac slept past the token's hour, `git` and `gh` in the container are refused until the next look at the clock, a
+   minute at most, or until GitHub is reached again.
    Its checks are builder-app's (`dispatcher/src/github/checked-token.mjs`, incident-platform backlog #0-273): the
    key must be a regular file of the user running it, not a symlink nor a FIFO, readable by no one else; the
    installation on this repository must be the app's (`app_id`), have the id `INSTALLATION_ID` of
