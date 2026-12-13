@@ -54,6 +54,7 @@
 require 'json'
 require 'shellwords'
 require 'yaml'
+require_relative 'annotation'
 
 # Every file is read as UTF-8, whatever the locale: without one (a bare container) Ruby reads US-ASCII and a
 # non-ASCII character in test-hooks.sh would end the check in an exception, not a finding.
@@ -119,7 +120,7 @@ JUDGED_TOOLS = (%w[Bash WebSearch] + WRITE_TOOLS + VERIFIER_TOOLS).freeze
 
 @failures = 0
 def fail!(msg)
-  puts "::error::#{msg}"
+  puts Annotation.error(msg)
   @failures += 1
 end
 

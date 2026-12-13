@@ -240,6 +240,26 @@ AGENT_FILE="$root/plugins/autopilot/agents/shipper.md" ruby -e '
   File.write(f, s)'
 expect 1 "a preloaded skill that does not exist"    "shipper preloads the skill no-such-skill"
 
+# The product's own values (the review of factory PR #42): its base branch, and a secret scan outside .github/.
+develop() {
+    fresh
+    jq '.baseBranch = "develop"' "$SRC/.factory/autopilot.json" >"$root/.factory/autopilot.json"
+    sed 's/Bash(git switch main)/Bash(git switch develop)/; s/Bash(git fetch origin main)/Bash(git fetch origin develop)/' \
+        "$SRC/.claude/settings.autopilot.json" >"$root/.claude/settings.autopilot.json"
+}
+develop; sed 's/git switch main/git switch develop/' "$SRC/plugins/autopilot/agents/shipper.md" >"$root/plugins/autopilot/agents/shipper.md"
+expect 0 "another base branch: the generated rules that name it pass"
+develop
+expect 1 "another base branch, a definition that still says main" "shipper.md (shipper): git switch main: no allow rule"
+fresh; jq '.baseBranch = "develop"' "$SRC/.factory/autopilot.json" >"$root/.factory/autopilot.json"
+expect 1 "a switch to a branch that is not the base" "the allow rule Bash(git switch main): it runs git switch main"
+fresh; jq 'del(.baseBranch)' "$SRC/.factory/autopilot.json" >"$root/.factory/autopilot.json"
+expect 1 "a configuration without a base branch" "names no baseBranch"
+fresh; rm "$root/.factory/autopilot.json"
+expect 1 "no configuration" "cannot read .factory/autopilot.json"
+fresh; jq '.secretScan.command = "tools/scan.sh"' "$SRC/.factory/autopilot.json" >"$root/.factory/autopilot.json"
+expect 0 "a secret scan outside .github/: the push is checked, no exception" "Hooks run for shipper only" shipper
+
 # --hooks-for (backlog #0-338): the filter narrows rule 3 only, a name with no list fails, and the summary says it.
 fresh
 expect 0 "--hooks-for picker: the summary names it"  "Hooks run for picker only (--hooks-for)" picker

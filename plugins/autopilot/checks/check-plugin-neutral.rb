@@ -42,19 +42,7 @@ require 'json'
 # text ended the check in an exception, not a finding (backlog #0-393).
 Encoding.default_external = Encoding::UTF_8
 
-# A finding as a GitHub `::error` workflow command, escaped as @actions/core escapes it: in the message %, CR and LF, in
-# a property also `:` and `,`. A path and a pattern carry text of the repository, and a newline in one would start
-# another command.
-module Annotation
-  def self.data(text) = text.to_s.gsub('%', '%25').gsub("\r", '%0D').gsub("\n", '%0A')
-
-  def self.error(msg, file: nil, line: nil)
-    props = []
-    props << "file=#{data(file).gsub(':', '%3A').gsub(',', '%2C')}" if file
-    props << "line=#{line}" if line
-    "::error#{props.empty? ? '' : ' ' + props.join(',')}::#{data(msg)}"
-  end
-end
+require_relative 'annotation'
 
 ROOT = File.expand_path(ARGV[0] || '.')
 # The plugin's text and its code since #0-372 part b (AC3): its hooks, scripts, generator, core settings and schemas.

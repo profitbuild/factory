@@ -14,23 +14,11 @@
 set -uo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd) || exit 1
-for tool in git jq python3 ruby; do
-    command -v "$tool" >/dev/null || { echo "::error::the plugin's checks need $tool"; exit 1; }
+# shellcheck source=../tests/_run.sh
+. "$here/../tests/_run.sh" || exit 1
+# A check runs here only through its cases, so one whose cases are gone, or never were, would leave CI green without it.
+for check in "$here"/check-*.rb; do
+    grep -qE "^[^#]*/$(basename "$check" .rb)\.rb" "$here"/test-*.sh \
+        || { echo "::error::no test-*.sh of checks/ runs $(basename "$check")"; exit 1; }
 done
-failed=() ran=0
-for file in "$here"/test-*.sh; do
-    [ -f "$file" ] || { echo "::error::no test file $file"; exit 1; }
-    name=$(basename "$file") start=$SECONDS
-    echo "=== $name"
-    "$file" </dev/null
-    rc=$?
-    ran=$((ran+1))
-    echo "=== $name: exit $rc, $((SECONDS - start)) s"
-    [ "$rc" -eq 0 ] || failed+=("$name (exit $rc)")
-done
-if [ "${#failed[@]}" -gt 0 ]; then
-    printf '::error::failed: %s\n' "${failed[@]}"
-    echo "${#failed[@]} of $ran test file(s) of the plugin's checks failed."
-    exit 1
-fi
-echo "All $ran test files of the plugin's checks passed."
+run_files "The checks of the plugin's structure" git jq python3 ruby -- "$here"/test-*.sh
