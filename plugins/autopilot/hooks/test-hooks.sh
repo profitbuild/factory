@@ -248,6 +248,9 @@ printf '#!/bin/sh\nexit 0\n' > "$PL/profiles/spring-boot/hooks/pass.sh"
 profile_hooks() { jq -n --argjson h "$1" '{name: "spring-boot", description: "d", scripts: {}, dimensions: [], hooks: $h}' > "$PL/profiles/spring-boot/profile.json"; }
 profile_hooks '{"Bash": ["pass.sh"]}'
 expect 0 "a profile hook that passes"                     "$PL/hooks/profile-hook.sh" Bash -- "$(bash_call ls)"
+# A call longer than a pipe holds (64 KiB): fed through a pipe, a hook that never reads it is refused every time, not at
+# random as the short call above was (backlog #0-390).
+expect 0 "... without reading a call longer than a pipe"  "$PL/hooks/profile-hook.sh" Bash -- "$(bash_call "$(head -c 300000 /dev/zero | tr '\0' a)")"
 profile_hooks '{"Bash": ["missing.sh"]}'
 expect 2 "a profile hook that is not there"               "$PL/hooks/profile-hook.sh" Bash -- "$(bash_call ls)"
 profile_hooks '{"Bash": ["pass.sh", "crash.sh"]}'

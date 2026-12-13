@@ -73,7 +73,9 @@ while IFS= read -r hook; do
         *[!a-z0-9.-]*|.*|*..*) block "the profile $profile names a hook that is not a file name: $hook" ;;
     esac
     [ -f "$dir/hooks/$hook" ] || block "the profile $profile names $hook, which is not in its hooks/ directory"
-    printf '%s' "$input" | bash "$dir/hooks/$hook"; rc=$?
+    # Not `printf | bash`: under pipefail a hook that ends without reading the call breaks the pipe, and its 0 becomes
+    # printf's 141, a refusal at random (backlog #0-390).
+    bash "$dir/hooks/$hook" <<<"$input"; rc=$?
     case "$rc" in
         0) ;;
         2) exit 2 ;;
