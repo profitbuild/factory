@@ -273,6 +273,21 @@ test('verifyClaims: no answer stops; a missing or unsourced answer is unverifiab
   assert.equal(d.verdict, 'verified'); assert.equal(d.why, 'it says so')
 })
 
+test('verifyClaims: a verifier that answers none of the claims stops; one answer of its own is enough (#0-370)', async () => {
+  const own = { verdict: 'unverifiable', source: null, quote: null, why: 'no allowed source' }
+  for (const items of [[], [{ ...own, index: 2 }], [{ ...own, index: -1 }, { ...own, index: 7 }]]) {
+    const { result } = await verifying(['A', 'B'], { items })
+    assert.deepEqual(result, { ok: false, reason: 'the verifier answered none of the 2 claims' }, JSON.stringify(items))
+  }
+  const { result } = await verifying(['A', 'B'], { items: [{ ...own, index: 1 }] })
+  assert.ok(result.ok, 'the claim left out ships as unsettled, as before (#0-367)')
+  assert.deepEqual(result.items.map((i) => [i.verdict, i.why]),
+    [['unverifiable', 'the verifier gave no answer for this claim'], ['unverifiable', 'no allowed source']])
+  // An answer with no source is an answer: it settles nothing, and the PR says why.
+  const unsourced = await verifying(['A'], { items: [{ index: 0, verdict: 'verified', source: null, quote: null, why: 'w' }] })
+  assert.ok(unsourced.result.ok); assert.equal(unsourced.result.items[0].verdict, 'unverifiable')
+})
+
 test('verifyClaims: a sourced refutation stays refuted', async () => {
   const { result } = await verifying(['A'], { items: [{ index: 0, verdict: 'refuted', source: 'https://x', quote: 'no', why: 'w' }] })
   assert.equal(result.items[0].verdict, 'refuted')
@@ -1067,6 +1082,102 @@ test('the test gate: stop, a pass without its artifact, another commit, failing 
   assert.ok(fixed.calls.some((c) => c.label === 'fix tests r1'))
 })
 
+const FINDING = { id: 'sec-1a2b', ruleId: 'SEC-01', issue: 'a leak', impact: 'tenant data' }
+
+// A branch whose HEAD moves with each commit of the implementer: c, then e (fix-tests) and f (a fix of the review or of
+// acceptance). changed-paths.sh answers for the HEAD of the moment, with `at[head]` over the defaults; the first `fails`
+// runs of the test gate are red.
+const FIXED = SHA('e'), REVIEWED = SHA('f')
+function movingBranch({ at = {}, fails = 0, answers = {} }) {
+  let head = HEAD, runs = 0
+  return { answers: {
+    'implementer-light': ({ opts }) => {
+      if (/^fix tests/.test(opts.label ?? '')) head = FIXED
+      else if (/^fix (r\d|acceptance)/.test(opts.label ?? '')) head = REVIEWED
+      return { blocked: false, headSha: head }
+    },
+    'ops:changed-paths.sh': () => ({ ...DEFAULTS['ops:changed-paths.sh'], head, ...at[head] }),
+    'ops:run-tests.sh': () => (runs++ < fails ? { ...DEFAULTS['ops:run-tests.sh'], head, status: 'fixable', summary: ['1 failed'] }
+      : { ...DEFAULTS['ops:run-tests.sh'], head }),
+    ...answers,
+  } }
+}
+const OWNERS = { needsHuman: true, protectedTouched: ['.github/workflows/ci.yml'] }
+const reviewersOf = (calls) => calls.filter((c) => c.key.startsWith('review-'))
+
+test('a fix-tests commit that needs the owner stops before the gate builds it, in a review round and after acceptance (#0-362)', async () => {
+  const first = await run(movingBranch({ at: { [FIXED]: OWNERS }, fails: 1 }))
+  assert.equal(first.outcome.outcome, 'BLOCKED')
+  assert.match(first.outcome.reason, /NEEDS_HUMAN — human-owned paths changed: \.github\/workflows\/ci\.yml/)
+  assert.equal(first.calls.filter((c) => c.key === 'ops:run-tests.sh').length, 1, 'the fix is never built')
+  assert.equal(reviewersOf(first.calls).length, 0, 'nor does the panel see it')
+  assert.ok(first.calls.some((c) => c.key === 'ops:notify.sh' && /'needs-human'/.test(c.prompt)), 'the stop waits for the owner')
+  // The same in the gate after an acceptance fix: green before it, red once after it.
+  const reject = { verdict: 'REJECT', criteria: [{ id: 'AC1', met: false }] }
+  let gates = 0
+  const moving = movingBranch({ at: { [FIXED]: OWNERS }, answers: { 'acceptance-reviewer': reject } })
+  const green = moving.answers['ops:run-tests.sh']
+  moving.answers['ops:run-tests.sh'] = () => (++gates === 2 ? { ...green(), status: 'fixable', summary: ['1 failed'] } : green())
+  const late = await run(moving)
+  assert.match(late.outcome.reason, /NEEDS_HUMAN — human-owned paths changed/)
+  assert.equal(gates, 2, 'the fix is never built there either')
+})
+
+test('the panel, the verifier and the next round get the commit the gate tested, after a fix-tests commit too (#0-362)', async () => {
+  const { outcome, calls } = await run(movingBranch({ fails: 1, answers: {
+    'review-architecture': (c) => (c.n === 1 ? approve('architecture', { verdict: 'CHANGES_REQUESTED', blocking: [FINDING] }) : approve('architecture')),
+    'review-general': approve('general', { unverified: ['A claim'] }),
+    verifier: { items: [{ index: 0, verdict: 'verified', source: 's', quote: 'q', why: 'w' }] } } }))
+  assert.equal(outcome.outcome, 'SHIPPED')
+  const second = reviewersOf(calls).find((c) => c.label === 'architecture r2')
+  assert.match(second.prompt, new RegExp(`previousRoundSha: ${FIXED}\\.`), 'round 1 reviewed the fixed commit')
+  assert.match(calls.find((c) => c.key === 'verifier').prompt, new RegExp(`commit ${REVIEWED}\\.`))
+  // Each commit's paths are judged directly before its build (the heartbeat between them aside).
+  const steps = keys(calls).filter((k) => k === 'ops:changed-paths.sh' || k === 'ops:run-tests.sh')
+  steps.forEach((k, i) => { if (k === 'ops:run-tests.sh') assert.equal(steps[i - 1], 'ops:changed-paths.sh', `gate call ${i}`) })
+})
+
+test('a dimension a fix brings in reviews the whole change once, as its round 1 (#0-362)', async () => {
+  const migration = { dimensions: ['migration'] }
+  const blocks = (c) => (c.n === 1 ? approve('architecture', { verdict: 'CHANGES_REQUESTED', blocking: [FINDING] }) : approve('architecture'))
+  // By a fix-tests commit of round 1: on the panel of that round.
+  const tests = await run(movingBranch({ at: { [FIXED]: migration }, fails: 1 }))
+  assert.equal(tests.outcome.outcome, 'SHIPPED')
+  assert.deepEqual(reviewersOf(tests.calls).filter((c) => c.key === 'review-migration').map((c) => c.label), ['migration r1'])
+  // By a fix of the review: joins round 2, told round 1 and no previous round, while the others judge the delta.
+  const review = await run(movingBranch({ at: { [REVIEWED]: migration }, answers: { 'review-architecture': blocks } }))
+  assert.equal(review.outcome.outcome, 'SHIPPED'); assert.equal(review.outcome.rounds, 2)
+  const [joined, ...again] = reviewersOf(review.calls).filter((c) => c.key === 'review-migration')
+  assert.equal(joined.label, 'migration r2'); assert.equal(again.length, 0)
+  assert.match(joined.prompt, /round: 1\./); assert.doesNotMatch(joined.prompt, /previousRoundSha/)
+  assert.match(reviewersOf(review.calls).find((c) => c.label === 'security r2').prompt, /round: 2\.\npreviousRoundSha: /)
+  // What it finds blocks, like any reviewer's.
+  const stopped = await run(movingBranch({ at: { [REVIEWED]: migration }, answers: { 'review-architecture': blocks,
+    'review-migration': approve('migration', { verdict: 'CHANGES_REQUESTED', blocking: [{ ...FINDING, id: 'mig-1a2b', ruleId: 'MIG-01' }] }) } }))
+  assert.equal(stopped.outcome.outcome, 'BLOCKED'); assert.match(stopped.outcome.reason, /mig-1a2b/)
+  // One that reviewed the change already does not join again.
+  const known = await run(movingBranch({ at: { [HEAD]: migration, [REVIEWED]: migration }, answers: { 'review-architecture': blocks } }))
+  assert.deepEqual(reviewersOf(known.calls).filter((c) => c.key === 'review-migration').map((c) => c.label), ['migration r1'])
+  // By the acceptance fix: in the final round, with every dimension that reviewed before.
+  const reject = { verdict: 'REJECT', criteria: [{ id: 'AC1', met: false }] }
+  const acc = await run(movingBranch({ at: { [REVIEWED]: migration }, answers: {
+    'acceptance-reviewer': (c) => (c.n === 1 ? reject : DEFAULTS['acceptance-reviewer']) } }))
+  assert.equal(acc.outcome.outcome, 'SHIPPED')
+  const final = reviewersOf(acc.calls).filter((c) => / r3$/.test(c.label))
+  assert.deepEqual(final.map((c) => c.key).sort(), ['review-architecture', 'review-docs', 'review-general', 'review-migration', 'review-performance', 'review-security'])
+  assert.match(final.find((c) => c.key === 'review-migration').prompt, /round: 1\./)
+})
+
+test('a verifier that answers no claim stops the run, after the panel and after an acceptance fix (#0-370)', async () => {
+  const claim = { 'review-general': approve('general', { unverified: ['A claim'] }) }
+  const first = await run({ answers: { ...claim, verifier: { items: [] } } })
+  assert.equal(first.outcome.outcome, 'BLOCKED'); assert.match(first.outcome.reason, /the verifier answered none of the 1 claims/)
+  const reject = { verdict: 'REJECT', criteria: [{ id: 'AC1', met: false }] }
+  const last = await run({ answers: { ...claim, 'acceptance-reviewer': (c) => (c.n === 1 ? reject : DEFAULTS['acceptance-reviewer']),
+    verifier: (c) => (c.n === 1 ? { items: [{ index: 0, verdict: 'verified', source: 's', quote: 'q', why: 'w' }] } : { items: [] }) } })
+  assert.equal(last.outcome.outcome, 'BLOCKED'); assert.match(last.outcome.reason, /the verifier answered none of the 1 claims/)
+})
+
 test('the panel: an invalid verdict, a wrong dimension, NEEDS_HUMAN or an upheld dispute stops the item', async () => {
   for (const [answer, why] of [
     [{ ...approve('security'), blocking: [{ id: 's-1', ruleId: 'SEC-01' }] }, /no valid verdict in round 1 \(fail closed\)/],
@@ -1079,8 +1190,6 @@ test('the panel: an invalid verdict, a wrong dimension, NEEDS_HUMAN or an upheld
     assert.equal(outcome.outcome, 'BLOCKED'); assert.match(outcome.reason, why)
   }
 })
-
-const FINDING = { id: 'sec-1a2b', ruleId: 'SEC-01', issue: 'a leak', impact: 'tenant data' }
 
 test('a blocking finding is fixed in a second round, judged by its dimension, security and general', async () => {
   const { outcome, calls } = await run({ answers: {
@@ -1774,6 +1883,20 @@ test('conforms() checks required keys, enums and a type that allows null (#0-176
   for (const value of [{}, { v: 'C' }, { v: 'A', n: '3' }, { v: null }, null]) assert.ok(!conforms(value, schema), JSON.stringify(value))
 })
 
+const VERDICT_LISTS = ['outOfScope', 'ruleGap', 'unverified']
+test('a verdict that leaves out a list or its round is a schema error, an empty list is not, in both workflows (#0-385)', async () => {
+  const theirs = (await helpers()).VERDICT
+  const ours = (await seed({ 'defect-seeder': TRUTH })).calls.find((c) => c.key === 'review-performance').schema
+  for (const [file, schema] of [['backlog-autopilot.js', theirs], ['seed-bugs.js', ours]]) {
+    const verdict = approve('performance', { round: 1, outOfScope: [], ruleGap: [] })
+    assert.ok(conforms(verdict, schema), `${file}: empty lists pass`)
+    for (const key of ['round', ...VERDICT_LISTS]) {
+      const { [key]: _, ...without } = verdict
+      assert.ok(!conforms(without, schema), `${file}: a verdict without ${key} is refused`)
+    }
+  }
+})
+
 // A verdict as a reviewer writes it (review-procedure): blocking findings with an id, non-blocking ones often without.
 const REAL_VERDICT = { dimension: 'performance', round: 1, verdict: 'CHANGES_REQUESTED',
   blocking: [{ id: 'perf-3c1e', ruleId: 'PERF-30', file: TRUTH.file, line: 330, issue: 'findAll() loads every row', impact: 'memory' }],
@@ -2105,9 +2228,9 @@ test('backlog-autopilot: a factory script\'s failure stops with its reason; chan
     assert.equal(tests.outcome.outcome, 'BLOCKED'); assert.match(tests.outcome.reason, new RegExp(`test gate gave no status: ${reason}`))
     assert.ok(!keys(tests.calls).includes('implementer-light') || tests.calls.filter((c) => c.key === 'implementer-light').length === 1,
       'no fix round on an answer that is not the gate\'s')
-    // Each changed-paths.sh call on its own: the head check, then the path gate after a clean one (without `required`
-    // keys, a failure there would read as "nothing needs a human"), then the rules for the diff.
-    for (const label of ['head check', 'changed paths', 'rules for the diff']) {
+    // Each changed-paths.sh call on its own: the path gate (without `required` keys, a failure there would read as
+    // "nothing needs a human"), then the rules for the diff.
+    for (const label of ['changed paths', 'rules for the diff']) {
       const only = ({ opts }) => (opts.label === label ? answer : DEFAULTS['ops:changed-paths.sh'])
       const paths = await run({ answers: { 'ops:changed-paths.sh': only } })
       assert.equal(paths.outcome.outcome, 'BLOCKED', label)

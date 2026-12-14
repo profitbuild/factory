@@ -44,14 +44,15 @@ if (![params.pattern, params.commit, params.runId].every((v) => typeof v === 'st
 // a string (2026-10-25, P-12) and the Record phase threw. Typed as backlog-autopilot.js types its VERDICT and FINDING
 // (a workflow cannot import), with the file and line of a non-blocking finding too: the Record phase matches both.
 // Only `issue` is required of a finding: a measure must not lose a catch because a reviewer left out an id (the
-// non-blocking findings of the review procedure carry none).
+// non-blocking findings of the review procedure carry none). Of the verdict, the lists the live panel must give are
+// required here too (backlog #0-385), so that the panel measured is the one that works.
 const FINDING = {
   type: 'object', required: ['issue'],
   properties: { id: { type: 'string' }, ruleId: { type: ['string', 'null'] }, file: { type: ['string', 'null'] },
     line: { type: ['number', 'null'] }, issue: { type: 'string' }, impact: { type: 'string' }, fix: { type: 'string' } },
 }
 const VERDICT = {
-  type: 'object', required: ['dimension', 'verdict', 'blocking', 'nonBlocking'],
+  type: 'object', required: ['dimension', 'round', 'verdict', 'blocking', 'nonBlocking', 'outOfScope', 'ruleGap', 'unverified'],
   properties: {
     dimension: { type: 'string' }, round: { type: 'number' },
     verdict: { type: 'string', enum: ['APPROVE', 'CHANGES_REQUESTED', 'NEEDS_HUMAN'] },
