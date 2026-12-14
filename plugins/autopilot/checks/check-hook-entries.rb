@@ -43,7 +43,9 @@
 # hooks block of another shape and a key repeated in one map fail the check (which one Claude Code keeps is not
 # documented, review round 2 of #0-162).
 #
-# What it does not see: whether a guard's arguments are the right scope for its agent (a reviewer's to judge), and a
+# What it does not see: whether Claude Code accepts the marketplace's name (it may keep some for itself; the check asks
+# only that the manifest and both settings files agree, so a new product sees in its first session that the plugin loads),
+# whether a guard's arguments are the right scope for its agent (a reviewer's to judge), and a
 # hook a session gets from elsewhere (the user's own settings, another plugin). Of rules 3 and 7: a skill or a command
 # under a linked or a hidden directory, or in a `.claude/` below the root; and of rule 7, another way out than WebFetch
 # (`Bash(curl *)`): a reviewer's to judge, as the owner's skills have no list of what they may pre-approve.

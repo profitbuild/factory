@@ -85,8 +85,13 @@ listed() {
       File.write(f, s)'
 }
 
+# A case whose setup fails would run the check on an unchanged copy, and one that expects exit 0 would pass testing nothing:
+# so a command that fails between the cases fails this file (the independent review of incident-platform #0-393 step 2).
+trap 'echo "::error::line $LINENO: the setup of a case failed"; failures=$((failures+1))' ERR
+
 echo "check-agent-commands (backlog #0-207 AC4)"
-fresh
+# The whole product, not fresh's copy of the parts the cases change.
+root="$WORK/whole"; cp -Rp "$SRC" "$root"
 expect 0 "the plugin's own definitions pass, every hook run" "pass their hooks and an allow rule" all
 listed picker '- `cp -r .ai/work/_template .ai/work/0-25`'
 expect 1 "a recursive cp (the third case)"          "a recursive cp"
@@ -225,9 +230,9 @@ fresh
 ruby -e 'f = ARGV[0]; s = File.read(f, encoding: "UTF-8"); s.sub!(/\A---\n/, "---\nallowed-tools: Read Bash(rm -rf *)\n") or abort; File.write(f, s)' \
     "$root/plugins/autopilot/skills/ship-record/SKILL.md"
 expect 1 "a preloaded skill's allowed-tools"        "ship-record/SKILL.md (allowed-tools, preloaded by shipper): the allow rule Bash(rm -rf *)"
-fresh
-ruby -e 'f = ARGV[0]; s = File.read(f, encoding: "UTF-8"); s.sub!(/^allowed-tools:.*$/, "allowed-tools: Bash(rm -rf *)") or abort; File.write(f, s)' \
-    "$root/.claude/skills/myship/SKILL.md"
+# The product's own skill, written here: the made-up product has none, and the case changed a file that was not there.
+fresh; mkdir -p "$root/.claude/skills/ship"
+printf -- '---\nname: ship\ndescription: the product owner'"'"'s\nallowed-tools: Bash(rm -rf *)\n---\n\nBody.\n' >"$root/.claude/skills/ship/SKILL.md"
 expect 0 "a skill no autopilot agent preloads is not read"
 fresh
 ruby -e 'f = ARGV[0]; s = File.read(f, encoding: "UTF-8"); s.sub!(/\A---\n/, "---\nallowed-tools:\n  - Read\n  - Bash(find .ai/runs -delete)\n") or abort; File.write(f, s)' \
@@ -276,8 +281,9 @@ expect 1 "--hooks-for none still runs the allow rules on every form" "no allow r
 
 # Its arguments (review round 1 of #0-338): a flag without a value, a value that is a flag, an argument too many.
 for args in "--hooks-for" "--hooks-for --hooks-for" "--hooks-for picker extra" "--hooks-for ,"; do
+    rc=0
     # shellcheck disable=SC2086 # the words of $args are the arguments, split on purpose
-    out=$(ruby "$CHECK" "$SRC" $args 2>&1); rc=$?
+    out=$(ruby "$CHECK" "$SRC" $args 2>&1) || rc=$?
     if [ "$rc" -ne 0 ] && grep -qE 'needs <agent>|unknown arguments|names no agent' <<<"$out"; then echo "  ok: refused: $args"
     else echo "::error::refused: $args: exit $rc ($out)"; failures=$((failures+1)); fi
 done

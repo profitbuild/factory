@@ -16,7 +16,8 @@ set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd) || exit 1
 # shellcheck source=../tests/_run.sh
 . "$here/../tests/_run.sh" || exit 1
-# A check runs here only through its cases, so one whose cases are gone, or never were, would leave CI green without it.
+# A check runs here only through its cases, so one whose file of cases is gone, or never was, would leave CI green without
+# it. A file that names the check and tests nothing is not seen: its diff is the reviewer's to read.
 for check in "$here"/check-*.rb; do
     grep -qE "^[^#]*/$(basename "$check" .rb)\.rb" "$here"/test-*.sh \
         || { echo "::error::no test-*.sh of checks/ runs $(basename "$check")"; exit 1; }
