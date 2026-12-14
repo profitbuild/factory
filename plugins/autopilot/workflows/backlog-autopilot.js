@@ -476,7 +476,8 @@ async function pathGate(previousSha) {
 
 // The dimensions that have reviewed the change in this run, and those the profile names for its paths now that have not.
 // Fixed (backlog #0-362): the profile's dimensions were read in round 1 only, so a migration a later fix added shipped with
-// no migration reviewer.
+// no migration reviewer. Still open (backlog #0-376): one that has approved is asked again only
+// after an acceptance fix, so a second migration a review fix adds reaches security and general, not migration.
 const reviewedBy = () => new Set(record.rounds.flatMap((r) => r.dimensions))
 const joining = (paths) => PANEL_ON_DEMAND.filter((d) => paths.dimensions.includes(d) && !reviewedBy().has(d))
 
@@ -494,8 +495,9 @@ async function reviewRound(item, round, dimensions, mergeBase, previousSha, prev
     `Acceptance criteria of the item:\n${(item.acceptanceCriteria ?? []).join('\n')}`,
     `Answer with the verdict JSON only.`,
   ].filter(Boolean).join('\n'), { schema: VERDICT, label: `${dim} r${round}` })))
-  // The dimension of each verdict is the one we asked for (by position), never what the reviewer wrote.
-  const verdicts = answers.map((v, i) => (v && v.dimension === dimensions[i] ? v : null))
+  // The dimension of each verdict is the one we asked for (by position), never what the reviewer wrote; its round is the
+  // panel's: one that joined late was told round 1, and the pull request would show its verdict as the first commit's.
+  const verdicts = answers.map((v, i) => (v && v.dimension === dimensions[i] ? { ...v, round } : null))
   record.rounds.push({ round, dimensions, verdicts })
   return verdicts
 }

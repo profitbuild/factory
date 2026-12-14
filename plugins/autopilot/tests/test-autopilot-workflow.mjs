@@ -1145,12 +1145,17 @@ test('a dimension a fix brings in reviews the whole change once, as its round 1 
   assert.equal(tests.outcome.outcome, 'SHIPPED')
   assert.deepEqual(reviewersOf(tests.calls).filter((c) => c.key === 'review-migration').map((c) => c.label), ['migration r1'])
   // By a fix of the review: joins round 2, told round 1 and no previous round, while the others judge the delta.
-  const review = await run(movingBranch({ at: { [REVIEWED]: migration }, answers: { 'review-architecture': blocks } }))
+  const review = await run(movingBranch({ at: { [REVIEWED]: migration }, answers: { 'review-architecture': blocks,
+    'review-migration': approve('migration', { round: 1 }) } }))
   assert.equal(review.outcome.outcome, 'SHIPPED'); assert.equal(review.outcome.rounds, 2)
   const [joined, ...again] = reviewersOf(review.calls).filter((c) => c.key === 'review-migration')
   assert.equal(joined.label, 'migration r2'); assert.equal(again.length, 0)
   assert.match(joined.prompt, /round: 1\./); assert.doesNotMatch(joined.prompt, /previousRoundSha/)
   assert.match(reviewersOf(review.calls).find((c) => c.label === 'security r2').prompt, /round: 2\.\npreviousRoundSha: /)
+  // The record keeps the panel's round, not the one it was told: the pull request shows its verdict as round 2's.
+  const shipped = review.calls.find((c) => c.key === 'shipper').prompt
+  const record = JSON.parse(shipped.match(/^Review record \(JSON[^\n]*?\): (\{.*\})$/m)[1])
+  assert.deepEqual(record.rounds.map((r) => [r.round, r.verdicts.find((v) => v.dimension === 'migration')?.round]), [[1, undefined], [2, 2]])
   // What it finds blocks, like any reviewer's.
   const stopped = await run(movingBranch({ at: { [REVIEWED]: migration }, answers: { 'review-architecture': blocks,
     'review-migration': approve('migration', { verdict: 'CHANGES_REQUESTED', blocking: [{ ...FINDING, id: 'mig-1a2b', ruleId: 'MIG-01' }] }) } }))
