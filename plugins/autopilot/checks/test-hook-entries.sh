@@ -69,6 +69,10 @@ agent_in() {
 # key_agent <hook and its option, as in hooks.json> <agent> — adds the agent to that entry's --agent list.
 key_agent() { jqi "$HJ" "(.hooks.PreToolUse[].hooks[] | select(.command | contains(\"$1\")) | .command) |= sub(\"--agent \"; \"--agent $2,\")"; }
 
+# A case whose setup fails would run the check on an unchanged copy, and one that expects exit 0 would pass testing nothing:
+# so a command that fails between the cases fails this file (the independent review of incident-platform #0-393 step 2).
+trap 'echo "::error::line $LINENO: the setup of a case failed"; failures=$((failures+1))' ERR
+
 echo "the plugin's own entries"
 # The whole product, not fresh's copy of the parts the cases change: a directory of the plugin nobody named is found here.
 root=$SRC; expect 0 "every entry of the plugin blocks" "block when their hook fails"
