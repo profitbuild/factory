@@ -49,6 +49,7 @@
     ],
     "deny": [
       "Read(~/.config/gh/**)",
+      "Read(//run/factory-token/**)",
       "Read(~/.claude/.credentials.json)",
       "Read(~/.claude.json)",
       "Read(~/.ssh/**)",

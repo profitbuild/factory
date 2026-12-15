@@ -33,11 +33,13 @@ cp "$SRC"/plugins/autopilot/scripts/_common.sh "$SRC"/plugins/autopilot/scripts/
 mkdir -p "$WORK/repo/.factory" && cp "$SRC"/.factory/autopilot.json "$WORK/repo/.factory/"   # backlog #0-344
 mkdir -p "$WORK/repo/plugins/autopilot/profiles" && cp -R "$SRC/plugins/autopilot/profiles/spring-boot" "$WORK/repo/plugins/autopilot/profiles/"   # #0-345
 
-# gh: authenticated, no autopilot-stop issue, every label present, no merged autopilot PR today; runs
-# from $RUNS (a JSON array, newest first).
+# gh: authenticated as an app's bot whose token reaches this repository alone, one closed autopilot-stop issue, every
+# label present, no merged autopilot PR today; runs from $RUNS (a JSON array, newest first). A variable set to `fail`
+# makes its call fail, as gh does: the answer's body on stdout and a non-zero exit.
 cat > "$WORK/bin/gh" <<'STUB'
 #!/usr/bin/env bash
-jq_expr=. branch="" event="" limit=20
+jq_expr=. branch="" event="" limit=20 state=open
+refused() { echo '{"message":"Resource not accessible","status":"403"}'; exit 1; }
 cmd="$1 $2"
 shift 2
 while [ $# -gt 0 ]; do
@@ -46,14 +48,25 @@ while [ $# -gt 0 ]; do
         --branch) branch=$2; shift 2 ;;
         --event) event=$2; shift 2 ;;
         --limit) limit=$2; shift 2 ;;
+        --state) state=$2; shift 2 ;;
         --workflow) printf '%s\n' "$2" > "${GH_WORKFLOW_SEEN:-/dev/null}"; shift 2 ;;
         *) shift ;;
     esac
 done
 case "$cmd" in
     "auth status") exit 0 ;;
-    "api user") printf '%s\n' "${GH_LOGIN-bot}" ;;
-    "issue list"|"pr list") echo '[]' | jq -r "$jq_expr" ;;
+    "api graphql") jq -n --arg l "${GH_LOGIN-bot}" '{data:{viewer:{login:$l}}}' | jq -r "$jq_expr" ;;
+    "api installation/repositories")
+        [ "${GH_REACH-}" != fail ] || refused
+        jq -n --arg r "${GH_REACH-acme/shop}" '($r | split(" ")) as $n | {total_count:($n|length), repositories:[$n[] | {full_name:.}]}' \
+            | jq -r "$jq_expr" ;;
+    "repo view") [ "${GH_PRODUCT-}" != fail ] || refused; echo '{"nameWithOwner":"acme/shop"}' | jq -r "$jq_expr" ;;
+    "issue list")
+        [ "${STOPS-}" != fail ] || refused
+        default='[{"state":"CLOSED"}]'
+        printf '%s' "${STOPS-$default}" | jq --arg s "$state" '[.[] | select($s == "all" or .state == ($s | ascii_upcase))]' \
+            | jq -r "$jq_expr" ;;
+    "pr list") echo '[]' | jq -r "$jq_expr" ;;
     "label list") jq -n '[{name:"autopilot"},{name:"shadow"},{name:"blocked"},{name:"risk-high"},{name:"needs-decision"},{name:"autopilot-stop"}]' | jq -r "$jq_expr" ;;
     "run list") printf '%s' "$RUNS" | jq --arg b "$branch" --arg e "$event" --argjson n "$limit" \
                     '[.[] | select(($b == "" or .headBranch == $b) and ($e == "" or .event == $e))] | .[:$n]' | jq -r "$jq_expr" ;;
@@ -104,6 +117,9 @@ export FACTORY_DEVCONTAINER=1 FACTORY_BOT_LOGIN=bot GIT_AUTHOR_NAME=bot GIT_COMM
     GIT_AUTHOR_EMAIL=1+bot@users.noreply.github.com GIT_COMMITTER_EMAIL=1+bot@users.noreply.github.com \
     FACTORY_MAX_BLOCKED=2 FACTORY_AUDIT_EVERY=10 FACTORY_MAX_MERGES_PER_DAY=5 FACTORY_SETTINGS_SHA256="$settings_sha" \
     FACTORY_SESSION=autopilot
+# No login that gh keeps (backlog #0-330): the machine's own would refuse every case.
+export GH_CONFIG_DIR="$WORK/gh-config"
+mkdir -p "$GH_CONFIG_DIR" && printf 'git_protocol: https\n' > "$GH_CONFIG_DIR/config.yml"
 
 # run_preflight <runs JSON> — prints preflight's JSON; removes the lock a passing run takes. $CV is the version the
 # claude stub prints (unset: a current one), $EXEC the CLAUDE_CODE_EXECPATH (unset: none, as outside Claude Code),
@@ -221,6 +237,29 @@ GIT_AUTHOR_NAME=owner expect "the owner's git author stops" "$green" "$(has "GIT
 GIT_COMMITTER_NAME='' expect "no git committer stops" "$green" "$(has "GIT_COMMITTER_NAME is '', not the bot")"
 GH_LOGIN=owner expect "gh logged in as the owner stops" "$green" "$(has "gh is logged in as 'owner', not the bot 'bot'")"
 GH_LOGIN='' expect "gh that names no login stops" "$green" "$(has "gh is logged in as '?'")"
+# Backlog #0-330: an app's bot login has brackets, which must be matched as text.
+app='shop-autopilot[bot]'
+FACTORY_BOT_LOGIN=$app GH_LOGIN=$app GIT_AUTHOR_NAME=$app GIT_COMMITTER_NAME=$app GIT_AUTHOR_EMAIL="7+$app@users.noreply.github.com" \
+    GIT_COMMITTER_EMAIL="7+$app@users.noreply.github.com" expect "an app's bot passes" "$green" '.ok == true and .reasons == []'
+FACTORY_BOT_LOGIN=$app GH_LOGIN=$app GIT_AUTHOR_NAME=$app GIT_COMMITTER_NAME=$app GIT_AUTHOR_EMAIL="7+$app@users.noreply.github.com" \
+    GIT_COMMITTER_EMAIL="7+shop-autopiloto@users.noreply.github.com" expect "a name the brackets would match as a pattern stops" \
+    "$green" "$(has "GIT_COMMITTER_EMAIL is '7+shop-autopiloto@users.noreply.github.com'")"
+GH_REACH=fail expect "a personal access token, refused the app's question, stops" "$green" "$(has "gh's token is not a GitHub App's")"
+GH_REACH="acme/shop acme/other" expect "a token of two repositories stops" "$green" "$(has "gh's token reaches 'acme/shop acme/other', not acme/shop alone")"
+GH_REACH=acme/other expect "a token of another repository stops" "$green" "$(has "gh's token reaches 'acme/other', not acme/shop alone")"
+printf 'github.com:\n    oauth_token: x\n' > "$GH_CONFIG_DIR/hosts.yml"
+expect "a login gh keeps beside the app's token stops" "$green" "$(has "gh keeps a login of its own")"
+mkdir -p "$WORK/home/.config/gh" && mv "$GH_CONFIG_DIR/hosts.yml" "$WORK/home/.config/gh/"
+out=$(unset GH_CONFIG_DIR XDG_CONFIG_HOME; HOME=$WORK/home run_preflight "$green")
+if printf '%s' "$out" | jq -e "$(has "gh keeps a login of its own in $WORK/home/.config/gh/hosts.yml")" >/dev/null 2>&1
+then ok "... and so does one in gh's default directory"
+else fail "a login in gh's default directory: not refused: $(printf '%s' "$out" | head -c 400)"; fi
+GH_PRODUCT=fail expect "a repository gh cannot name stops" "$green" "$(has "could not read this repository's name")"
+STOPS='[]' expect "no stop issue in any state stops (the token may not see them)" "$green" "$(has "no issue labelled autopilot-stop is visible")"
+STOPS='[{"state":"CLOSED"},{"state":"OPEN"},{"state":"CLOSED"}]' expect "an open stop among closed ones stops" "$green" \
+    "$(has "1 open issue(s) labelled autopilot-stop")"
+STOPS='[{"state":"CLOSED"},{"state":"CLOSED"}]' expect "closed stops alone pass" "$green" '.ok == true and .reasons == []'
+STOPS=fail expect "stop issues gh cannot list stop" "$green" "$(has "could not list autopilot-stop issues")"
 GIT_AUTHOR_EMAIL=owner@example.com expect "the owner's git author email stops" "$green" \
     "$(has "GIT_AUTHOR_EMAIL is 'owner@example.com', not the bot's noreply address")"
 GIT_COMMITTER_EMAIL=1+other@users.noreply.github.com expect "another account's noreply address stops" "$green" \

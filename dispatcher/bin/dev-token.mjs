@@ -1,24 +1,32 @@
 #!/usr/bin/env node
 /**
- * Mints the token of the development app `profitbuild-factory-dev` on the owner's Mac and writes it where the
- * factory's devcontainer reads it (incident-platform backlog #0-269, ADR-0060 D5 as amended). Run on the host, from
- * the owner's clone on `main`, never inside the container: the key stays on the host, and the container, whose
- * workspace is a volume of its own, cannot change this file before the host runs it.
+ * Mints an app's hour token on the owner's Mac and writes it where that app's devcontainer reads it. `--app` names the
+ * app, one of APPS below:
+ * - `factory-dev`, the default: `profitbuild-factory-dev`, for the sessions that write this repository's code
+ *   (incident-platform backlog #0-269, ADR-0060 D5 as amended);
+ * - `autopilot`: `profitbuild-autopilot`, for the autopilot's runs on the product, in place of a bot account's classic
+ *   PAT (incident-platform backlog #0-330, ADR-0034 as amended).
+ * Run on the host, from the owner's clone on `main`, never inside a container: the key stays on the host, and neither
+ * container mounts it or this file (the factory's has a workspace volume of its own, the product's mounts the product's
+ * clone). That is no boundary for the product's container: it holds the host's Docker, and whoever holds that mounts
+ * any directory Docker Desktop shares (incident-platform backlog #0-116). So share neither the keys' directories nor
+ * the clone this runs from.
  *
- *   node dispatcher/bin/dev-token.mjs            one token, then exit
- *   node dispatcher/bin/dev-token.mjs --watch    a new token 10 minutes before the last one expires; Ctrl-C,
- *                                                SIGTERM or SIGHUP (the terminal closed) waits for a token being
- *                                                minted, then revokes the current one and deletes the file
+ *   node dispatcher/bin/dev-token.mjs [--app <name>]            one token, then exit
+ *   node dispatcher/bin/dev-token.mjs [--app <name>] --watch    a new token 10 minutes before the last one expires;
+ *                                                Ctrl-C, SIGTERM or SIGHUP (the terminal closed) waits for a token
+ *                                                being minted, then revokes the current one and deletes the file
  *
  * Before writing a token it checks what GitHub says, and refuses otherwise, with the checks builder-app's token passes
- * (src/github/checked-token.mjs and url-policy.mjs, incident-platform backlog #0-273), given the dev app's values:
+ * (src/github/checked-token.mjs and url-policy.mjs, incident-platform backlog #0-273), given the named app's values:
  * - the key is a regular file of this process's user (not a symlink, not a FIFO), readable by its owner only;
- * - the installation on profitbuild/factory is INSTALLATION_ID, of the app APP_ID, and holds exactly Contents write,
- *   Pull requests write and Metadata read;
- * - the token reaches exactly one repository, profitbuild/factory (the installation's scope, proven on every token
+ * - the installation on the app's repository is its `installationId`, of the app `appId`, and holds exactly its
+ *   `permissions`;
+ * - the token reaches exactly one repository, that one (the installation's scope, proven on every token
  *   rather than once by eye: a token is not narrowed to the repository for that reason, since a narrowed one would
  *   always list one);
- * - the token's permissions are the same three.
+ * - the token's permissions are the same. A permission short is refused as one too many is: without Issues read GitHub
+ *   answers a list of issues with none and no error, and the autopilot would start past an open stop (#0-330).
  * The token goes to `<out>/token` (directory 700, file 600, written to a temporary file and renamed, so a reader never
  * sees half of one), never to argv, the environment, stdout or stderr. `<out>` must not hold the key, symlinks
  * resolved: it is mounted into the container. `--api` is GitHub's API, https://api.github.com, its default, or a test's
@@ -27,8 +35,9 @@
  *
  * In `--watch`, a refusal (one of the checks above) revokes the last token and deletes the file, so the container is
  * left with none rather than with one GitHub's answers no longer back; a failure to reach GitHub keeps the last token,
- * still valid, and tries again. `--retry-seconds` (default 60) is the wait before another try and the shortest wait
- * before a refresh; the tests shorten it.
+ * still valid, and tries again. `--retry-seconds` (default 60) is the wait before another try, the shortest wait before a
+ * refresh and the longest between two looks at the clock; the tests shorten it. A Mac that slept past the expiry leaves
+ * the file with a dead token until the first look after it wakes.
  */
 import { realpathSync } from 'node:fs';
 import { chmod, mkdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
@@ -41,6 +50,7 @@ import {
   GITHUB_API, createAppJwt, createInstallationToken, findRepositoryInstallation, listInstallationRepositories,
   revokeInstallationToken,
 } from '../src/github/app-token.mjs';
+import autopilotPermissions from '../src/github/autopilot-permissions.json' with { type: 'json' };
 import {
   RefusedError, checkApiUrl, checkInstallation, checkTokenPermissions, checkTokenRepositories, readAppKey,
 } from '../src/github/checked-token.mjs';
@@ -55,6 +65,22 @@ const APP_ID = 5822112;
 const INSTALLATION_ID = 183439507;
 /** What the app holds, and the only thing its token may hold (ADR-0060 D5 as amended). */
 export const EXPECTED_PERMISSIONS = Object.freeze({ contents: 'write', metadata: 'read', pull_requests: 'write' });
+/**
+ * The apps this script mints for, by the name `--app` takes. `name` is the app's slug, and of its directories on the
+ * host: the key's (~/.config/<name>/app.pem) and the token's (~/.local/state/<name>/). An installation id is refused
+ * once the app is installed again, as INSTALLATION_ID says. The autopilot's permissions are a file, as builder-app's
+ * are, so that incident-platform can hold them equal to its apps/profitbuild-autopilot.json (#0-330 AC6).
+ */
+export const APPS = Object.freeze({
+  'factory-dev': Object.freeze({
+    name: 'profitbuild-factory-dev', appId: APP_ID, installationId: INSTALLATION_ID, owner: 'profitbuild', repo: 'factory',
+    permissions: EXPECTED_PERMISSIONS,
+  }),
+  autopilot: Object.freeze({
+    name: 'profitbuild-autopilot', appId: 6197411, installationId: 192440965, owner: 'profitbuild',
+    repo: 'incident-platform', permissions: Object.freeze({ ...autopilotPermissions }),
+  }),
+});
 
 const REFRESH_BEFORE_EXPIRY_MS = 10 * 60 * 1000;
 const DEFAULT_RETRY_SECONDS = 60;
@@ -90,23 +116,38 @@ function positiveInteger(values, name) {
   return value;
 }
 
-async function options(argv) {
-  const { values } = parseArgs({
+/** The options of a run: the app's values of APPS, each but its permissions replaced by the option that names it. */
+export async function options(argv) {
+  const { values: given } = parseArgs({
     args: argv,
     options: {
       watch: { type: 'boolean', default: false },
-      'app-id': { type: 'string', default: String(APP_ID) },
-      'installation-id': { type: 'string', default: String(INSTALLATION_ID) },
-      owner: { type: 'string', default: 'profitbuild' },
-      repo: { type: 'string', default: 'factory' },
-      key: { type: 'string', default: join(homedir(), '.config', 'profitbuild-factory-dev', 'app.pem') },
-      out: { type: 'string', default: join(homedir(), '.local', 'state', 'profitbuild-factory-dev') },
+      app: { type: 'string', default: 'factory-dev' },
+      'app-id': { type: 'string' },
+      'installation-id': { type: 'string' },
+      owner: { type: 'string' },
+      repo: { type: 'string' },
+      key: { type: 'string' },
+      out: { type: 'string' },
       api: { type: 'string', default: GITHUB_API },
       'retry-seconds': { type: 'string', default: String(DEFAULT_RETRY_SECONDS) },
     },
     strict: true,
     allowPositionals: false,
   });
+  if (!Object.hasOwn(APPS, given.app)) {
+    throw new Error(`--app must be one of ${Object.keys(APPS).join(', ')}, not ${given.app}`);
+  }
+  const app = APPS[given.app];
+  const values = {
+    'app-id': String(app.appId),
+    'installation-id': String(app.installationId),
+    owner: app.owner,
+    repo: app.repo,
+    key: join(homedir(), '.config', app.name, 'app.pem'),
+    out: join(homedir(), '.local', 'state', app.name),
+    ...given,
+  };
   const appId = positiveInteger(values, 'app-id');
   const installationId = positiveInteger(values, 'installation-id');
   const retrySeconds = Number(values['retry-seconds']);
@@ -125,7 +166,7 @@ async function options(argv) {
       + 'choose another directory');
   }
   // No uid, from an option or the environment: readAppKey then requires the key to be this process's user's own.
-  return { ...values, appId, installationId, key, out, retryMs: retrySeconds * 1000 };
+  return { ...values, appId, installationId, permissions: app.permissions, key, out, retryMs: retrySeconds * 1000 };
 }
 
 async function writeToken(out, token) {
@@ -153,10 +194,10 @@ export async function mint(opts, fetchImpl) {
   });
   checkInstallation(installation, {
     appId: opts.appId, installationId: opts.installationId, installationIdFrom: 'INSTALLATION_ID / --installation-id',
-    permissions: EXPECTED_PERMISSIONS, repository,
+    permissions: opts.permissions, repository,
   });
   const answer = await createInstallationToken({
-    baseUrl: opts.api, jwt, installationId: opts.installationId, permissions: { ...EXPECTED_PERMISSIONS }, fetchImpl,
+    baseUrl: opts.api, jwt, installationId: opts.installationId, permissions: { ...opts.permissions }, fetchImpl,
   });
   const { token } = answer;
   try {
@@ -167,7 +208,7 @@ export async function mint(opts, fetchImpl) {
       // The token is not narrowed, so a second repository means the app is installed on it: say so to the owner.
       throw new RefusedError(`${error.message}: the app is installed on more than this repository; no token written`);
     }
-    checkTokenPermissions(answer.permissions, EXPECTED_PERMISSIONS);
+    checkTokenPermissions(answer.permissions, opts.permissions);
     await writeToken(opts.out, token);
   } catch (error) {
     await revokeQuietly(opts, token, fetchImpl);
@@ -206,6 +247,13 @@ async function watch(opts, fetchImpl) {
       return false;
     }
   };
+  // Fixed (incident-platform backlog #0-330): one timer of some 50 minutes. Timers stand still while the Mac sleeps, so
+  // the refresh came late by as long as it slept, and the file held an expired token (2026-12-13). The clock does not
+  // stand still: it is looked at every `retryMs` at the latest.
+  const refreshAt = (due) => {
+    const wait = Math.min(Math.max(due - Date.now(), 0), opts.retryMs);
+    timer = setTimeout(() => (Date.now() >= due ? schedule() : refreshAt(due)), wait);
+  };
   const round = async () => {
     try {
       const previous = current;
@@ -214,7 +262,8 @@ async function watch(opts, fetchImpl) {
         await revokeQuietly(opts, previous.token, fetchImpl);
       }
       if (!stopping) {
-        timer = setTimeout(schedule, refreshDelayMs(current.expiresAt, Date.now(), opts.retryMs));
+        const now = Date.now();
+        refreshAt(now + refreshDelayMs(current.expiresAt, now, opts.retryMs));
       }
     } catch (error) {
       if (error instanceof RefusedError) {
