@@ -91,12 +91,12 @@ cases and each check on the made-up product, in the same CI.
       `/run/factory-token`, where its `git` and `gh` read it: the session's rules and the shell guard keep the agents
       out of that path and no other, so mount it nowhere else. A devcontainer that holds the host's Docker mounts
       whatever Docker Desktop shares: share the projects and the token's directory, never the key's or that clone's
-      (#0-116). `--app-id`, `--installation-id`, `--owner`, `--repo`, `--key` and `--out` name another product's.
+      (incident-platform backlog #0-116). `--app-id`, `--installation-id`, `--owner`, `--repo`, `--key` and `--out` name another product's.
       `FACTORY_BOT_LOGIN` and the `GIT_*` names are its bot's, `<slug>[bot]`. The preflight refuses a personal access
       token, a token that reaches a second repository, another login, and a login of `gh`'s own kept beside the app's
       token;
     - one issue with the stop label, opened and closed once: the preflight refuses while it sees none in any state,
-      since it could not tell "no stop" from "may not read issues" (#0-330 AC4).
+      since it could not tell "no stop" from "may not read issues" (incident-platform backlog #0-330 AC4).
 11. **The owner's ship step.** `/autopilot:ready`, `/autopilot:plan-backlog` and `/autopilot:review` end by naming the
     owner's ship step: name its command in `CLAUDE.md` if the product has one; without one, the owner commits on the
     skill's branch, pushes and opens the pull request, the `## Ready check` section in its body for `/ready`
