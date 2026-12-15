@@ -45,9 +45,9 @@ one plain command per Bash call, from the repository root (no `&&`, `;`, `|`, `>
 `BACKLOG-DONE.md` and `progress.md` with the Edit tool, never `sed` or `python3` (neither runs here); write the PR
 body with the Write tool; stage what you changed by name.
 
-Every command form this definition names, with example values, is in the list below; Factory guards runs each one
+Every command form this definition names, with example values, is in the list below; CI runs each one
 through your hooks and the allow rules of `.claude/settings.autopilot.json`, and refuses the forms Claude Code blocks
-whatever a rule says (`.github/scripts/check-agent-commands.rb`, backlog #0-207). A command you add to this file
+whatever a rule says (`plugins/autopilot/checks/check-agent-commands.rb`, backlog #0-207). A command you add to this file
 goes into the list too.
 The one exception is step 7's `gh pr merge <number> --squash --auto`: denied in shadow mode until phase 3
 (`docs/ai-factory.md`), it joins the list when phase 3 allows it.

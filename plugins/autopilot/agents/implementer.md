@@ -75,9 +75,9 @@ retried for you (backlog #0-207: the implementer of run 20261106-214534 lost ten
 - `ls <directory>` to see a directory; `mkdir -p .ai/runs/<item>` is the only `mkdir` (create a file with Write,
   its directory comes with it).
 
-Every command form this definition names, with example values, is in the list below; Factory guards runs each one
+Every command form this definition names, with example values, is in the list below; CI runs each one
 through your hooks and the allow rules of `.claude/settings.autopilot.json`, and refuses the forms Claude Code blocks
-whatever a rule says (`.github/scripts/check-agent-commands.rb`, backlog #0-207). A command you add to this file
+whatever a rule says (`plugins/autopilot/checks/check-agent-commands.rb`, backlog #0-207). A command you add to this file
 goes into the list too.
 
 <!-- commands:start -->

@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # ============================================================
 # The product the plugin's tests run against, made up (incident-platform backlog #0-393; its configuration and list were
-# test-hooks.sh's own since its #0-351 AC7): a configuration, a protected-path list, the product's part of the settings and
-# the work templates, so a test reads no file of the repository it runs in, and gives the same answer in
+# test-hooks.sh's own since its #0-351 AC7): a configuration, a protected-path list, the marketplace, the product's part of the
+# settings and the work templates, so a test reads no file of the repository it runs in, and gives the same answer in
 # profitbuild/factory and in a product's copy of the plugin. Sourced, not run:
 #
-#   . "$(dirname "$0")/_product.sh" || exit 1
+#   . "$(dirname "$0")/_product.sh" || exit 1      (checks/: ../tests/_product.sh)
 #   make_product <directory>   writes the product there, a copy of this plugin and its generated settings included
 #
 # The values are those of the Maven product the plugin was made in, the modules and paths the cases name: test data.
@@ -79,7 +79,11 @@ make_product() {
     fixture_protected_list > "$dir/.ai/rules/protected-paths.md" || return 1
     echo '{"extraKnownMarketplaces": {"test-product": {"source": {"source": "directory", "path": "./plugins"}}}}' \
         > "$dir/.factory/settings.extra.json" || return 1
-    echo '{}' > "$dir/.claude/settings.json" || return 1
+    mkdir -p "$dir/plugins/.claude-plugin" || return 1
+    echo '{"name": "test-product", "owner": {"name": "test"}, "plugins": [{"name": "autopilot", "source": "./autopilot"}]}' \
+        > "$dir/plugins/.claude-plugin/marketplace.json" || return 1
+    echo '{"extraKnownMarketplaces": {"test-product": {"source": {"source": "directory", "path": "./plugins"}}}, "enabledPlugins": {"autopilot@test-product": true}}' \
+        > "$dir/.claude/settings.json" || return 1
     printf '# <item id> <item title>\n\nOne line per step.\n\n- [picker] picked\nNEXT: <stage>\n' > "$dir/.ai/work/_template/progress.md" || return 1
     printf '# Handoff\n' > "$dir/.ai/work/_template/handoff.md" || return 1
     printf '# Proofs\n' > "$dir/.ai/work/_template/proofs.md" || return 1

@@ -1,6 +1,7 @@
 # ============================================================
 # CI of the factory (backlog #0-267 of incident-platform, ADR-0060): the dispatcher's tests on the Node of
-# .node-version and the autopilot plugin's (incident-platform backlog #0-351, #0-393), the workflow linters at
+# .node-version and the autopilot plugin's (incident-platform backlog #0-351, #0-393), the checks of that plugin's
+# structure on the Ruby of .ruby-version (its #0-393), the workflow linters at
 # incident-platform's pins, and the secret scan of every commit added (#0-268), and both suites on the
 # build VM's and the autopilot's git (`Test (git 2.43)`, incident-platform backlog #0-276, #0-393);
 # `Lint Workflows` also reads the devcontainer's Dockerfile and checks its Claude Code pin (#0-311).
@@ -31,7 +32,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name != 'push' }}
 
 # Every `uses:` names a full commit SHA with its tag in a comment; the repository requires it (SHA pinning) and
-# allows GitHub's own actions only.
+# allows GitHub's own actions and, since incident-platform backlog #0-393, ruby/setup-ruby only.
 jobs:
   test:
     name: Test
@@ -57,6 +58,16 @@ jobs:
       # are the runner's own. A step of `Test`, so the required check covers it with no change to the ruleset.
       - name: The autopilot plugin's tests
         run: FACTORY_CHECKOUT="$GITHUB_WORKSPACE" plugins/autopilot/tests/run.sh
+
+      - name: Set up Ruby
+        uses: ./.github/actions/setup-ruby
+
+      # The checks of the autopilot plugin's structure (incident-platform backlog #0-393): its hooks' wiring and every
+      # agent's guard, the commands its agents are told to run, and that its text names no product; their cases and the
+      # plugin itself, in the made-up product. checks/run.sh finds them by name. In this job alone: on git 2.43 the
+      # plugin's tests above run the hooks, and these read files.
+      - name: The autopilot plugin's checks
+        run: plugins/autopilot/checks/run.sh
 
   test-git-2-43:
     name: Test (git 2.43)

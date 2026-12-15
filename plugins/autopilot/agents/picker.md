@@ -32,9 +32,9 @@ seven calls this way, one of them its item). So:
   (#0-223); a "No such tool" message that suggests `grep` via Bash does not apply here, since that command is refused;
 - use only the commands this definition names below (the same rule as `defect-seeder.md`'s, backlog #0-170).
 
-Every command form this definition names, with example values, is in the list below; Factory guards runs each one
+Every command form this definition names, with example values, is in the list below; CI runs each one
 through your hooks and the allow rules of `.claude/settings.autopilot.json`, and refuses the forms Claude Code blocks
-whatever a rule says (`.github/scripts/check-agent-commands.rb`, backlog #0-207). A command you add to this file
+whatever a rule says (`plugins/autopilot/checks/check-agent-commands.rb`, backlog #0-207). A command you add to this file
 goes into the list too.
 
 <!-- commands:start -->

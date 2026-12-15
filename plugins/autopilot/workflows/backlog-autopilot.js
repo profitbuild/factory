@@ -259,8 +259,12 @@ const FINDING = {
   properties: { id: { type: 'string' }, ruleId: { type: 'string' }, file: { type: 'string' }, line: { type: ['number', 'null'] },
     issue: { type: 'string' }, impact: { type: 'string' }, fix: { type: 'string' }, isRegression: { type: 'boolean' } },
 }
+// Every key of the verdict JSON of `_common.md` is required (backlog #0-385): one left out read as "checked, none" (an
+// `unverified` the reviewer forgot reached no verifier), and the audit could not tell the two apart. Required, it is a
+// schema error the runtime has the reviewer correct; an empty list still passes.
 const VERDICT = {
-  type: 'object', required: ['dimension', 'verdict', 'blocking', 'nonBlocking', 'resolved', 'upheldDisputes'],
+  type: 'object', required: ['dimension', 'round', 'verdict', 'blocking', 'nonBlocking', 'resolved', 'upheldDisputes',
+    'outOfScope', 'ruleGap', 'unverified'],
   properties: {
     dimension: { type: 'string' }, round: { type: 'number' },
     verdict: { type: 'string', enum: ['APPROVE', 'CHANGES_REQUESTED', 'NEEDS_HUMAN'] },
@@ -414,23 +418,28 @@ function valid(v) {
     && Array.isArray(v.upheldDisputes) && v.blocking.every((f) => f.id && f.ruleId && f.impact)
 }
 
-// Test gate: run, let the implementer fix a fixable failure up to MAX_TEST_FIXES times.
-async function testGate(item, round) {
+// Test gate: run, let the implementer fix a fixable failure up to MAX_TEST_FIXES times. The path gate comes before every
+// build: a plugin or build change on the branch must be flagged before the gate's build runs it.
+// Fixed (backlog #0-362): the path gate ran once, before the first build, so a fix-tests commit was built and shipped with
+// its paths judged by no one, and the panel and the verifier were given the HEAD before it. The paths this answers with
+// are the tested commit's. They replace the call that asked changed-paths.sh for the HEAD after the build:
+// run-tests.sh itself refuses a HEAD or a tree its build moved, and the commit it tested must be the one judged here.
+async function testGate(item, round, previousSha) {
   for (let attempt = 0; attempt <= MAX_TEST_FIXES; attempt++) {
+    const pg = await pathGate(previousSha)
+    if (!pg.ok) return pg
     await heartbeat()
     const t = await ops('run-tests.sh', [item.id, `${round}-${attempt}`, base.ref], TESTS, `tests r${round}`)
     if (!t) return { ok: false, reason: 'test gate returned no result' }
     if (!['pass', 'fixable', 'stop'].includes(t.status)) return { ok: false, reason: `test gate gave no status: ${String(failureOf(t) ?? 'no reason given').slice(0, 300)}` }
     if (t.status === 'stop') return { ok: false, reason: `test gate stopped (log ${t.log}): ${(t.summary ?? []).slice(-3).join(' | ')}` }
-    const head = await ops('changed-paths.sh', [base.ref], PATHS, 'head check')
-    if (!head || !t.head || t.head !== head.head) {
-      const why = failureOf(head)
-      return { ok: false, reason: why ? `changed-paths could not read the branch HEAD: ${String(why).slice(0, 300)}` : `the tested commit (${t.head}) is not the branch HEAD (${head?.head}): something changed the tree during the gate` }
+    if (!t.head || t.head !== pg.paths.head) {
+      return { ok: false, reason: `the tested commit (${t.head}) is not the branch HEAD (${pg.paths.head}): something changed the tree during the gate` }
     }
     record.tests.push({ round, attempt, status: t.status, modules: t.modules, artifact: t.artifact ?? null })
     // A pass without its artifact would send the reviewers back to "the gate passed" (backlog #0-160).
     if (t.status === 'pass' && !t.artifact) return { ok: false, reason: `the test gate passed without its artifact (log ${t.log})` }
-    if (t.status === 'pass') return { ok: true, head: t.head, artifact: t.artifact }
+    if (t.status === 'pass') return { ok: true, head: t.head, artifact: t.artifact, paths: pg.paths }
     if (attempt === MAX_TEST_FIXES) break
     const fix = await as(IMPL_TYPE, [
       `Mode: fix-tests. Item ${item.itemId}, branch ${item.branch}, round ${round}.`,
@@ -465,19 +474,30 @@ async function pathGate(previousSha) {
   return { ok: true, paths: p }
 }
 
+// The dimensions that have reviewed the change in this run, and those the profile names for its paths now that have not.
+// Fixed (backlog #0-362): the profile's dimensions were read in round 1 only, so a migration a later fix added shipped with
+// no migration reviewer. Still open (backlog #0-376): one that has approved is asked again only
+// after an acceptance fix, so a second migration a review fix adds reaches security and general, not migration.
+const reviewedBy = () => new Set(record.rounds.flatMap((r) => r.dimensions))
+const joining = (paths) => PANEL_ON_DEMAND.filter((d) => paths.dimensions.includes(d) && !reviewedBy().has(d))
+
+// A dimension's first review is of the whole change, whatever the round (`round: 1`, as review-procedure reads it): told
+// the panel's round, one that joins late would judge the delta alone, and in round 3 only correctness and security.
 async function reviewRound(item, round, dimensions, mergeBase, previousSha, previous, gateArtifact) {
   await heartbeat()
+  const seen = reviewedBy()
   const answers = await runAll(dimensions.map((dim) => () => as(`review-${dim}`, [
     `Autopilot review. Item ${item.itemId} ("${item.title}"), branch ${item.branch}.`,
-    `mergeBase: ${mergeBase}. round: ${round}.`,
-    round > 1 ? `previousRoundSha: ${previousSha}. Your blocking findings of the previous round: ${JSON.stringify(previous[dim] ?? [])}` : '',
+    `mergeBase: ${mergeBase}. round: ${seen.has(dim) ? round : 1}.`,
+    seen.has(dim) ? `previousRoundSha: ${previousSha}. Your blocking findings of the previous round: ${JSON.stringify(previous[dim] ?? [])}` : '',
     // The gate's artifact, not only its verdict (backlog #0-160): tests, coverage and dependency tree of this HEAD.
     `The test gate passed (the profile's build of the affected modules, its tests and coverage check). Its artifact: ${gateArtifact} — read it, check its head equals \`git rev-parse HEAD\`, and use its numbers and dependency tree instead of marking them unverified.`,
     `Acceptance criteria of the item:\n${(item.acceptanceCriteria ?? []).join('\n')}`,
     `Answer with the verdict JSON only.`,
   ].filter(Boolean).join('\n'), { schema: VERDICT, label: `${dim} r${round}` })))
-  // The dimension of each verdict is the one we asked for (by position), never what the reviewer wrote.
-  const verdicts = answers.map((v, i) => (v && v.dimension === dimensions[i] ? v : null))
+  // The dimension of each verdict is the one we asked for (by position), never what the reviewer wrote; its round is the
+  // panel's: one that joined late was told round 1, and the pull request would show its verdict as the first commit's.
+  const verdicts = answers.map((v, i) => (v && v.dimension === dimensions[i] ? { ...v, round } : null))
   record.rounds.push({ round, dimensions, verdicts })
   return verdicts
 }
@@ -486,7 +506,9 @@ async function reviewRound(item, round, dimensions, mergeBase, previousSha, prev
 // `unverified` lists of each dimension's latest verdict (a dimension not asked again in a later round keeps its
 // last word), deduplicated; the verifier gets only them, the commit and the gate's artifact — never the diff —
 // and may fetch from an allow-list only (webfetch-allowlist.sh, ADR-0037). An answer missing for a claim, or a
-// verified/refuted one without its source and quote, counts as unverifiable (fail closed).
+// verified/refuted one without its source and quote, counts as unverifiable (fail closed). A verifier that answers none
+// of the claims stops the item, as one that gives no answer does (backlog #0-370): since #0-367 an unverifiable claim ships
+// as the owner's decision, so a broken verifier turned every claim of every run into one and was never seen as broken.
 function openClaims() {
   const last = {}
   for (const r of record.rounds) for (const v of r.verdicts) if (v) last[v.dimension] = v
@@ -527,6 +549,7 @@ async function verifyClaims(item, round, head, artifact) {
   ].join('\n'), { schema: VERIFICATION, label: `verify r${round}` })
   if (!answer) return { ok: false, reason: 'verifier gave no answer' }
   const byIndex = new Map(answer.items.map((a) => [a.index, a]))
+  if (!claims.some((_, index) => byIndex.has(index))) return { ok: false, reason: `the verifier answered none of the ${claims.length} claims` }
   const items = claims.map((c, index) => {
     const a = byIndex.get(index)
     const sourced = Boolean(a?.source && a?.quote)
@@ -909,24 +932,21 @@ async function main() {
   let lastGate = null           // the test gate of the last reviewed HEAD (its artifact goes to acceptance)
 
   for (let round = 1; round <= MAX_ROUNDS; round++) {
-    // Path gate first: a plugin or build change on the branch must be flagged before the gate's build runs it.
-    const pg = await pathGate(previousSha)
-    if (!pg.ok) return stopItem(item, pg.reason, pg.needsHuman ? 'needs-human' : 'blocked')
-    const gate = await testGate(item, round)
-    if (!gate.ok) return stopItem(item, gate.reason)
-    mergeBase = pg.paths.mergeBase
-    lastPaths = pg.paths
-    const head = pg.paths.head
+    const gate = await testGate(item, round, previousSha)
+    if (!gate.ok) return stopItem(item, gate.reason, gate.needsHuman ? 'needs-human' : 'blocked')
+    mergeBase = gate.paths.mergeBase
+    lastPaths = gate.paths
+    const head = gate.head
 
     if (round === 1) {
       dimensions = [...PANEL_ALWAYS]
-      // The profile's, in the panel's order (backlog #0-345: the workflow read the first profile's fields by name).
-      for (const d of PANEL_ON_DEMAND) if (pg.paths.dimensions.includes(d)) dimensions.push(d)
       if (params.localReview) {
         record.local = await ops('local-review.sh', [item.id, base.ref], LOCAL_REVIEW, 'local second opinion')
       }
     }
 
+    // The profile's, in the panel's order (backlog #0-345: the workflow read the first profile's fields by name).
+    dimensions.push(...joining(gate.paths))
     lastHead = head
     lastGate = gate
     const verdicts = await reviewRound(item, round, dimensions, mergeBase, previousSha, previous, gate.artifact)
@@ -995,15 +1015,13 @@ async function main() {
       `Unmet criteria: ${JSON.stringify(acc.criteria.filter((c) => !c.met))}`,
     ].join('\n'), { schema: IMPL, label: 'fix acceptance' })
     if (!fix || fix.blocked) return stopItem(item, fix?.reason ?? 'implementer gave no answer to the acceptance review')
-    const pg = await pathGate(lastHead)
-    if (!pg.ok) return stopItem(item, pg.reason, pg.needsHuman ? 'needs-human' : 'blocked')
-    lastPaths = pg.paths
-    const gate = await testGate(item, 'acc')
-    if (!gate.ok) return stopItem(item, gate.reason)
-    // The fix changed code after the panel approved: every reviewer of round 1 sees that delta once,
-    // under round-3 rules (only correctness and security can still block).
-    const round1 = record.rounds[0]?.verdicts?.map((v) => v.dimension) ?? PANEL_ALWAYS
-    const delta = await reviewRound(item, 3, round1, mergeBase, lastHead, {}, gate.artifact)
+    const gate = await testGate(item, 'acc', lastHead)
+    if (!gate.ok) return stopItem(item, gate.reason, gate.needsHuman ? 'needs-human' : 'blocked')
+    lastPaths = gate.paths
+    // The fix changed code after the panel approved: every dimension that reviewed the change sees that delta once,
+    // under round-3 rules (only correctness and security can still block), and one the fix brings in joins them.
+    const panel = [...reviewedBy(), ...joining(gate.paths)]
+    const delta = await reviewRound(item, 3, panel, mergeBase, lastHead, {}, gate.artifact)
     lastGate = gate
     if (delta.some((v) => !valid(v) || v.verdict !== 'APPROVE')) return stopItem(item, 'the acceptance fix did not pass a final review round')
     // No fix round is left: a refuted claim stops the item, an unsettled one goes to the PR's decision (#0-367).
