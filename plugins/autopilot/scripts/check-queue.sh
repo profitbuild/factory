@@ -11,10 +11,14 @@
 # Errors (exit 1): markers missing; a row without an item id; an item that is neither open nor done; an
 # item twice; a queued item that is human-only, of type design, or whose **Touches:** names a path of
 # .ai/rules/protected-paths.md; a dependency that is neither done nor
-# queued before its dependant; an unknown module in **Touches:**.
+# queued before its dependant; a Touches that backlog_json cannot read (an unknown module, parentheses that do not
+# balance: its touchesErrors) of a queued item or of any `ready` item, queued or not (backlog #0-201): next-item.sh runs
+# this script first on every path of its choice, so such an item never starts, and Factory guards runs it on every
+# pull request, so the /autopilot:ready PR that writes it fails there.
 # Warnings: a queued item that is not `ready` (the queue stops there until the owner marks it); a queued
 # item without **Touches:** (no scope measurement for it).
-# No queue file: valid, "present": false (the autopilot then falls back to priority order).
+# No queue file: "present": false, and only the ready items' Touches is checked (the autopilot then falls back to
+# priority order).
 # Output: {"valid", "present", "errors", "warnings", "rows", "openRows"}
 # ============================================================
 set -uo pipefail
@@ -37,10 +41,6 @@ has_file() {
     if [ -n "$ref" ]; then git cat-file -e "$ref:$1" 2>/dev/null; else [ -f "$1" ]; fi
 }
 
-if ! has_file .ai/plan/queue.md; then
-    echo '{"valid":true,"present":false,"errors":[],"warnings":[],"rows":0,"openRows":0}'
-    exit 0
-fi
 # The product's configuration (backlog #0-344): its modules and areas are the values a Touches line may name, its
 # branch prefixes what backlog_json reads; from the same ref as the files, or the working tree.
 cfg_err=$(config_load "$ref" 2>&1 >/dev/null) \
@@ -50,10 +50,16 @@ item_re=$({ protected_paths protected "$ref" && protected_paths build-config "$r
     || { echo '{"valid":false,"errors":["cannot read the lists of .ai/rules/protected-paths.md"]}'; exit 1; }
 backlog=$(read_file BACKLOG.md | backlog_json "$item_re") || { echo '{"valid":false,"errors":["cannot read BACKLOG.md"]}'; exit 1; }
 done_ids=$(read_file BACKLOG-DONE.md | done_json) || done_ids='[]'
-queue=$(read_file .ai/plan/queue.md | queue_json) || { echo '{"valid":false,"errors":["cannot parse .ai/plan/queue.md"]}'; exit 1; }
+present=false
+queue='{"markers":true,"rows":[]}'
+if has_file .ai/plan/queue.md; then
+    present=true
+    queue=$(read_file .ai/plan/queue.md | queue_json) || { echo '{"valid":false,"errors":["cannot parse .ai/plan/queue.md"]}'; exit 1; }
+fi
 
 # 'done' quoted: bare, shellcheck reads jq's variable name as the shell keyword (SC1010, backlog #0-149).
-result=$(jq -n --argjson items "$backlog" --argjson 'done' "$done_ids" --argjson q "$queue" --argjson known "$KNOWN_MODULES" '
+result=$(jq -n --argjson items "$backlog" --argjson 'done' "$done_ids" --argjson q "$queue" --argjson known "$KNOWN_MODULES" \
+      --argjson present "$present" '
   ($items | map({key: .id, value: .}) | from_entries) as $byId
   | def isDone($id): ($done | index($id)) != null;
     $q.rows as $rows
@@ -77,8 +83,8 @@ result=$(jq -n --argjson items "$backlog" --argjson 'done' "$done_ids" --argjson
          | if $posOf[$d] == null then "#\($r.item) depends on #\($d), which is neither done nor queued"
            elif $posOf[$d] > $r.index then "#\($r.item) depends on #\($d), which is queued after it"
            else empty end),
-      ($open[] as $r | $r.it.modules[] | select(. as $m | $known | index($m) | not)
-         | "#\($r.item): unknown module \"\(.)\" in Touches (allowed: \($known | join(", ")))")
+      (([$open[].it] + [$items[] | select(.autopilot == "ready")]) | unique_by(.id)[] | select(.touchesErrors | length > 0)
+         | "#\(.id): \(.touchesErrors | join("; ")) (modules allowed: \($known | join(", ")); an impact goes in the parentheses of its module or in the criteria)")
     ] as $errors
   | [
       ($open[] | select(.it.autopilot != "ready" and .it.autopilot != "human-only")
@@ -86,7 +92,7 @@ result=$(jq -n --argjson items "$backlog" --argjson 'done' "$done_ids" --argjson
       ($open[] | select(.it.modules | length == 0)
          | "#\(.item) has no **Touches:** line: its scope will not be measured (plugins/autopilot/rules/planning.md, \"Touches\")")
     ] as $warnings
-  | {valid: ($errors | length == 0), present: true, errors: $errors, warnings: $warnings,
+  | {valid: ($errors | length == 0), present: $present, errors: $errors, warnings: $warnings,
      rows: ($rows | length), openRows: ($open | length)}')
 echo "$result"
 [ "$(printf '%s' "$result" | jq -r .valid)" = true ]

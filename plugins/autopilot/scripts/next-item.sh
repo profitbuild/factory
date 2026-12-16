@@ -11,6 +11,10 @@
 # design, its type has a branch prefix (.factory/autopilot.json branchPrefixes; backlog #0-195, #0-344), its **Touches:** names no path of .ai/rules/protected-paths.md (such an item could only end
 # BLOCKED at the implementer, as #0-42 did; backlog #0-122), every `**Depends on:**` is in BACKLOG-DONE.md, and no open PR or local branch holds it (a branch
 # name containing "/<id>-" is a lock; a BLOCKED item keeps its draft PR open).
+# Before any choice, check-queue.sh must pass on the base: besides the queue, it refuses every `ready` item whose
+# **Touches:** names a module the configuration does not know or does not balance its parentheses (backlog #0-201), so
+# no path below (manual, follow-up, High bug, queue, priority) starts such an item; one such item stops every run
+# until it is fixed, as an invalid queue does. Not repeated in why() below: one check, run first.
 #
 # Order of choice:
 #   1. follow-up: a ready item with `**Follow-up of:** #P` whose parent P is done — work that a finished
@@ -61,7 +65,7 @@ done_ids=$(git show "$base:BACKLOG-DONE.md" 2>/dev/null | done_json) || done_ids
 
 check=$("$HERE/check-queue.sh" --ref "$base")
 if ! printf '%s' "$check" | jq -e '.valid' >/dev/null 2>&1; then
-    fail "the queue on main is invalid: $(printf '%s' "$check" | jq -r '(.errors // ["no result"]) | join("; ")' 2>/dev/null)"
+    fail "the backlog or the queue on main is invalid (check-queue.sh): $(printf '%s' "$check" | jq -r '(.errors // ["no result"]) | join("; ")' 2>/dev/null)"
 fi
 present=$(printf '%s' "$check" | jq -r '.present')
 queue='{"markers":true,"rows":[]}'

@@ -30,9 +30,8 @@ run is decided here.
 4. Only after the owner answers: create the item's branch from that base branch, `git switch -c docs/backlog-ready-0-N`
    (exactly that name, no `#`, one item per branch; CLAUDE.md "Working style", branch first), and edit that item in
    `BACKLOG.md` there — the `**Autopilot:**` line under the Type/Priority/Status line (replace it if it exists, e.g.
-   a follow-up's `proposed`; keep its `**Follow-up of:**`), the `**Touches:**` line under it, on one line however
-   long (`_backlog.sh` reads only the line that starts with `**Touches:**`: wrapped, #0-229's failed `check-queue.sh`
-   and #0-133's silently lost module, fixed in #726; the parser itself is #0-335), and an `**Acceptance
+   a follow-up's `proposed`; keep its `**Follow-up of:**`), the `**Touches:**` line under it (it may wrap: `_backlog.sh`
+   reads a field to the next blank line, heading or `**` field, backlog #0-335; a blank line inside it ends it), and an `**Acceptance
    criteria.**` block with the numbered criteria (keep the existing prose `**Acceptance.**` paragraph; a follow-up's
    draft criteria are replaced by the confirmed ones), and at the end of its section, in this order: a
    `**Reproduction.**` paragraph for a bug (its steps, `Expected:`, `Evidence:` with no customer's data, `ready.md` point

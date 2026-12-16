@@ -75,7 +75,10 @@ clarify in round 3 should have been clarified before the picker ever saw it.
    screen, the frontend (the screens or components, the endpoints they call); the API (an endpoint or an
    event, or none) and the migration (the new migration, of which module, or none). An API or migration change is weighed by
    point 3. A frontend change cannot run in the autopilot yet — no frontend module, test gate or review rules
-   (backlog #0-333) — so such an item is `not-ready` with `**Depends on:** #0-333` until that is done.
+   (backlog #0-333) — so such an item is `not-ready` with `**Depends on:** #0-333` until that is done. In Touches the
+   impact goes inside the parentheses of its module (`orders-service (orders.api; no migration)`), never after a
+   `;` or outside them: that text reads as a module the configuration does not know, and `check-queue.sh` refuses a
+   ready item with one (backlog #0-201).
 
 Points 9–11 (backlog #0-327, ADR-0066 point 4): the owner checks about 25 items a week by hand, features and bugs
 found in production; an item ready for the implementer still left the owner guessing what to test.

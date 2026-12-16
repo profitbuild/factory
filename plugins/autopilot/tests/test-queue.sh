@@ -113,7 +113,7 @@ cat > BACKLOG.md <<EOF
 ### 0-10. Ten
 
 **Type:** tech-debt · **Priority:** Low · **Status:** Open
-**Autopilot:** ready · **Risk:** low · **Complexity:** low · **Depends on:** —
+**Autopilot:** proposed · **Risk:** low · **Complexity:** low · **Depends on:** —
 **Touches:** frontend
 
 ### 0-11. Eleven
@@ -172,6 +172,26 @@ AC2. The existing check .github/scripts/check-tenant-status-config.sh still pass
 **Type:** secruity · **Priority:** Low · **Status:** Open
 **Autopilot:** ready · **Risk:** low · **Complexity:** low · **Depends on:** —
 **Touches:** oncall-service
+
+### 0-24. Twenty-four
+
+**Type:** bug · **Priority:** Low · **Status:** Open
+**Autopilot:** ready · **Risk:** low · **Complexity:** low · **Depends on:** —
+**Touches:** incident-service (incident.api), ci (the check of
+.github/workflows/ci.yml)
+
+### 0-25. Twenty-five
+
+**Type:** bug · **Priority:** Low · **Status:** Open
+**Autopilot:** ready · **Risk:** low · **Complexity:** low · **Depends on:** —
+**Touches:** root (README.md (the Hardening section), CLAUDE.md), incident-service (incident.api)
+
+### 0-26. Twenty-six
+
+**Type:** bug · **Priority:** Low · **Status:** Open
+**Autopilot:** ready · **Risk:**
+high · **Complexity:** medium · **Depends on:** #0-4
+**Touches:** incident-service
 EOF
 }
 backlog proposed
@@ -208,6 +228,10 @@ queue() {     # queue <item> ...   (rows in this order)
       n=0; for item in "$@"; do n=$((n+1)); echo "| $n | #$item | because |"; done
       echo '<!-- queue:end -->'; } > .ai/plan/queue.md
 }
+extra_item() {  # extra_item <n> <touches>: a ready item appended to BACKLOG.md (backlog() writes the file anew)
+    printf '\n### 0-%s. Item %s\n\n**Type:** bug · **Priority:** Low · **Status:** Open\n' "$1" "$1" >> BACKLOG.md
+    printf '**Autopilot:** ready · **Risk:** low · **Complexity:** low · **Depends on:** —\n**Touches:** %s\n' "$2" >> BACKLOG.md
+}
 commit() { git add -A >/dev/null && git -c user.email=t@t -c user.name=t commit -q -m "${1:-x}" --allow-empty && git rev-parse HEAD; }
 CQ=plugins/autopilot/scripts/check-queue.sh
 NI=plugins/autopilot/scripts/next-item.sh
@@ -241,6 +265,16 @@ queue 0-16;                                expect_jq "a bare ci in Touches"     
 queue 0-17;                                expect_jq "a directory without its slash" "$($CQ)" '(.valid | not) and (.errors | any(test("#0-17 names plugins in")))'
 queue 0-13 0-14;                           expect_jq "a criterion may refer to .github/; CLAUDE.md blocks are the implementer's" "$($CQ)" '.valid'
 queue 0-4;                                 expect_jq "not-ready is a warning"        "$($CQ)" '.valid and (.warnings | any(test("queue stops at it")))'
+# Touches read whole and split at its top-level commas (backlog #0-335, #0-201).
+queue 0-25;                                expect_jq "nested parentheses: the modules, nothing inside" "$($CQ)" '.valid'
+queue 0-24;                                expect_jq "a wrapped Touches: the path on its second line" "$($CQ)" '(.valid | not) and (.errors | any(test("#0-24 names \\.github in Touches")))'
+rm .ai/plan/queue.md
+extra_item 27 'incident-service (incident.api); no API change, no migration'
+expect_jq "an impact after a semicolon: a ready item refused with no queue" "$($CQ)" \
+    '(.valid | not) and (.present | not) and (.errors | any(test("#0-27: unknown module \"incident-service ; no API change\" in Touches")))'
+backlog proposed; extra_item 28 'incident-service (incident.api, root (CLAUDE.md)'
+expect_jq "parentheses that do not balance: refused" "$($CQ)" '(.valid | not) and (.errors | any(test("#0-28: its parentheses do not balance")))'
+backlog proposed
 printf '| 1 | #0-1 | x |\n' > .ai/plan/queue.md; expect_jq "markers missing"     "$($CQ)" '(.valid | not) and (.errors | any(test("queue:start")))'
 printf '<!-- queue:start -->\n| # | Item | Why here |\n|---|---|---|\n| 1 | soon | x |\n<!-- queue:end -->\n' > .ai/plan/queue.md
 expect_jq "row without an id"              "$($CQ)" '(.valid | not) and (.errors | any(test("no backlog item id")))'
@@ -260,6 +294,13 @@ expect_jq "CLAUDE.md agent-editable: starts"    "$($NI "$base" 0-14)" '.ok and .
 expect_jq "ready but not Open: no start"        "$($NI "$base" 0-18)" '.ok and .item == null and (.reason | test("its status is not Open \\(Status: In progress"))'
 # The branch's prefix comes from the type (backlog #0-195): a type with none is not chosen, not given a guessed prefix.
 expect_jq "a type with no branch prefix: no start" "$($NI "$base" 0-19)" '.ok and .item == null and (.reason | test("its type \\(Type: secruity\\) has no branch prefix"))'
+# A field line goes on to its next lines (backlog #0-335): the protected path and the dependency on them count.
+expect_jq "a wrapped Touches: its protected path stops the start" "$($NI "$base" 0-24)" '.ok and .item == null and (.reason | test("Touches names \\.github"))'
+expect_jq "a wrapped Autopilot line keeps its dependency" "$($NI "$base" 0-26)" '.ok and .item == null and (.reason | test("waits for #0-4"))'
+expect_jq "nested parentheses: starts, with its modules" "$($NI "$base" 0-25)" '.ok and .item == "#0-25" and .modules == ["incident-service", "root"]'
+extra_item 27 'incident-service (incident.api); no API change'; base=$(commit bad-touches)
+expect_jq "a ready item whose Touches does not read: no start on any path" "$($NI "$base" 0-3)" '(.ok | not) and (.reasons[0] | test("invalid.*#0-27: unknown module"))'
+backlog proposed; base=$(commit noqueue-again)
 queue 0-3 0-1; base=$(commit q)
 expect_jq "first queue row"                     "$($NI "$base")" '.ok and .item == "#0-3" and .source == "queue" and .position == 1'
 queue 0-9 0-3 0-1; base=$(commit q1b)

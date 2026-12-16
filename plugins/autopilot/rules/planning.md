@@ -89,8 +89,10 @@ If you find a dependency the backlog does not record (item B cannot work before 
 
 - Modules: the `modules` of the product's `.factory/autopilot.json`, and its `areas` (which files an area covers is
   `plugins/autopilot/scripts/_backlog.sh`'s: the root files and `.ai/context/` for `root`, the factory's plugin under
-  `ci` since backlog #0-346). Anything else is refused by `check-queue.sh`. Packages in parentheses are for the reader; the scripts
-  compare modules only.
+  `ci` since backlog #0-346). Anything else, and parentheses that do not balance, is refused by `check-queue.sh` for a
+  queued or ready item (backlog #0-201). Packages in parentheses are for the reader, nested ones too; the scripts
+  compare the modules, the parts between the top-level commas. The line may wrap: it goes on to the next blank line,
+  heading or `**` field (backlog #0-335).
 - Determine it from the code, not from the title: the classes, endpoints, topics, migrations and tests
   the item names, found with Grep.
 
