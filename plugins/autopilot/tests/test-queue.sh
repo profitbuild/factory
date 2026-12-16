@@ -192,6 +192,35 @@ AC2. The existing check .github/scripts/check-tenant-status-config.sh still pass
 **Autopilot:** ready · **Risk:**
 high · **Complexity:** medium · **Depends on:** #0-4
 **Touches:** incident-service
+
+### 0-29. Twenty-nine
+
+**Type:** bug · **Priority:** Low · **Status:** Open
+**Autopilot:** ready · **Risk:** low · **Complexity:** low · **Depends on:** #0-9,
+	#0-9
+**Touches:** incident-service,
+	ci (.github/workflows/ci.yml)
+
+### 0-30. Thirty
+
+**Type:** bug · **Priority:** Low · **Status:** Open
+**Autopilot:** ready · **Risk:** low · **Complexity:** low · **Depends on:**
+#0-4, #0-4
+**Touches:** incident-service
+
+### 0-31. Thirty-one
+
+**Type:** bug · **Priority:** Low · **Status:** Open
+**Autopilot:** ready · **Risk:** high ·
+**Complexity:** high · **Depends on:** #0-9
+**Touches:** incident-service
+
+### 0-32. Thirty-two
+
+**Type:** bug · **Priority:** Low · **Status:**
+Open
+**Autopilot:** ready · **Risk:** low · **Complexity:** low · **Depends on:** —
+**Touches:** incident-service
 EOF
 }
 backlog proposed
@@ -298,6 +327,11 @@ expect_jq "a type with no branch prefix: no start" "$($NI "$base" 0-19)" '.ok an
 expect_jq "a wrapped Touches: its protected path stops the start" "$($NI "$base" 0-24)" '.ok and .item == null and (.reason | test("Touches names \\.github"))'
 expect_jq "a wrapped Autopilot line keeps its dependency" "$($NI "$base" 0-26)" '.ok and .item == null and (.reason | test("waits for #0-4"))'
 expect_jq "nested parentheses: starts, with its modules" "$($NI "$base" 0-25)" '.ok and .item == "#0-25" and .modules == ["incident-service", "root"]'
+# Review round 1 of #0-335: a tab, a line that starts with #0-N or with the Autopilot line's own field, a Type line.
+expect_jq "a tab in a continuation: the protected path still counts" "$($NI "$base" 0-29)" '.ok and .item == null and (.reason | test("Touches names \\.github"))'
+expect_jq "a continuation that starts with #0-4 is text, named once" "$($NI "$base" 0-30)" '.ok and .item == null and .reason == "#0-30 cannot start: waits for #0-4"'
+expect_jq "a Complexity on a line of its own continues the Autopilot line" "$($NI "$base" 0-31)" '.ok and .item == "#0-31" and .risk == "high" and .complexity == "high"'
+expect_jq "a Type line is read alone, as start-item.sh reads it" "$($NI "$base" 0-32)" '.ok and .item == null and (.reason | test("its status is not Open \\(Status: none\\)"))'
 extra_item 27 'incident-service (incident.api); no API change'; base=$(commit bad-touches)
 expect_jq "a ready item whose Touches does not read: no start on any path" "$($NI "$base" 0-3)" '(.ok | not) and (.reasons[0] | test("invalid.*#0-27: unknown module"))'
 backlog proposed; base=$(commit noqueue-again)
@@ -346,7 +380,7 @@ expect_jq "gh failure: fail closed"             "$($NI "$base")" '(.ok | not) an
 rm -f "$WORK/gh-fails"
 expect_jq "short sha refused"                   "$($NI "${base:0:12}")" '(.ok | not)'
 expect_jq "malformed item refused"              "$($NI "$base" '0-3;x')" '(.ok | not)'
-echo "#0-3 changed in the working tree" >> BACKLOG.md
+printf '\n#0-3 changed in the working tree\n' >> BACKLOG.md   # a paragraph of its own: on the line under Touches it would continue it (#0-335)
 expect_jq "the working copy is ignored"         "$($NI "$base")" '.ok and .item == "#0-3"'
 git rm -q .ai/rules/protected-paths.md; base=$(commit noprotected)
 expect_jq "no protected-path list: fail closed"  "$($NI "$base" 0-3)" '(.ok | not) and (.reasons[0] | test("protected-paths.md"))'

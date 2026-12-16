@@ -7,12 +7,17 @@
 #                                      → [{id, title, type, branchPrefix, priority, status, autopilot, risk,
 #                                           complexity, dependsOn:[ids], followUpOf, touches, modules:[...],
 #                                           protected:[paths], touchesErrors:[...], order}]
-#     A field line (**Type:**, **Autopilot:**, **Touches:**) is read with the lines that continue it: every next line
-#     up to a blank one, a heading or another `**` field, as Markdown renders them, one paragraph (backlog #0-335).
+#     The **Autopilot:** and **Touches:** lines are read with the lines that continue them (backlog #0-335): every
+#     next line up to a blank one, a heading (`#`s and a space, so `#0-4` is text, as in Markdown) or a
+#     line that starts with another `**` field; the Autopilot line's own fields (Risk, Complexity, Depends on,
+#     Follow-up of) continue it on a line of their own. A tab is read as a space: the fields travel to jq as
+#     tab-separated columns, and a tab inside one moved Touches into another column (review round 1 of #0-335).
 #     Fixed: only the first line was read, so a wrapped Touches hid the protected path on its second line from the
 #     gates, and a wrapped Autopilot line lost its Risk, Complexity and Depends on (an item could start before its
 #     dependency). Reading too much can only add a module the configuration does not know, or a protected path:
-#     both refuse the item, the safe side.
+#     both refuse the item, the safe side. The **Type:** line is read alone, as start-item.sh reads it: its status
+#     on a second line would let next-item.sh choose an item that start-item.sh then refuses on every run (review
+#     round 1 of #0-335).
 #     modules: the parts of Touches between its top-level commas, what is in parentheses dropped, nested parentheses
 #     included (backlog #0-201: `root (README.md (a section), CLAUDE.md)` gave the module "CLAUDE.md)").
 #     touchesErrors: what is wrong with Touches, as text: parentheses that do not balance, a module that is not one of
@@ -80,8 +85,7 @@ backlog_json() {
     local protected_re=${1:?backlog_json needs the protected-path regex (_protected.sh)}
     LC_ALL=C awk "$AWK_FIELDS"'
         function endfield() {
-            if (fk == "Type") { type = field(fl, "Type"); prio = field(fl, "Priority"); status = field(fl, "Status") }
-            else if (fk == "Autopilot") {
+            if (fk == "Autopilot") {
                 auto = field(fl, "Autopilot"); risk = field(fl, "Risk"); cx = field(fl, "Complexity")
                 deps = field(fl, "Depends on"); fup = field(fl, "Follow-up of")
             }
@@ -93,7 +97,9 @@ backlog_json() {
             if (id != "") printf "I\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", id, title, type, prio, status, auto, risk, cx, deps, fup, touches
             id = ""
         }
-        fk != "" && !/^[ \t]*$/ && !/^\*\*/ && !/^#/ { fl = fl " " $0; next }
+        { gsub(/\t/, " ") }
+        fk != "" && !/^ *$/ && !/^#+( |$)/ &&
+            (!/^\*\*/ || /^\*\*(Risk|Complexity|Depends on|Follow-up of):\*\*/) { fl = fl " " $0; next }
         fk != "" { endfield() }
         /^\| *\[0-[0-9]+\]/ {
             split($0, c, "|"); tid = c[2]; sub(/^ *\[/, "", tid); sub(/\].*/, "", tid)
@@ -104,7 +110,7 @@ backlog_json() {
             type = prio = status = auto = risk = cx = deps = fup = touches = ""; next
         }
         /^## / { flush(); next }
-        id != "" && /^\*\*Type:\*\*/ && type == "" { fk = "Type"; fl = $0; next }
+        id != "" && /^\*\*Type:\*\*/ && type == "" { type = field($0, "Type"); prio = field($0, "Priority"); status = field($0, "Status") }
         id != "" && /^\*\*Autopilot:\*\*/ && auto == "" { fk = "Autopilot"; fl = $0; next }
         id != "" && /^\*\*Touches:\*\*/ && touches == "" { fk = "Touches"; fl = $0; next }
         END { flush() }
