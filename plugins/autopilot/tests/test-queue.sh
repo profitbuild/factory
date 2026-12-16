@@ -215,6 +215,13 @@ high · **Complexity:** medium · **Depends on:** #0-4
 **Complexity:** high · **Depends on:** #0-9
 **Touches:** incident-service
 
+### 0-33. Thirty-three
+
+**Type:** bug · **Priority:** Low · **Status:** Open
+**Autopilot:** ready · **Risk:** high
+**Complexity:** high · **Depends on:** #0-9
+**Touches:** incident-service
+
 ### 0-32. Thirty-two
 
 **Type:** bug · **Priority:** Low · **Status:**
@@ -331,6 +338,7 @@ expect_jq "nested parentheses: starts, with its modules" "$($NI "$base" 0-25)" '
 expect_jq "a tab in a continuation: the protected path still counts" "$($NI "$base" 0-29)" '.ok and .item == null and (.reason | test("Touches names \\.github"))'
 expect_jq "a continuation that starts with #0-4 is text, named once" "$($NI "$base" 0-30)" '.ok and .item == null and .reason == "#0-30 cannot start: waits for #0-4"'
 expect_jq "a Complexity on a line of its own continues the Autopilot line" "$($NI "$base" 0-31)" '.ok and .item == "#0-31" and .risk == "high" and .complexity == "high"'
+expect_jq "a field line without its closing dot: the values stay apart" "$($NI "$base" 0-33)" '.ok and .item == "#0-33" and .risk == "high" and .complexity == "high"'
 expect_jq "a Type line is read alone, as start-item.sh reads it" "$($NI "$base" 0-32)" '.ok and .item == null and (.reason | test("its status is not Open \\(Status: none\\)"))'
 extra_item 27 'incident-service (incident.api); no API change'; base=$(commit bad-touches)
 expect_jq "a ready item whose Touches does not read: no start on any path" "$($NI "$base" 0-3)" '(.ok | not) and (.reasons[0] | test("invalid.*#0-27: unknown module"))'
