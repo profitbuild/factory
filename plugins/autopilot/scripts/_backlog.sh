@@ -11,7 +11,10 @@
 #     next line up to a blank one, a heading (`#`s and a space, so `#0-4` is text, as in Markdown) or a
 #     line that starts with another `**` field; the Autopilot line's own fields (Risk, Complexity, Depends on,
 #     Follow-up of) continue it on a line of their own, joined with ` · ` as on one line, so that a line without its
-#     closing ` · ` does not run one value into the next (review round 2 of #0-335). A tab is read as a space: the fields travel to jq as
+#     closing ` · ` does not run one value into the next (review round 2 of #0-335). Under Touches such a line is
+#     joined with a space: joined with ` · `, field() would cut Touches there and drop it with what follows, a
+#     protected path or a misplaced Depends on (review round 3 of #0-335); with a space it reads as an unknown module
+#     and the item is refused. A tab is read as a space: the fields travel to jq as
 #     tab-separated columns, and a tab inside one moved Touches into another column (review round 1 of #0-335).
 #     Fixed: only the first line was read, so a wrapped Touches hid the protected path on its second line from the
 #     gates, and a wrapped Autopilot line lost its Risk, Complexity and Depends on (an item could start before its
@@ -100,7 +103,7 @@ backlog_json() {
         }
         { gsub(/\t/, " ") }
         fk != "" && !/^ *$/ && !/^#+( |$)/ &&
-            (!/^\*\*/ || /^\*\*(Risk|Complexity|Depends on|Follow-up of):\*\*/) { fl = fl (/^\*\*/ ? " \302\267 " : " ") $0; next }
+            (!/^\*\*/ || /^\*\*(Risk|Complexity|Depends on|Follow-up of):\*\*/) { fl = fl ((fk == "Autopilot" && /^\*\*/) ? " \302\267 " : " ") $0; next }
         fk != "" { endfield() }
         /^\| *\[0-[0-9]+\]/ {
             split($0, c, "|"); tid = c[2]; sub(/^ *\[/, "", tid); sub(/\].*/, "", tid)

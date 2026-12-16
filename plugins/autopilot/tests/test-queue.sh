@@ -310,6 +310,9 @@ expect_jq "an impact after a semicolon: a ready item refused with no queue" "$($
     '(.valid | not) and (.present | not) and (.errors | any(test("#0-27: unknown module \"incident-service ; no API change\" in Touches")))'
 backlog proposed; extra_item 28 'incident-service (incident.api, root (CLAUDE.md)'
 expect_jq "parentheses that do not balance: refused" "$($CQ)" '(.valid | not) and (.errors | any(test("#0-28: its parentheses do not balance")))'
+# An Autopilot field written under Touches (review round 3 of #0-335): read into Touches, so refused, never dropped.
+backlog proposed; extra_item 34 'incident-service'; printf '**Depends on:** #0-4\n' >> BACKLOG.md
+expect_jq "a Depends on under Touches is not dropped: the item is refused" "$($CQ)" '(.valid | not) and (.errors | any(test("#0-34: unknown module")))'
 backlog proposed
 printf '| 1 | #0-1 | x |\n' > .ai/plan/queue.md; expect_jq "markers missing"     "$($CQ)" '(.valid | not) and (.errors | any(test("queue:start")))'
 printf '<!-- queue:start -->\n| # | Item | Why here |\n|---|---|---|\n| 1 | soon | x |\n<!-- queue:end -->\n' > .ai/plan/queue.md
