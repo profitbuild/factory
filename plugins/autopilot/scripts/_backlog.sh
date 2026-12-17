@@ -6,7 +6,27 @@
 #   backlog_json <protected-re> < BACKLOG.md
 #                                      → [{id, title, type, branchPrefix, priority, status, autopilot, risk,
 #                                           complexity, dependsOn:[ids], followUpOf, touches, modules:[...],
-#                                           protected:[paths], order}]
+#                                           protected:[paths], touchesErrors:[...], order}]
+#     The **Autopilot:** and **Touches:** lines are read with the lines that continue them (backlog #0-335): every
+#     next line up to a blank one, a heading (`#`s and a space, so `#0-4` is text, as in Markdown) or a
+#     line that starts with another `**` field; the Autopilot line's own fields (Risk, Complexity, Depends on,
+#     Follow-up of) continue it on a line of their own, joined with ` · ` as on one line, so that a line without its
+#     closing ` · ` does not run one value into the next (review round 2 of #0-335). Under Touches such a line is
+#     joined with a space: joined with ` · `, field() would cut Touches there and drop it with what follows, a
+#     protected path or a misplaced Depends on (review round 3 of #0-335); with a space it reads as an unknown module
+#     and the item is refused. A tab is read as a space: the fields travel to jq as
+#     tab-separated columns, and a tab inside one moved Touches into another column (review round 1 of #0-335).
+#     Fixed: only the first line was read, so a wrapped Touches hid the protected path on its second line from the
+#     gates, and a wrapped Autopilot line lost its Risk, Complexity and Depends on (an item could start before its
+#     dependency). Reading too much can only add a module the configuration does not know, or a protected path:
+#     both refuse the item, the safe side. The **Type:** line is read alone, as start-item.sh reads it: its status
+#     on a second line would let next-item.sh choose an item that start-item.sh then refuses on every run (review
+#     round 1 of #0-335).
+#     modules: the parts of Touches between its top-level commas, what is in parentheses dropped, nested parentheses
+#     included (backlog #0-201: `root (README.md (a section), CLAUDE.md)` gave the module "CLAUDE.md)").
+#     touchesErrors: what is wrong with Touches, as text: parentheses that do not balance, a module that is not one of
+#     KNOWN_MODULES (impact written after a `;` instead of in parentheses reads as one). check-queue.sh refuses every
+#     ready or queued item that has one (backlog #0-201).
 #     branchPrefix: the prefix of the item's branch, from its **Type:** (BRANCH_PREFIX_OF below), or null for a type
 #     that has none (design, a misspelt one): next-item.sh does not choose such an item.
 #     protected: the paths of .ai/rules/protected-paths.md that the item's **Touches:** names
@@ -68,10 +88,23 @@ AWK_FIELDS='
 backlog_json() {
     local protected_re=${1:?backlog_json needs the protected-path regex (_protected.sh)}
     LC_ALL=C awk "$AWK_FIELDS"'
+        function endfield() {
+            if (fk == "Autopilot") {
+                auto = field(fl, "Autopilot"); risk = field(fl, "Risk"); cx = field(fl, "Complexity")
+                deps = field(fl, "Depends on"); fup = field(fl, "Follow-up of")
+            }
+            else if (fk == "Touches") touches = field(fl, "Touches")
+            fk = ""
+        }
         function flush() {
+            endfield()
             if (id != "") printf "I\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", id, title, type, prio, status, auto, risk, cx, deps, fup, touches
             id = ""
         }
+        { gsub(/\t/, " ") }
+        fk != "" && !/^ *$/ && !/^#+( |$)/ &&
+            (!/^\*\*/ || /^\*\*(Risk|Complexity|Depends on|Follow-up of):\*\*/) { fl = fl ((fk == "Autopilot" && /^\*\*/) ? " \302\267 " : " ") $0; next }
+        fk != "" { endfield() }
         /^\| *\[0-[0-9]+\]/ {
             split($0, c, "|"); tid = c[2]; sub(/^ *\[/, "", tid); sub(/\].*/, "", tid)
             printf "T\t%s\t%s\n", tid, trim(c[5]); next
@@ -82,13 +115,19 @@ backlog_json() {
         }
         /^## / { flush(); next }
         id != "" && /^\*\*Type:\*\*/ && type == "" { type = field($0, "Type"); prio = field($0, "Priority"); status = field($0, "Status") }
-        id != "" && /^\*\*Autopilot:\*\*/ && auto == "" {
-            auto = field($0, "Autopilot"); risk = field($0, "Risk"); cx = field($0, "Complexity")
-            deps = field($0, "Depends on"); fup = field($0, "Follow-up of")
-        }
-        id != "" && /^\*\*Touches:\*\*/ && touches == "" { touches = field($0, "Touches") }
+        id != "" && /^\*\*Autopilot:\*\*/ && auto == "" { fk = "Autopilot"; fl = $0; next }
+        id != "" && /^\*\*Touches:\*\*/ && touches == "" { fk = "Touches"; fl = $0; next }
         END { flush() }
-    ' | jq -R -s --arg protected "$protected_re" --argjson prefixOf "$BRANCH_PREFIX_OF" '
+    ' | jq -R -s --arg protected "$protected_re" --argjson prefixOf "$BRANCH_PREFIX_OF" --argjson known "$KNOWN_MODULES" '
+        # The parts of a Touches value between its top-level commas, and whether its parentheses balance.
+        def topLevel:
+          reduce explode[] as $c ({depth: 0, part: [], parts: [], unbalanced: false};
+            if $c == 40 then .depth += 1
+            elif $c == 41 then (if .depth == 0 then .unbalanced = true else .depth -= 1 end)
+            elif .depth > 0 then .
+            elif $c == 44 then .parts += [.part | implode] | .part = []
+            else .part += [$c] end)
+          | {parts: (.parts + [.part | implode]), unbalanced: (.unbalanced or .depth > 0)};
         split("\n") | map(select(length > 0) | split("\t")) as $rows
         | ($rows | map(select(.[0] == "T")) | to_entries
             | map({key: .value[1], value: {order: .key, priority: .value[2]}}) | from_entries) as $table
@@ -96,15 +135,20 @@ backlog_json() {
             id: .[1], title: .[2], type: (.[3] | ascii_downcase), branchPrefix: ($prefixOf[.[3] | ascii_downcase] // null),
             priority: .[4], status: .[5],
             autopilot: (.[6] | ascii_downcase), risk: (.[7] | ascii_downcase), complexity: (.[8] | ascii_downcase),
-            dependsOn: [.[9] | scan("0-[0-9]+")],
+            dependsOn: ([.[9] | scan("0-[0-9]+")] | unique),
             followUpOf: ([.[10] | scan("0-[0-9]+")] | first // null),
             touches: .[11],
-            modules: (.[11] | gsub("\\([^)]*\\)"; "") | split(",") | map(gsub("^\\s+|\\s+$"; ""))
+            unbalanced: (.[11] | topLevel | .unbalanced),
+            modules: (.[11] | topLevel | .parts | map(gsub("^\\s+|\\s+$"; ""))
                       | map(select(length > 0 and . != "—" and . != "-")) | unique),
             protected: ([.[11] | scan($protected)]
                         + (if (.[11] | test("(^|,)\\s*ci\\s*(,|$)")) then ["ci (no path given)"] else [] end)
                         | unique)
-          } | . + {order: ($table[.id].order // 9999),
+          } | . + {touchesErrors: ((if .unbalanced then ["its parentheses do not balance in Touches"] else [] end)
+                                   + [.modules[] | select(. as $m | $known | index($m) | not)
+                                      | "unknown module \"\(.)\" in Touches"])}
+            | del(.unbalanced)
+            | . + {order: ($table[.id].order // 9999),
                    priority: (if .priority == "" then ($table[.id].priority // "") else .priority end)})'
 }
 
