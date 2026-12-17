@@ -1449,6 +1449,31 @@ WF="$HOOKS/webfetch-allowlist.sh"
 wf_call() { jq -cn --arg m "$1" --arg a "$2" '{agent_type: $a, permission_mode: $m, tool_name: "WebFetch", tool_input: {url: "https://example.org/"}}'; }
 expect 0 "owner's session: WebFetch by another agent takes Claude Code's prompt (--interactive's rule)" "${OWNER[@]}" "$WF" -- "$(wf_call default review-general)"
 expect 2 "the autopilot's session: WebFetch by another agent is refused"         "${OWNER[@]}" "$WF" -- "$(wf_call dontAsk review-general)"
+# Backlog #0-401: a subagent of the owner's session started in dontAsk looks the same, so it is refused too, and the
+# refusal says how to go on; with the autopilot's marker set, it does not say so.
+out=$(cd "$WORK/repo" && "${OWNER[@]}" "$WF" <<<"$(wf_call dontAsk web-fetch)" 2>&1); rc=$?
+if [ "$rc" -eq 2 ] && [[ $out == *"start the agent again, or search with WebSearch"* ]]; then echo "  ok: dontAsk without the marker: refused, saying what the owner's agent can do"
+else echo "::error::dontAsk without the marker: exit $rc, $out"; failures=$((failures+1)); fi
+out=$(cd "$WORK/repo" && env FACTORY_SESSION=something-else "$WF" <<<"$(wf_call dontAsk web-fetch)" 2>&1); rc=$?
+if [ "$rc" -eq 2 ] && [[ $out == *"start the agent again, or search with WebSearch"* ]]; then echo "  ok: ... and with another value of the marker, as autopilot_only reads it"
+else echo "::error::another value of the marker: exit $rc, $out"; failures=$((failures+1)); fi
+out=$(cd "$WORK/repo" && "$WF" <<<"$(wf_call dontAsk web-fetch)" 2>&1); rc=$?
+if [ "$rc" -eq 2 ] && [[ $out != *"WebSearch"* ]]; then echo "  ok: ... and with the marker, the autopilot's refusal alone"
+else echo "::error::the marker's refusal: exit $rc, $out"; failures=$((failures+1)); fi
+
+echo "a here-string bash cannot write refuses the call (backlog #0-400)"
+# Bash writes a here-string over a pipe's size (64 KiB in bash 5; any size in 3.2) to a temporary file; when it cannot
+# (a full disk, a read-only /tmp), the loop it feeds runs no line and ends in 1. A file-size limit of 0 makes that
+# happen on any system: SIGXFSZ ignored, the write fails as on a full disk.
+pad=$(head -c 70000 /dev/zero | tr '\0' a)
+for cmd in "git rm plugins/$pad" "git rm \"\$HOME\" ; git rm plugins/$pad"; do
+    # shellcheck disable=SC2016 # the inner script's own $1 and $2, given below
+    why=$(bash -c 'trap "" XFSZ; ulimit -f 0; . "$1" && git_path_unsafe "$2"' _ "$HOOKS/_lib.sh" "$cmd" 2>/dev/null); rc=$?
+    if [ "$rc" -eq 2 ]; then echo "  ok: git_path_unsafe refuses a command it could not read: ${cmd:0:24}…"
+    else echo "::error::git_path_unsafe on an unwritable here-string: exit $rc ($why), not 2"; failures=$((failures+1)); fi
+done
+# profile-hook.sh's loop over its list gets the same `|| block`, with no case here: on bash 5 the list, a few names, goes
+# over a pipe, and on bash 3.2 the hook's earlier here-strings fail first and refuse the call (tried 2026-12-14).
 
 echo "the plugin is this repository's own (plugin_root_checked)"
 mkdir -p "$WORK/repo/plugins/autopilot" "$WORK/other-clone/plugins/autopilot"

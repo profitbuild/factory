@@ -81,5 +81,7 @@ while IFS= read -r hook; do
         2) exit 2 ;;
         *) block "the profile's $hook failed (exit $rc), so the call is refused" ;;
     esac
-done <<<"$hooks"
+# A here-string bash could not write would run no hook, read as "allowed" (backlog #0-400). Not reached today: on bash 5
+# the list goes over a pipe, and on bash 3.2 an earlier here-string of this hook fails first; kept as _lib.sh's loops are.
+done <<<"$hooks" || block "the profile's list of hooks could not be read (bash could not write its here-string), so the call is refused"
 exit 0
