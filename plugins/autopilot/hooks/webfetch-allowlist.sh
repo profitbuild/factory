@@ -55,7 +55,13 @@ agent=$(json_get "$input" '.agent_type'); rc=$?
 json_checked "$rc" "the WebFetch guard"
 if [ "$agent" != "$VERIFIER" ]; then
     [ "$mode" = --interactive ] && exit 0
-    block "WebFetch is for the $VERIFIER agent only (this is ${agent:-the session itself}): an agent that reads untrusted text must not be able to send data out. Mark the claim unverified instead; the verifier checks it after the panel."
+    # Claude Code now and then starts a subagent of the owner's session in dontAsk, which reads as the autopilot's
+    # session here (autopilot_only); in 1 of 1,500 subagents measured on 2026-12-14 (backlog #0-401). The guard stays:
+    # the two cannot be told apart. The refusal says what the owner's agent can do instead.
+    owner=""
+    # The marker as autopilot_only reads it, so the two cannot disagree on whose session it is (review round 1).
+    [ "${FACTORY_SESSION:-}" = autopilot ] || owner=" If this is not the autopilot's session but the owner's, Claude Code started this agent in dontAsk mode, which reads as the autopilot's: start the agent again, or search with WebSearch (backlog #0-401)."
+    block "WebFetch is for the $VERIFIER agent only (this is ${agent:-the session itself}): an agent that reads untrusted text must not be able to send data out. Mark the claim unverified instead; the verifier checks it after the panel.$owner"
 fi
 
 # Read only for the verifier's fetch, the one that is checked against it.

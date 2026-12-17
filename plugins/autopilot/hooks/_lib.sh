@@ -597,7 +597,7 @@ git_path_unsafe() {
                 [ "$part" != "$cmd" ] || break
                 why=$(git_path_unsafe "$part") || return 2
                 [ -z "$why" ] || { echo "$why"; return 0; }
-            done <<<"${cmd//[;&|()<>]/$'\n'}"
+            done <<<"${cmd//[;&|()<>]/$'\n'}" || return 2   # a here-string bash could not write (backlog #0-400)
             return 0
         fi
         plain=$(printf '%s' "$cmd" | tr -d "'\"\\\\") || return 2
@@ -609,7 +609,8 @@ git_path_unsafe() {
         return 0
     fi
     [ "$rc" -eq 0 ] || return 2
-    while IFS= read -r w; do list+=("$w"); done <<<"$words"
+    # A here-string bash could not write reads as an empty command, "nothing unsafe" (backlog #0-400).
+    while IFS= read -r w; do list+=("$w"); done <<<"$words" || return 2
     n=${#list[@]}
     [ "$n" -gt 0 ] || return 0
     prog=${list[0]##*/}
