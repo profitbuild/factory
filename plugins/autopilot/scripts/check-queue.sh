@@ -59,7 +59,7 @@ fi
 
 # The items go through stdin, not --argjson: Linux takes at most 128 KiB in one argument (MAX_ARG_STRLEN), and the
 # items of a long BACKLOG.md pass it ("Argument list too long", which failed Factory guards and would have refused
-# every run, incident-platform backlog #0-407). The other values stay small.
+# every run, backlog #0-407). The other values stay small.
 # 'done' quoted: bare, shellcheck reads jq's variable name as the shell keyword (SC1010, backlog #0-149).
 result=$(printf '%s' "$backlog" | jq --argjson 'done' "$done_ids" --argjson q "$queue" --argjson known "$KNOWN_MODULES" \
       --argjson present "$present" '
