@@ -57,10 +57,14 @@ if has_file .ai/plan/queue.md; then
     queue=$(read_file .ai/plan/queue.md | queue_json) || { echo '{"valid":false,"errors":["cannot parse .ai/plan/queue.md"]}'; exit 1; }
 fi
 
+# The items go through stdin, not --argjson: Linux takes at most 128 KiB in one argument (MAX_ARG_STRLEN), and the
+# items of a long BACKLOG.md pass it ("Argument list too long", which failed Factory guards and would have refused
+# every run, backlog #0-407). The other values stay small.
 # 'done' quoted: bare, shellcheck reads jq's variable name as the shell keyword (SC1010, backlog #0-149).
-result=$(jq -n --argjson items "$backlog" --argjson 'done' "$done_ids" --argjson q "$queue" --argjson known "$KNOWN_MODULES" \
+result=$(printf '%s' "$backlog" | jq --argjson 'done' "$done_ids" --argjson q "$queue" --argjson known "$KNOWN_MODULES" \
       --argjson present "$present" '
-  ($items | map({key: .id, value: .}) | from_entries) as $byId
+  . as $items
+  | ($items | map({key: .id, value: .}) | from_entries) as $byId
   | def isDone($id): ($done | index($id)) != null;
     $q.rows as $rows
   | ($rows | map(select(.item != "")) | map({key: .item, value: .index}) | from_entries) as $posOf
