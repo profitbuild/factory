@@ -17,9 +17,11 @@ failures=0
 ok()   { echo "  ok: $1"; }
 fail() { echo "::error::$1"; failures=$((failures+1)); }
 
-# expect_jq <name> <json> <jq expression that must be true>
+# expect_jq <name> <json> <jq expression that must be true>. `input` under -n: an empty answer (a script that crashed
+# and printed nothing) is an error, not a pass; `jq -e` alone exits 0 on no input at all, which let a case pass on a
+# script that failed with "Argument list too long" (incident-platform backlog #0-407).
 expect_jq() {
-    if printf '%s' "$2" | jq -e "$3" >/dev/null 2>&1; then ok "$1"; else fail "$1: '$3' is false for: $(printf '%s' "$2" | head -c 600)"; fi
+    if printf '%s' "$2" | jq -n -e "input | ($3)" >/dev/null 2>&1; then ok "$1"; else fail "$1: '$3' is false for: $(printf '%s' "$2" | head -c 600)"; fi
 }
 
 mkdir -p "$WORK/repo/plugins/autopilot/scripts" "$WORK/repo/.ai/plan" "$WORK/repo/.ai/rules" "$WORK/bin"
@@ -414,6 +416,20 @@ printf '{"version":1}\n' > .factory/autopilot.json; base=$(commit cfg-bad)
 expect_jq "an invalid configuration: next-item names why" "$($NI "$base")" \
     '(.ok | not) and (.reasons | any(test("missing field modules")))'
 cp "$WORK/cfg.keep" .factory/autopilot.json; rm -f .ai/plan/queue.md; base=$(commit cfg-back)
+
+echo "a backlog over one argument's limit (incident-platform backlog #0-407)"
+# Linux takes at most 128 KiB in one argument (MAX_ARG_STRLEN); the items of a long BACKLOG.md went to jq as one, and
+# both scripts failed with "Argument list too long" on CI's Linux, not on a Mac. 400 ready items, each with a long
+# Touches, make the items far larger than that; the file's size is checked, so the case cannot shrink unseen.
+backlog proposed   # with "ready", 0-8 is a follow-up and goes before the queue
+long=$(printf 'the incident handling of this item, read whole by the parser %.0s' 1 2 3 4 5 6)
+for n in $(seq 100 499); do extra_item "$n" "incident-service ($long)"; done
+queue 0-3; base=$(commit long-backlog)
+size=$(wc -c < BACKLOG.md | tr -d " ")
+if [ "$size" -gt 196608 ]; then ok "the long BACKLOG.md holds $size bytes"; else fail "the long BACKLOG.md holds only $size bytes"; fi
+expect_jq "a long backlog: check-queue reads it" "$($CQ --ref "$base")" '.valid and .present'
+expect_jq "a long backlog: next-item chooses from it" "$($NI "$base")" '.ok and .item == "#0-3" and .source == "queue"'
+rm -f .ai/plan/queue.md; backlog proposed; base=$(commit long-backlog-back)
 
 echo "the lock rule against its cases (backlog #0-278 AC11)"
 # next-item.sh's own definition (_backlog.sh, LOCKED_BY_JQ) run on every case of the fixture the dispatcher's test reads
