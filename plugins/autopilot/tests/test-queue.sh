@@ -321,9 +321,17 @@ expect_jq "a header row after the first: refused, the columns kept" "$($CQ)" \
     '(.valid | not) and (.errors | any(test("^row 2 names a column Item"))) and .rows == 2'
 # An escaped pipe, one cell where the table is rendered, and a header naming a column twice: the scripts would read
 # another item than the one the owner sees (the independent review of #0-402).
-gqueue 4a:0-40 4a:0-43; awk '/^\| 1 \|/ { print "| 1 | g \\| #0-1 | #0-3 | why |"; next } { print }' .ai/plan/queue.md > "$WORK/q" && mv "$WORK/q" .ai/plan/queue.md
-expect_jq "an escaped pipe in a cell: the row refused" "$($CQ)" \
-    '(.valid | not) and (.errors | any(test("^row 1 has 5 cells, the header 4: an escaped pipe \\(\\\\[|]\\)")))'
+gqueue 4a:0-40 4a:0-43; awk '/^\| 1 \|/ { print "| 1 | 4a | #0-40 | why | more |"; next } { print }' .ai/plan/queue.md > "$WORK/q" && mv "$WORK/q" .ai/plan/queue.md
+expect_jq "a row of more cells than the header: refused" "$($CQ)" \
+    '(.valid | not) and (.errors | any(test("^row 1 has 5 cells, the header 4")))'
+# Review round 3: an escaped pipe with one cell fewer keeps the count, and GitHub shows #0-43 as the Item; and a row
+# without its leading pipe is one GitHub shows. Both are refused by the line of the file.
+gqueue 4a:0-40 4a:0-43; awk '/^\| 1 \|/ { print "| 1 | g \\| #0-40 | #0-43 |"; next } { print }' .ai/plan/queue.md > "$WORK/q" && mv "$WORK/q" .ai/plan/queue.md
+expect_jq "an escaped pipe, the cells as many as the header's: refused" "$($CQ)" \
+    '(.valid | not) and (.errors | any(test("^line 6 of the file holds an escaped pipe")))'
+gqueue 4a:0-40 4a:0-43; awk '/^\| 2 \|/ { sub(/^\| /, ""); print; next } { print }' .ai/plan/queue.md > "$WORK/q" && mv "$WORK/q" .ai/plan/queue.md
+expect_jq "a row without its leading pipe: refused" "$($CQ)" \
+    '(.valid | not) and (.errors | any(test("^line 7 of the file, between the markers, does not start with")))'
 { echo '<!-- queue:start -->'; echo '| # | Item | Why here | Item |'; echo '|---|---|---|---|'
   echo '| 1 | #0-3 | why | #0-1 |'; echo '<!-- queue:end -->'; } > .ai/plan/queue.md
 expect_jq "a header naming a column twice: refused" "$($CQ)" \

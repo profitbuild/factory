@@ -13,7 +13,8 @@
 # on, so it is not read for errors (an item of the factory's own work names another repository there).
 # Errors (exit 1): markers missing; a row without an item id; an item that is neither open nor done; an
 # item twice; a row other than the table's first that names a column Item (only the header may), a header that names a
-# column twice, a row whose cells are not as many as the header's (an escaped pipe); a row of a group (the
+# column twice, a row whose cells are not as many as the header's, a line that holds an escaped pipe, or one between
+# the markers that is neither blank nor a table row; a row of a group (the
 # optional Group column) apart from the group's other rows; a queued item that is
 # not human-only and is of type design, or whose type has no branch prefix, or whose **Touches:** names a path of
 # .ai/rules/protected-paths.md; a dependency of any queued item that is neither done nor
@@ -80,6 +81,8 @@ result=$(printf '%s' "$backlog" | jq --argjson 'done' "$done_ids" --argjson q "$
   | [
       (if $q.markers then empty else "the queue table must sit between <!-- queue:start --> and <!-- queue:end -->" end),
       (($q.lateHeaders // [])[] | "row \(.) names a column Item, as only the header may: the scripts would read the rows after it from other columns than the rendered table shows"),
+      (($q.escapedPipes // [])[] | "line \(.) of the file holds an escaped pipe (\\|), one cell where the table is rendered and two to the scripts: no queue row may hold one"),
+      (($q.notRows // [])[] | "line \(.) of the file, between the markers, does not start with |: the rendered table may show it as a row, the scripts do not read it"),
       (($q.twiceNamed // [])[] | "the header names the column \(.) twice: the scripts would read the last, the rendered table shows both"),
       (($q.badRows // [])[] | "row \(.row) has \(.cells) cells, the header \(.header): an escaped pipe (\\|) is one cell where the table is rendered and two to the scripts, which would read the cells after it one column off"),
       ($rows[] | select(.item == "") | "row \(.row) (\(.pos)): no backlog item id"),

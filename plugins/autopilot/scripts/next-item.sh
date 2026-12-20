@@ -138,10 +138,10 @@ printf '%s' "$backlog" | jq --argjson 'done' "$done_ids" --argjson q "$queue" --
                       then "no row of the approved queue is left for the autopilot: the \($left | length) not done are human-only, the owner works on them; run /autopilot:plan-backlog for more"
                       else "the approved queue is done: run /autopilot:plan-backlog for the next one" end),
              skipped: ($owners + $hbSkipped)}
-          elif why($head.item) == null then pick($head.item; "queue"; ($head.index + 1)) + {skipped: ($owners + $hbSkipped)}
+          elif why($head.item) == null then pick($head.item; "queue"; $head.row) + {skipped: ($owners + $hbSkipped)}
           else
             {ok: true, reasons: [], item: null, source: "queue", eligible: false,
-             reason: "the next queue row, #\($head.item) (row \($head.index + 1)), cannot start: \(why($head.item))",
+             reason: "the next queue row, #\($head.item) (row \($head.row)), cannot start: \(why($head.item))",
              skipped: ($owners + [{item: ("#" + $head.item), why: why($head.item)}] + $hbSkipped)}
           end)
       else

@@ -39,6 +39,7 @@
 #                                        (two BACKLOG.md files) made or changed, and that are `ready` or `human-only`
 #                                        after it: the items a /autopilot:ready PR readied (backlog #0-220, audit-data.sh)
 #   queue_json     < queue.md          → {markers: bool, lateHeaders: [n], twiceNamed: [name], badRows: [{row, cells, header}],
+#                                          escapedPipes: [line], notRows: [line],
 #                                          rows: [{index, pos, item, why, group, row}]}: the columns by their
 #                                        header's names, so the optional `Group` column may stand anywhere (backlog
 #                                        #0-402); without a header, or without a Group column, as before (group "")
@@ -200,10 +201,16 @@ queue_json() {
     # scripts would read the last, a reader the first), and so is a row whose cells are not as many as the header's
     # (C): an escaped `\|` is one cell where the table is rendered and two here, so every cell after it would be read
     # one column off. Rows are numbered as the owner counts them, the header aside, in every report (`row`).
+    # The count alone does not close it (review round 3 of #0-402): an escaped pipe with one cell fewer keeps it, and
+    # GitHub shows the cell after the pipe in the next column. So no line between the markers may hold `\|` at all, and
+    # every line that is not blank starts with `|` (GitHub shows a row without it, which these scripts would not read):
+    # both are reported (E, P) with the line of the file, and refused.
     LC_ALL=C awk "$AWK_FIELDS"'
         BEGIN { posC = 2; itemC = 3; whyC = 4; groupC = 0; rows = 0; hn = 0 }
         /<!-- queue:start -->/ { on = 1; seen++; next }
         /<!-- queue:end -->/   { on = 0; seen++; next }
+        on && !/^\|/ && !/^[ \t]*$/ { printf "P\t%d\n", NR; next }
+        on && index($0, "\\|") { printf "E\t%d\n", NR; next }
         on && /^\|/ {
             n = split($0, c, "|")
             if ($0 ~ /^[|: -]+$/) next
@@ -232,6 +239,8 @@ queue_json() {
         | { markers: (($rows | map(select(.[0] == "M")) | first | .[1] | tonumber) == 2),
             lateHeaders: ($rows | map(select(.[0] == "H") | .[1] | tonumber)),
             twiceNamed: ($rows | map(select(.[0] == "D") | .[1])),
+            escapedPipes: ($rows | map(select(.[0] == "E") | .[1] | tonumber)),
+            notRows: ($rows | map(select(.[0] == "P") | .[1] | tonumber)),
             badRows: ($rows | map(select(.[0] == "C") | {row: (.[1] | tonumber), cells: (.[2] | tonumber),
                                                          header: (.[3] | tonumber)})),
             rows: ($rows | map(select(.[0] == "Q")) | to_entries
