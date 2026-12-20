@@ -24,10 +24,12 @@
 #      point 3, backlog #0-329: it waited for the end of a week's queue). Narrow on purpose, as an expedite lane is:
 #      a bug and High, nothing else; it passes every gate the others do (why() below), and one that cannot start
 #      does not stop the choice, as a follow-up's does not;
-#   3. queue: when .ai/plan/queue.md exists on the base, its first row that is not done — strictly in
-#      order: when that row cannot start (not ready, a dependency open, waiting for the owner's merge),
-#      nothing starts. The queue must pass check-queue.sh, or nothing starts. An exhausted queue means
-#      "run /autopilot:plan-backlog", not a fallback: the owner approved that order and no other;
+#   3. queue: when .ai/plan/queue.md exists on the base, its first row that is neither done nor `human-only` —
+#      strictly in order: when that row cannot start (not ready, a dependency open, waiting for the owner's merge),
+#      nothing starts. A `human-only` row is the owner's work in the same queue (backlog #0-402): passed over, never
+#      chosen; an item that depends on one waits until it is done, as on any open dependency. The queue must pass
+#      check-queue.sh, or nothing starts. An exhausted queue means "run /autopilot:plan-backlog", not a fallback: the
+#      owner approved that order and no other;
 #   4. priority (no queue file): ready items by priority (High, Medium, Low), then table order.
 #
 # Output: {"ok", "reasons", "item": "#0-N"|null, "source", "eligible", "reason", "touches", "modules",
@@ -122,17 +124,26 @@ printf '%s' "$backlog" | jq --argjson 'done' "$done_ids" --argjson q "$queue" --
         | select(why(.id) != null) | {item: ("#" + .id), why: why(.id)}]) as $hbSkipped
     | if $fu != null then pick($fu.id; "follow-up"; null) + {skipped: $hbSkipped}
       elif $hb != null then pick($hb.id; "high-bug"; null) + {skipped: $hbSkipped}
-      elif $present then
-        ($q.rows | map(select(.item != "" and (isDone(.item) | not))) | first) as $head
+      elif $present then (
+        ($q.rows | map(select(.item != "" and (isDone(.item) | not)))) as $left
+        | ($left | map(select($byId[.item].autopilot != "human-only")) | first) as $head
+        # The human-only rows passed over before the one taken are named in skipped, so that the record of a run
+        # says why it took row 2 (the independent review of #0-402).
+        | ($left | until(length == 0 or ($byId[.[0].item].autopilot != "human-only"); .[1:])) as $rest
+        | ($left[0:($left | length) - ($rest | length)]
+           | map({item: ("#" + .item), why: "human-only: the owner works on it, the autopilot passes over its row"})) as $owners
         | if $head == null then
             {ok: true, reasons: [], item: null, source: "queue", eligible: false,
-             reason: "the approved queue is done: run /autopilot:plan-backlog for the next one", skipped: $hbSkipped}
-          elif why($head.item) == null then pick($head.item; "queue"; ($head.index + 1)) + {skipped: $hbSkipped}
+             reason: (if ($left | length) > 0
+                      then "no row of the approved queue is left for the autopilot: the \($left | length) not done are human-only, the owner works on them; run /autopilot:plan-backlog for more"
+                      else "the approved queue is done: run /autopilot:plan-backlog for the next one" end),
+             skipped: ($owners + $hbSkipped)}
+          elif why($head.item) == null then pick($head.item; "queue"; $head.row) + {skipped: ($owners + $hbSkipped)}
           else
             {ok: true, reasons: [], item: null, source: "queue", eligible: false,
-             reason: "the next queue row, #\($head.item) (row \($head.index + 1)), cannot start: \(why($head.item))",
-             skipped: ([{item: ("#" + $head.item), why: why($head.item)}] + $hbSkipped)}
-          end
+             reason: "the next queue row, #\($head.item) (row \($head.row)), cannot start: \(why($head.item))",
+             skipped: ($owners + [{item: ("#" + $head.item), why: why($head.item)}] + $hbSkipped)}
+          end)
       else
         ([$items[] | select(why(.id) == null)] | sort_by([(.priority | rank), .order]) | first) as $p
         | if $p != null then pick($p.id; "priority"; null) + {skipped: $hbSkipped}

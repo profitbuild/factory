@@ -19,7 +19,7 @@ alternative). The same rules as `plugins/autopilot/skills/review-procedure/SKILL
 ## Read
 
 1. `plugins/autopilot/rules/planning.md`, `plugins/autopilot/rules/ready.md`, `.ai/rules/protected-paths.md` (an item whose Touches names one
-   cannot be queued).
+   cannot be queued unless it is `human-only`).
 2. `BACKLOG.md` (open items), `BACKLOG-DONE.md` up to its `## Details` heading (the table of done
    items; the sections below it are finished items' history, which planning does not need), the current
    `.ai/plan/queue.md` if there is one, and `.ai/decisions/README.md`.
@@ -31,20 +31,26 @@ alternative). The same rules as `plugins/autopilot/skills/review-procedure/SKILL
 ## Do
 
 1. **Candidates**: open items that are `ready`, plus `not-ready` / `proposed` items you think should come
-   next (the queue stops at them until the owner readies them — say so). Never `human-only`, never
-   type `design`. If the task names a focus (a module, a number of items), keep to it.
+   next (the queue stops at them until the owner readies them — say so), plus `human-only` items, the owner's own work,
+   placed where they belong in the order (the autopilot passes over them). Never type `design` unless it is
+   `human-only`. If the task names a focus (a module, a number of items), keep to it.
 2. **Touches**: for each candidate without a `**Touches:**` line, or with one the code contradicts, write
    the line under its `**Autopilot:**` line, from what you found in the code. Change nothing else in the
-   item — not the flag, not the criteria, not the risk.
+   item — not the flag, not the criteria, not the risk. Never the Touches of a `human-only` item: it is the owner's
+   forecast, and it may name work in another repository that this repository's code cannot confirm.
 3. **Dependencies**: a dependency the backlog does not record (B cannot work before A): add `#0-A` to B's
    `**Depends on:**`. Only with a concrete reason, which goes into "Changes to BACKLOG.md".
-4. **Order**: as `planning.md` says — one strict sequence; the autopilot never runs two items at once.
+4. **Order**: as `planning.md` says — one strict sequence; the autopilot never runs two items at once. Dependencies
+   first, then what matters most; Touches never decides the order.
 5. **Write `.ai/plan/queue.md`** in exactly the format of `planning.md`: the table between the markers,
    then "Items" (per row: what the item contains in 2–3 lines, Touches, risk and complexity, why at this
    position), "Not queued" (each open item you left out, one line why), "Changes to BACKLOG.md".
-   Replace the previous queue completely; done items drop out.
+   Replace the previous queue's rows, except its groups (rows with a `Group`, done ones too), which stay as they are
+   until the last row of the group is done (`planning.md`, "When to re-plan"); other done items drop out. Your rows
+   come after the kept groups, unless a dependency puts one earlier.
 
-Prefer 5–15 rows: a queue that reaches far into the future is re-planned before it is used.
+Prefer 5–15 rows of your own, besides the kept groups: a queue that reaches far into the future is re-planned before it
+is used.
 
 ## Answer
 

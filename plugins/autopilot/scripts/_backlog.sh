@@ -38,7 +38,11 @@
 #   readied_items <before> <after>     → ["0-50", …]: the items whose section the change from <before> to <after>
 #                                        (two BACKLOG.md files) made or changed, and that are `ready` or `human-only`
 #                                        after it: the items a /autopilot:ready PR readied (backlog #0-220, audit-data.sh)
-#   queue_json     < queue.md          → {markers: bool, rows: [{index, pos, item, why}]}
+#   queue_json     < queue.md          → {markers: bool, lateHeaders: [n], twiceNamed: [name], badRows: [{row, cells, header}],
+#                                          escapedPipes: [line], notRows: [line],
+#                                          rows: [{index, pos, item, why, group, row}]}: the columns by their
+#                                        header's names, so the optional `Group` column may stand anywhere (backlog
+#                                        #0-402); without a header, or without a Group column, as before (group "")
 #
 # Ids are bare ("0-25"), without "#". The order of an item is its row in the open-items table.
 # ============================================================
@@ -188,19 +192,61 @@ done_json() {
 }
 
 queue_json() {
+    # The header row names the columns (`#`, `Item`, `Why here`, and the optional `Group` of backlog #0-402): a queue
+    # without a Group column keeps its three, in the order it always had, which is also the default with no header.
+    # Only the table's first row may be its header: a later row with an `Item` cell would change which column every row
+    # after it is read from, while the rendered table shows it as an ordinary row, so the owner would approve one order
+    # and the scripts read another (review round 1 of #0-402). Such a row is reported (H) and check-queue.sh refuses it.
+    # For the same reason (the independent review of #0-402) a header that names a column twice is reported (D: the
+    # scripts would read the last, a reader the first), and so is a row whose cells are not as many as the header's
+    # (C): an escaped `\|` is one cell where the table is rendered and two here, so every cell after it would be read
+    # one column off. Rows are numbered as the owner counts them, the header aside, in every report (`row`).
+    # The count alone does not close it (review round 3 of #0-402): an escaped pipe with one cell fewer keeps it, and
+    # GitHub shows the cell after the pipe in the next column. So no line between the markers may hold `\|` at all, and
+    # every line that is not blank starts with `|` (GitHub shows a row without it, which these scripts would not read):
+    # both are reported (E, P) with the line of the file, and refused.
     LC_ALL=C awk "$AWK_FIELDS"'
+        BEGIN { posC = 2; itemC = 3; whyC = 4; groupC = 0; rows = 0; hn = 0 }
         /<!-- queue:start -->/ { on = 1; seen++; next }
         /<!-- queue:end -->/   { on = 0; seen++; next }
+        on && !/^\|/ && !/^[ \t]*$/ { printf "P\t%d\n", NR; next }
+        on && index($0, "\\|") { printf "E\t%d\n", NR; next }
         on && /^\|/ {
-            n = split($0, c, "|"); item = trim(c[3]); pos = trim(c[2])
-            if (item == "Item" || $0 ~ /^[|: -]+$/) next
-            id = ""; if (match(item, /0-[0-9]+/)) id = substr(item, RSTART, RLENGTH)
-            printf "Q\t%s\t%s\t%s\n", pos, id, trim(c[4])
+            n = split($0, c, "|")
+            if ($0 ~ /^[|: -]+$/) next
+            rows++
+            header = 0
+            for (i = 2; i < n; i++) if (trim(c[i]) == "Item") header = 1
+            row = rows - (hn ? 1 : 0)
+            if (header && rows > 1) { printf "H\t%d\n", row; next }
+            if (header) {
+                hn = n
+                for (i = 2; i < n; i++) {
+                    h = trim(c[i])
+                    if (named[h]++ == 1) printf "D\t%s\n", h
+                    if (h == "#") posC = i; else if (h == "Item") itemC = i
+                    else if (h == "Why here") whyC = i; else if (h == "Group") groupC = i
+                }
+                next
+            }
+            if (hn && n != hn) { printf "C\t%d\t%d\t%d\n", row, n - 2, hn - 2; next }
+            # The Item cell is the id and nothing else (review round 4 of #0-402): an id taken from anywhere in the
+            # cell let an HTML comment or a link the rendered table hides (`<!-- #0-99 --> #0-40` shows #0-40) name
+            # the item the scripts read. Any other cell reads as no id, which check-queue.sh refuses.
+            item = trim(c[itemC]); id = ""; if (item ~ /^#?0-[0-9]+$/) id = substr(item, index(item, "0-"))
+            printf "Q\t%s\t%s\t%s\t%s\t%d\n", trim(c[posC]), id, trim(c[whyC]), (groupC ? trim(c[groupC]) : ""), row
         }
         END { printf "M\t%d\n", seen }
     ' | jq -R -s '
         split("\n") | map(select(length > 0) | split("\t")) as $rows
         | { markers: (($rows | map(select(.[0] == "M")) | first | .[1] | tonumber) == 2),
+            lateHeaders: ($rows | map(select(.[0] == "H") | .[1] | tonumber)),
+            twiceNamed: ($rows | map(select(.[0] == "D") | .[1])),
+            escapedPipes: ($rows | map(select(.[0] == "E") | .[1] | tonumber)),
+            notRows: ($rows | map(select(.[0] == "P") | .[1] | tonumber)),
+            badRows: ($rows | map(select(.[0] == "C") | {row: (.[1] | tonumber), cells: (.[2] | tonumber),
+                                                         header: (.[3] | tonumber)})),
             rows: ($rows | map(select(.[0] == "Q")) | to_entries
-                   | map({index: .key, pos: .value[1], item: .value[2], why: (.value[3] // "")})) }'
+                   | map({index: .key, pos: .value[1], item: .value[2], why: (.value[3] // ""),
+                          group: (.value[4] // ""), row: (.value[5] | tonumber)})) }'
 }

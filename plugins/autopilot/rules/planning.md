@@ -3,8 +3,9 @@
 Owned by the maintainer; agents never edit it. Read by `planner` (and `/autopilot:plan-backlog`), `ready-checker`,
 `architect` (section "Touches"), `implementer` (section "Follow-ups") and `shipper`.
 
-The planner proposes the order in which the autopilot takes backlog items; the owner approves it by
-merging the proposal. The planner only proposes: what it may write is limited by a hook, and
+The planner proposes the order in which backlog items are worked on; the owner approves it by merging the proposal.
+It is **one queue for the owner's sessions and the autopilot** (backlog #0-402): the owner's own work (`human-only`
+items) stands in it where it belongs, so the order is kept in one place and checked by one script. The planner only proposes: what it may write is limited by a hook, and
 `plugins/autopilot/scripts/check-queue.sh` rejects a queue that is inconsistent, whatever the planner thought.
 Which item runs next is then decided by code (`plugins/autopilot/scripts/next-item.sh`), from the queue on `main`.
 
@@ -33,17 +34,21 @@ part the scripts read is the table between the markers; everything else is for t
 …
 
 ## Not queued
-- #0-N: <why: design not decided, human-only, waits for an ADR, too big — split proposed, …>
+- #0-N: <why: design not decided, waits for an ADR, too big — split proposed, …>
 
 ## Changes to BACKLOG.md in this proposal
 - #0-N: Touches added / Depends on #0-M added — <one line why>
 ```
 
 - **Item**: one backlog item per row, `#0-N`. Rows are in execution order; `#` is informational.
-- **Strict order**: the autopilot takes the first row that is not done. When that row cannot start (not
-  `ready`, a dependency not done, its PR waiting for the owner's merge, BLOCKED), nothing starts — the
-  queue does not skip ahead. In shadow mode this means one item per merge, which is the point: the next
-  item is built on code the owner has reviewed.
+- **Group** (optional, a column of its own between `#` and `Item`): a name for rows done as one piece of work, such as
+  the packages of a plan; its rows stand together. The columns are read by their header's names, and a queue without
+  the column reads as before. An item that is usually one pull request needs none.
+- **Strict order**: the autopilot takes the first row that is neither done nor `human-only`. When that row cannot start
+  (not `ready`, a dependency not done, its PR waiting for the owner's merge, BLOCKED), nothing starts — the queue does
+  not skip ahead. In shadow mode this means one item per merge, which is the point: the next item is built on code the
+  owner has reviewed. A `human-only` row is passed over, never chosen; an item that depends on one waits until it is
+  done, as on any open dependency.
 - **Why here**: one line; the reasoning goes into "Items".
 
 ## What may be queued
@@ -51,14 +56,25 @@ part the scripts read is the table between the markers; everything else is for t
 - `ready` items. An item that is `not-ready` or `proposed` may be queued when the planner thinks it
   should come next anyway: `check-queue.sh` warns, and the queue stops at it until the owner runs `/autopilot:ready`
   on it. Say so in "Why here".
-- Never `human-only` items, and never items of type `design` (decide first, in an ADR; then queue the
-  implementation item). `check-queue.sh` refuses both.
-- Done items may stay in the table (they are skipped); a new proposal drops them.
+- `human-only` items: the owner's work, in the order with the rest. The autopilot never runs one, so the rules that
+  keep the autopilot within bounds do not apply to it: it may be of type `design`, and its Touches may name a protected
+  path or work in another repository (it is not checked; see "Touches"). Its dependencies are checked as any row's.
+- Never an item of type `design` that is not `human-only` (decide first, in an ADR; then queue the implementation
+  item), nor one whose Touches names a protected path: `check-queue.sh` refuses both, and an item the autopilot could
+  never finish would stop the queue for good.
+- Done items may stay in the table (they are skipped); a new proposal drops them, except a group's, which stay until
+  its last row is done ("When to re-plan").
 
 ## Order
 
 Hard rule, checked by code: every `**Depends on:**` that is not done is queued **before** the item that
-needs it. Then, in this order of weight:
+needs it. The order comes from the dependencies first, then from what matters most; **Touches never decides it**
+(below). A preference of the owner's that is no dependency ("this package after that one") is the order of the rows,
+not a `**Depends on:**`: a dependency says an item cannot start before another is done, and whoever shows the queue
+shows it as waiting. **The autopilot keeps the order of the rows it may take, and passes over a `human-only` row**: so
+only a `**Depends on:**` holds it back until the owner's item is done. Where it must not start before an item of the
+owner's (the owner's own plan comes first), that is a dependency, and it is written as one. Then, in this order of
+weight:
 
 (Outside the queue, in code: a ready follow-up of a done item, then a ready bug of Priority `High`, is taken **before**
 the next queue row, `next-item.sh`. The High-bug lane is the owner's, for a bug found while testing (ADR-0066 point 3,
@@ -96,6 +112,13 @@ If you find a dependency the backlog does not record (item B cannot work before 
 - Determine it from the code, not from the title: the classes, endpoints, topics, migrations and tests
   the item names, found with Grep.
 
+**Two items that share a file should not be worked on at the same time**, by two sessions or by a session and the
+autopilot: Touches says which, as a forecast. No script compares two items' Touches: it warns of nothing, blocks
+nothing, and never orders the queue. The autopilot passes over a `human-only` row the owner may be working on and takes
+the next one, whatever it touches: where it must keep off the owner's files until that item is done, that is a
+`**Depends on:**`. A `human-only` item's Touches is not checked at all (no autopilot runs on it), and an item of work
+in another repository names that repository there.
+
 **What it is for: a measurement, never a gate.** The same reach is predicted three times, at different
 moments and from different knowledge — the item's Touches (at `/autopilot:ready`, from the item and a search of the
 code), the architect's planned modules (just before implementing, after reading the code closely), and
@@ -129,7 +152,10 @@ Work that an item shows is needed, but that is not part of the item:
 
 The queue is done (`next-item.sh` says so), a BLOCKED item changes what can follow, an audit or an ADR
 changes priorities, or several new items became `ready`. Run `/autopilot:plan-backlog`; the new proposal replaces
-the whole queue.
+the queue's other rows, and keeps every group the owner put in it (rows with a `Group`, done rows too) until the last
+row of the group is done: such a plan is ordered already and moves whole. The planner's own rows come after the kept
+groups, unless a dependency puts one earlier: 5 to 15 of them, besides the groups; what is further away keeps its
+priority only.
 
 ## Calibration
 
