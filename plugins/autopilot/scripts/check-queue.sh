@@ -12,7 +12,8 @@
 # where it belongs in the order; next-item.sh passes over it and never chooses it. Its Touches is a forecast nobody runs
 # on, so it is not read for errors (an item of the factory's own work names another repository there).
 # Errors (exit 1): markers missing; a row without an item id; an item that is neither open nor done; an
-# item twice; a row other than the table's first that names a column Item (only the header may); a row of a group (the
+# item twice; a row other than the table's first that names a column Item (only the header may), a header that names a
+# column twice, a row whose cells are not as many as the header's (an escaped pipe); a row of a group (the
 # optional Group column) apart from the group's other rows; a queued item that is
 # not human-only and is of type design, or whose type has no branch prefix, or whose **Touches:** names a path of
 # .ai/rules/protected-paths.md; a dependency of any queued item that is neither done nor
@@ -78,12 +79,14 @@ result=$(printf '%s' "$backlog" | jq --argjson 'done' "$done_ids" --argjson q "$
   | ($open | map(select(.it.autopilot != "human-only"))) as $auto
   | [
       (if $q.markers then empty else "the queue table must sit between <!-- queue:start --> and <!-- queue:end -->" end),
-      (($q.lateHeaders // [])[] | "row \(.) of the table (its header is row 1) names a column Item, as only the header may: the scripts would read the rows after it from other columns than the rendered table shows"),
-      ($rows[] | select(.item == "") | "row \(.index + 1) (\(.pos)): no backlog item id"),
+      (($q.lateHeaders // [])[] | "row \(.) names a column Item, as only the header may: the scripts would read the rows after it from other columns than the rendered table shows"),
+      (($q.twiceNamed // [])[] | "the header names the column \(.) twice: the scripts would read the last, the rendered table shows both"),
+      (($q.badRows // [])[] | "row \(.row) has \(.cells) cells, the header \(.header): an escaped pipe (\\|) is one cell where the table is rendered and two to the scripts, which would read the cells after it one column off"),
+      ($rows[] | select(.item == "") | "row \(.row) (\(.pos)): no backlog item id"),
       ($rows | map(select(.item != "")) | group_by(.item)[] | select(length > 1) | "#\(.[0].item) is queued \(length) times"),
       ($rows | map(select(.group != "")) | group_by(.group)[]
          | select((map(.index) | max) - (map(.index) | min) + 1 != length)
-         | "group \(.[0].group) is split: its rows (\(map(.index + 1) | join(", "))) are not next to each other"),
+         | "group \(.[0].group) is split: its rows (\(map(.row) | join(", "))) are not next to each other"),
       ($rows[] | select(.item != "" and $byId[.item] == null and (isDone(.item) | not))
                | "#\(.item) is neither an open item in BACKLOG.md nor done in BACKLOG-DONE.md"),
       ($auto[] | select(.it.type == "design") | "#\(.item) is a design item: decide it (ADR) and queue its implementation item instead, or make it human-only"),

@@ -38,7 +38,8 @@
 #   readied_items <before> <after>     → ["0-50", …]: the items whose section the change from <before> to <after>
 #                                        (two BACKLOG.md files) made or changed, and that are `ready` or `human-only`
 #                                        after it: the items a /autopilot:ready PR readied (backlog #0-220, audit-data.sh)
-#   queue_json     < queue.md          → {markers: bool, lateHeaders: [n], rows: [{index, pos, item, why, group}]}: the columns by their
+#   queue_json     < queue.md          → {markers: bool, lateHeaders: [n], twiceNamed: [name], badRows: [{row, cells, header}],
+#                                          rows: [{index, pos, item, why, group, row}]}: the columns by their
 #                                        header's names, so the optional `Group` column may stand anywhere (backlog
 #                                        #0-402); without a header, or without a Group column, as before (group "")
 #
@@ -195,8 +196,12 @@ queue_json() {
     # Only the table's first row may be its header: a later row with an `Item` cell would change which column every row
     # after it is read from, while the rendered table shows it as an ordinary row, so the owner would approve one order
     # and the scripts read another (review round 1 of #0-402). Such a row is reported (H) and check-queue.sh refuses it.
+    # For the same reason (the independent review of #0-402) a header that names a column twice is reported (D: the
+    # scripts would read the last, a reader the first), and so is a row whose cells are not as many as the header's
+    # (C): an escaped `\|` is one cell where the table is rendered and two here, so every cell after it would be read
+    # one column off. Rows are numbered as the owner counts them, the header aside, in every report (`row`).
     LC_ALL=C awk "$AWK_FIELDS"'
-        BEGIN { posC = 2; itemC = 3; whyC = 4; groupC = 0; rows = 0 }
+        BEGIN { posC = 2; itemC = 3; whyC = 4; groupC = 0; rows = 0; hn = 0 }
         /<!-- queue:start -->/ { on = 1; seen++; next }
         /<!-- queue:end -->/   { on = 0; seen++; next }
         on && /^\|/ {
@@ -205,24 +210,31 @@ queue_json() {
             rows++
             header = 0
             for (i = 2; i < n; i++) if (trim(c[i]) == "Item") header = 1
-            if (header && rows > 1) { printf "H\t%d\n", rows; next }
+            row = rows - (hn ? 1 : 0)
+            if (header && rows > 1) { printf "H\t%d\n", row; next }
             if (header) {
+                hn = n
                 for (i = 2; i < n; i++) {
                     h = trim(c[i])
+                    if (named[h]++ == 1) printf "D\t%s\n", h
                     if (h == "#") posC = i; else if (h == "Item") itemC = i
                     else if (h == "Why here") whyC = i; else if (h == "Group") groupC = i
                 }
                 next
             }
+            if (hn && n != hn) { printf "C\t%d\t%d\t%d\n", row, n - 2, hn - 2; next }
             item = trim(c[itemC]); id = ""; if (match(item, /0-[0-9]+/)) id = substr(item, RSTART, RLENGTH)
-            printf "Q\t%s\t%s\t%s\t%s\n", trim(c[posC]), id, trim(c[whyC]), (groupC ? trim(c[groupC]) : "")
+            printf "Q\t%s\t%s\t%s\t%s\t%d\n", trim(c[posC]), id, trim(c[whyC]), (groupC ? trim(c[groupC]) : ""), row
         }
         END { printf "M\t%d\n", seen }
     ' | jq -R -s '
         split("\n") | map(select(length > 0) | split("\t")) as $rows
         | { markers: (($rows | map(select(.[0] == "M")) | first | .[1] | tonumber) == 2),
             lateHeaders: ($rows | map(select(.[0] == "H") | .[1] | tonumber)),
+            twiceNamed: ($rows | map(select(.[0] == "D") | .[1])),
+            badRows: ($rows | map(select(.[0] == "C") | {row: (.[1] | tonumber), cells: (.[2] | tonumber),
+                                                         header: (.[3] | tonumber)})),
             rows: ($rows | map(select(.[0] == "Q")) | to_entries
                    | map({index: .key, pos: .value[1], item: .value[2], why: (.value[3] // ""),
-                          group: (.value[4] // "")})) }'
+                          group: (.value[4] // ""), row: (.value[5] | tonumber)})) }'
 }

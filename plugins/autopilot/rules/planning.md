@@ -62,7 +62,8 @@ part the scripts read is the table between the markers; everything else is for t
 - Never an item of type `design` that is not `human-only` (decide first, in an ADR; then queue the implementation
   item), nor one whose Touches names a protected path: `check-queue.sh` refuses both, and an item the autopilot could
   never finish would stop the queue for good.
-- Done items may stay in the table (they are skipped); a new proposal drops them.
+- Done items may stay in the table (they are skipped); a new proposal drops them, except a group's, which stay until
+  its last row is done ("When to re-plan").
 
 ## Order
 
@@ -112,9 +113,11 @@ If you find a dependency the backlog does not record (item B cannot work before 
   the item names, found with Grep.
 
 **Two items that share a file should not be worked on at the same time**, by two sessions or by a session and the
-autopilot: Touches says which, as a forecast. It warns and blocks nothing, and it never orders the queue. For a
-`human-only` item it is not checked at all: nobody runs on it, and an item of work in another repository names that
-repository there.
+autopilot: Touches says which, as a forecast. No script compares two items' Touches: it warns of nothing, blocks
+nothing, and never orders the queue. The autopilot passes over a `human-only` row the owner may be working on and takes
+the next one, whatever it touches: where it must keep off the owner's files until that item is done, that is a
+`**Depends on:**`. A `human-only` item's Touches is not checked at all (no autopilot runs on it), and an item of work
+in another repository names that repository there.
 
 **What it is for: a measurement, never a gate.** The same reach is predicted three times, at different
 moments and from different knowledge — the item's Touches (at `/autopilot:ready`, from the item and a search of the
@@ -150,8 +153,9 @@ Work that an item shows is needed, but that is not part of the item:
 The queue is done (`next-item.sh` says so), a BLOCKED item changes what can follow, an audit or an ADR
 changes priorities, or several new items became `ready`. Run `/autopilot:plan-backlog`; the new proposal replaces
 the queue's other rows, and keeps every group the owner put in it (rows with a `Group`, done rows too) until the last
-row of the group is done: such a plan is ordered already and moves whole. A product's queue holds the next 10 to 15
-items; what is further away keeps its priority only.
+row of the group is done: such a plan is ordered already and moves whole. The planner's own rows come after the kept
+groups, unless a dependency puts one earlier: 5 to 15 of them, besides the groups; what is further away keeps its
+priority only.
 
 ## Calibration
 

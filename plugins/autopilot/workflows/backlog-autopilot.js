@@ -9,7 +9,8 @@ export const meta = {
 //   claude --settings .claude/settings.autopilot.json      then   /autopilot:backlog-autopilot
 // Which item: decided in code by plugins/autopilot/scripts/next-item.sh — a ready follow-up of a done item first,
 // then a ready bug of Priority High (backlog #0-329), then the approved queue (.ai/plan/queue.md), strictly
-// row by row, or priority order while there is no queue. One item at a time; the autopilot never runs two.
+// row by row but for the owner's human-only rows, which it passes over (backlog #0-402), or priority order while there
+// is no queue. One item at a time; the autopilot never runs two.
 // Rules: the implementer always reads the core rule files (general, architecture, security); the
 // architect's plan selects the rules of the other files that apply; after implementing, a rule file the
 // diff calls for (changed-paths.sh "ruleFiles") from which the plan listed no rule triggers a self-check

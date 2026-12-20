@@ -318,7 +318,16 @@ gqueue :0-1 :0-3;                          expect_jq "a Group column left empty:
 gqueue 4a:0-40 4a:0-43; printf '| x | Item | why | #0-3 |\n' > "$WORK/late-header"
 awk -v f="$WORK/late-header" '/^\| 2 \|/ { while ((getline l < f) > 0) print l } { print }' .ai/plan/queue.md > "$WORK/q" && mv "$WORK/q" .ai/plan/queue.md
 expect_jq "a header row after the first: refused, the columns kept" "$($CQ)" \
-    '(.valid | not) and (.errors | any(test("row 3 of the table \\(its header is row 1\\) names a column Item"))) and .rows == 2'
+    '(.valid | not) and (.errors | any(test("^row 2 names a column Item"))) and .rows == 2'
+# An escaped pipe, one cell where the table is rendered, and a header naming a column twice: the scripts would read
+# another item than the one the owner sees (the independent review of #0-402).
+gqueue 4a:0-40 4a:0-43; awk '/^\| 1 \|/ { print "| 1 | g \\| #0-1 | #0-3 | why |"; next } { print }' .ai/plan/queue.md > "$WORK/q" && mv "$WORK/q" .ai/plan/queue.md
+expect_jq "an escaped pipe in a cell: the row refused" "$($CQ)" \
+    '(.valid | not) and (.errors | any(test("^row 1 has 5 cells, the header 4: an escaped pipe \\(\\\\[|]\\)")))'
+{ echo '<!-- queue:start -->'; echo '| # | Item | Why here | Item |'; echo '|---|---|---|---|'
+  echo '| 1 | #0-3 | why | #0-1 |'; echo '<!-- queue:end -->'; } > .ai/plan/queue.md
+expect_jq "a header naming a column twice: refused" "$($CQ)" \
+    '(.valid | not) and (.errors | any(test("the header names the column Item twice")))'
 backlog proposed
 queue 0-6;                                 expect_jq "design item queued"            "$($CQ)" '(.valid | not) and (.errors | any(test("design item")))'
 queue 0-19;                                expect_jq "type with no branch prefix queued" "$($CQ)" '(.valid | not) and (.errors | any(test("type \\(Type: secruity\\) has no branch prefix")))'
@@ -397,10 +406,10 @@ echo "one queue with the owner's rows (backlog #0-402)"
 backlog proposed; human_item 40 design '—' 'factory (plugins/autopilot/scripts)'
 printf '\n### 0-43. Item 43\n\n**Type:** bug · **Priority:** Low · **Status:** Open\n**Autopilot:** ready · **Risk:** low · **Complexity:** low · **Depends on:** #0-40\n**Touches:** incident-service\n' >> BACKLOG.md
 gqueue 4a:0-40 5:0-3; base=$(commit human-first)
-expect_jq "a human-only row is passed over: the next row starts" "$($NI "$base")" '.ok and .item == "#0-3" and .source == "queue" and .position == 2'
+expect_jq "a human-only row is passed over: the next row starts" "$($NI "$base")" '.ok and .item == "#0-3" and .source == "queue" and .position == 2 and .skipped[0].item == "#0-40" and (.skipped[0].why | test("human-only"))'
 queue 0-40 0-43 0-3; base=$(commit human-dependant)
 expect_jq "a row that needs a human-only item waits, and stops the queue" "$($NI "$base")" \
-    '.ok and .item == null and (.reason | test("#0-43 \\(row 2\\), cannot start: waits for #0-40")) and .skipped[0].item == "#0-43"'
+    '.ok and .item == null and (.reason | test("#0-43 \\(row 2\\), cannot start: waits for #0-40")) and .skipped[0].item == "#0-40" and .skipped[1].item == "#0-43"'
 queue 0-40; base=$(commit human-only-left)
 expect_jq "only human-only rows left: nothing starts, and it says why" "$($NI "$base")" \
     '.ok and .item == null and (.reason | test("the 1 not done are human-only"))'
