@@ -230,7 +230,10 @@ queue_json() {
                 next
             }
             if (hn && n != hn) { printf "C\t%d\t%d\t%d\n", row, n - 2, hn - 2; next }
-            item = trim(c[itemC]); id = ""; if (match(item, /0-[0-9]+/)) id = substr(item, RSTART, RLENGTH)
+            # The Item cell is the id and nothing else (review round 4 of #0-402): an id taken from anywhere in the
+            # cell let an HTML comment or a link the rendered table hides (`<!-- #0-99 --> #0-40` shows #0-40) name
+            # the item the scripts read. Any other cell reads as no id, which check-queue.sh refuses.
+            item = trim(c[itemC]); id = ""; if (item ~ /^#?0-[0-9]+$/) id = substr(item, index(item, "0-"))
             printf "Q\t%s\t%s\t%s\t%s\t%d\n", trim(c[posC]), id, trim(c[whyC]), (groupC ? trim(c[groupC]) : ""), row
         }
         END { printf "M\t%d\n", seen }

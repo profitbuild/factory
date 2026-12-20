@@ -85,7 +85,7 @@ result=$(printf '%s' "$backlog" | jq --argjson 'done' "$done_ids" --argjson q "$
       (($q.notRows // [])[] | "line \(.) of the file, between the markers, does not start with |: the rendered table may show it as a row, the scripts do not read it"),
       (($q.twiceNamed // [])[] | "the header names the column \(.) twice: the scripts would read the last, the rendered table shows both"),
       (($q.badRows // [])[] | "row \(.row) has \(.cells) cells, the header \(.header): an escaped pipe (\\|) is one cell where the table is rendered and two to the scripts, which would read the cells after it one column off"),
-      ($rows[] | select(.item == "") | "row \(.row) (\(.pos)): no backlog item id"),
+      ($rows[] | select(.item == "") | "row \(.row) (\(.pos)): no backlog item id: its Item cell must be exactly #0-N, nothing else (what the rendered table hides, a comment or a link, could name another item)"),
       ($rows | map(select(.item != "")) | group_by(.item)[] | select(length > 1) | "#\(.[0].item) is queued \(length) times"),
       ($rows | map(select(.group != "")) | group_by(.group)[]
          | select((map(.index) | max) - (map(.index) | min) + 1 != length)

@@ -332,6 +332,12 @@ expect_jq "an escaped pipe, the cells as many as the header's: refused" "$($CQ)"
 gqueue 4a:0-40 4a:0-43; awk '/^\| 2 \|/ { sub(/^\| /, ""); print; next } { print }' .ai/plan/queue.md > "$WORK/q" && mv "$WORK/q" .ai/plan/queue.md
 expect_jq "a row without its leading pipe: refused" "$($CQ)" \
     '(.valid | not) and (.errors | any(test("^line 7 of the file, between the markers, does not start with")))'
+# Review round 4: the Item cell is the id alone; a comment GitHub hides, or a link, must not name the item.
+gqueue 4a:0-40 4a:0-43; awk '/^\| 1 \|/ { print "| 1 | 4a | <!-- #0-43 --> #0-40 | why |"; next } { print }' .ai/plan/queue.md > "$WORK/q" && mv "$WORK/q" .ai/plan/queue.md
+expect_jq "an Item cell with more than the id: refused" "$($CQ)" \
+    '(.valid | not) and (.errors | any(test("^row 1 \\(1\\): no backlog item id: its Item cell must be exactly")))'
+gqueue 4a:0-40 4a:0-43; awk '/^\| 1 \|/ { print "| 1 | 4a | 0-40 | why |"; next } { print }' .ai/plan/queue.md > "$WORK/q" && mv "$WORK/q" .ai/plan/queue.md
+expect_jq "an Item cell of the id without its #: read" "$($CQ)" '.valid and .rows == 2'
 { echo '<!-- queue:start -->'; echo '| # | Item | Why here | Item |'; echo '|---|---|---|---|'
   echo '| 1 | #0-3 | why | #0-1 |'; echo '<!-- queue:end -->'; } > .ai/plan/queue.md
 expect_jq "a header naming a column twice: refused" "$($CQ)" \
