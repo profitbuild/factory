@@ -45,7 +45,8 @@ case_() {
     done
     git add -A && git -c user.email=t@t -c user.name=t commit -q -m t
     local out; out=$(plugins/autopilot/scripts/changed-paths.sh main)
-    if printf '%s' "$out" | jq -e "$expr" >/dev/null 2>&1; then echo "  ok: $name"
+    # `input` under -n: `jq -e` alone exits 0 on an empty answer (incident-platform backlog #0-408).
+    if printf '%s' "$out" | jq -n -e "input | ($expr)" >/dev/null 2>&1; then echo "  ok: $name"
     else echo "::error::$name: '$expr' is false for: $(printf '%s' "$out" | jq -c '{areas, ruleFiles, needsHuman, protectedTouched}')"; failures=$((failures+1)); fi
 }
 core='["architecture","general","security"]'
@@ -82,6 +83,72 @@ case_ ".ai/context is root"        '.areas == ["root"]' -- \
       '.ai/context/security.md=# security'
 case_ "docs/ and docker/"          '.areas == ["docker","docs"]' -- \
       'docs/x.md=x' 'docker/compose.yml=services: {}'
+
+# Incident-platform backlog #0-384: a change to what is stored calls the migration reviewer, whatever its lines say.
+echo "changed-paths: what is stored calls the migration reviewer"
+J=notification-service/src/main/java/n
+git checkout -q main
+cat > "$J/Stored.java" <<'EOJ'
+package n;
+
+@Entity
+@Table(name = "stored")
+public class Stored {
+
+    @Id
+    private UUID id;
+
+    @Column(name = "owner")
+    private String owner;
+
+    @Column(
+        name = "note",
+        nullable = false
+    )
+    private String note;
+
+    void touch() { }
+
+    public enum Type {
+        FIRST
+    }
+}
+EOJ
+printf 'package n;\n\npublic enum Level {\n    LOW,\n    HIGH\n}\n' > "$J/Level.java"
+printf 'package n;\n\n@jakarta.persistence.Converter(autoApply = true)\nclass Conv {\n    int a;\n}\n' > "$J/Conv.java"
+printf 'package n;\n\n@Embeddable\nclass Key {\n    int a;\n}\n' > "$J/Key.java"
+printf 'package n;\n\n@MappedSuperclass\nclass Base {\n    int a;\n}\n' > "$J/Base.java"
+printf 'package n;\n\n/**\n * Reads an @Entity and the enum Level of it.\n */\n// @Entity, or enum Level\n@EntityScan("n")\nclass Plain {\n    int enumerated;\n}\n' > "$J/Plain.java"
+git add -A && git -c user.email=t@t -c user.name=t commit -qm stored
+# stored_case <name> <file> <true | false: is the reviewer called> <sed expression, or "delete">
+stored_case() {
+    local name=$1 file=$2 want=$3 edit=$4 out got
+    git checkout -q -B feat/0-1-t main
+    if [ "$edit" = delete ]; then git rm -q "$file"
+    else sed "$edit" "$file" > "$WORK/edited" && cp "$WORK/edited" "$file"; fi
+    # An edit that matches nothing would read as "not called".
+    if git diff --quiet HEAD; then echo "::error::$name: the case changes nothing"; failures=$((failures+1)); return; fi
+    git -c user.email=t@t -c user.name=t commit -qam t
+    out=$(plugins/autopilot/scripts/changed-paths.sh main)
+    got=$(jq -n -r --arg f "$file" 'input | if (.dimensions | type) != "array" then "no answer"
+        else [(.dimensions | index("migration") != null), (.ruleFiles | index("migration") != null), (.details.entities == [$f])] | unique | join(",") end' <<<"$out")
+    if [ "$got" = "$want" ]; then echo "  ok: $name"; else echo "::error::$name: called=$got, expected $want"; failures=$((failures+1)); fi
+}
+stored_case "a field's type, its annotation unchanged"   "$J/Stored.java" true 's/private String owner/private UUID owner/'
+stored_case "a field's name, its annotation unchanged"   "$J/Stored.java" true 's/private UUID id;/private UUID key;/'
+stored_case "nullable inside a multi-line @Column"       "$J/Stored.java" true 's/nullable = false/nullable = true/'
+stored_case "a mapped field removed"                     "$J/Stored.java" true '/"owner"/d;/String owner/d'
+stored_case "a relation added"                           "$J/Stored.java" true 's/^    void touch.*/    @ManyToOne Stored parent;/'
+stored_case "a value added to an entity's own enum"      "$J/Stored.java" true 's/^        FIRST/        FIRST, SECOND/'
+stored_case "an entity that becomes a plain class"       "$J/Stored.java" true '/^@Entity/d;/^@Table/d;/enum Type/,/^    }/d'
+stored_case "an entity deleted"                          "$J/Stored.java" true delete
+stored_case "a value added to an enum of its own file"   "$J/Level.java"  true 's/HIGH/HIGH, TOP/'
+stored_case "a converter, its annotation qualified"      "$J/Conv.java"   true 's/int a/int b/'
+stored_case "an embeddable"                              "$J/Key.java"    true 's/int a/int b/'
+stored_case "a mapped superclass"                        "$J/Base.java"   true 's/int a/int b/'
+stored_case "a plain class, the words only in its comments" "$J/Plain.java" false 's/int enumerated/long enumerated/'
+case_ "an entity in the tests only → no migration" '.dimensions == [] and .details.entities == []' -- \
+      'notification-service/src/test/java/n/T.java=@Entity class T { }'
 
 echo "changed-paths: gate"
 case_ "queue is human-owned"       '.needsHuman and (.protectedTouched | index(".ai/plan/queue.md"))' -- \

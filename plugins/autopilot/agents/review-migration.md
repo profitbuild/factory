@@ -1,6 +1,6 @@
 ---
 name: review-migration
-description: Review of database migrations and entity changes — numbering, the schema validation at start, data safety, no superuser rights. Read-only; runs when a migration or entity changes.
+description: Review of database migrations and of entity and enum changes — numbering, the schema validation at start, data safety, no superuser rights. Read-only; runs when a migration, an entity or an enum changes.
 tools: Read, Grep, Glob, Bash
 model: claude-sonnet-5-5
 maxTurns: 40

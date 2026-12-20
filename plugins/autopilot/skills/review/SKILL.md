@@ -104,8 +104,9 @@ tree (a directory marketplace): its agents, the reviewers and the verifier among
 - For each review dimension the stack's profile adds (`.factory/autopilot.json` names the profile; its
   `plugins/autopilot/profiles/<profile>/profile.json` lists the `dimensions`, `migration` and `k8s` today): read the
   patterns that profile's `paths.sh` matches for that dimension, and if the changed files or the diff match one, add
-  that reviewer. Which patterns call which reviewer: `review-migration` for the migration files and the entity
-  annotations a diff adds or changes (`paths.sh`'s `migrations` and `entities`); `review-k8s` for the deployment
+  that reviewer. Which patterns call which reviewer: `review-migration` for the migration files and for
+  every changed main source file that maps what is stored (an entity, an embeddable, a mapped superclass, a converter)
+  or declares an enum, before the change or after it, whatever its changed lines say (`paths.sh`'s `migrations` and `entities`, backlog #0-384); `review-k8s` for the deployment
   manifests, the container files and the build files (its `k8s`); the same `dimensions` its `diff` mode prints. The autopilot's gate
   (`plugins/autopilot/scripts/changed-paths.sh`, which runs that `paths.sh` on a commit) decides the same way; this
   step reads the same patterns because the change here is not committed yet (backlog #0-348).

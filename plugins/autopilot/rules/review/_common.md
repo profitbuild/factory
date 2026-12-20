@@ -23,7 +23,7 @@ which must not set the rules it is judged by; one it cannot read leaves it witho
 | architecture | `review-architecture` | `architecture.md` — boundaries, decided patterns, ADRs; `factory.md` (`FAC-A`) when the diff touches an Owner-only path | always |
 | security | `review-security` | `security.md` — data isolation between customers, auth, secrets, injection; `factory.md` (`FAC-S`) when the diff touches an Owner-only path | always |
 | performance | `review-performance` | `performance.md` — hot paths, queries, message consumers, memory | always (may answer "not performance-sensitive") |
-| migration | `review-migration` | `migration.md` — database migrations | the stack's profile names this dimension, and the diff touches what its `paths.sh` matches for it (migrations, entities) |
+| migration | `review-migration` | `migration.md` — database migrations | the stack's profile names this dimension, and the diff touches what its `paths.sh` matches for it (migrations, entities, enums) |
 | k8s | `review-k8s` | `k8s.md` — container images, deployment manifests, build files | the stack's profile names this dimension, and the diff touches what its `paths.sh` matches for it |
 | docs | `review-docs` | `docs.md` — documentation tells the truth about the code | autopilot: always; manual `/autopilot:review`: only when asked (`6`) |
 
