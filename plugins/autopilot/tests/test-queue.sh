@@ -270,6 +270,16 @@ extra_item() {  # extra_item <n> <touches>: a ready item appended to BACKLOG.md 
     printf '\n### 0-%s. Item %s\n\n**Type:** bug · **Priority:** Low · **Status:** Open\n' "$1" "$1" >> BACKLOG.md
     printf '**Autopilot:** ready · **Risk:** low · **Complexity:** low · **Depends on:** —\n**Touches:** %s\n' "$2" >> BACKLOG.md
 }
+gqueue() {    # gqueue <group>:<item> ...   (rows in this order, the Group column second, as in a factory's queue; backlog #0-402)
+    { echo '# Execution queue'; echo; echo '<!-- queue:start -->'
+      echo '| # | Group | Item | Why here |'; echo '|---|---|---|---|'
+      n=0; for gi in "$@"; do n=$((n+1)); echo "| $n | ${gi%%:*} | #${gi#*:} | because |"; done
+      echo '<!-- queue:end -->'; } > .ai/plan/queue.md
+}
+human_item() {  # human_item <n> <type> <depends on> <touches>: a human-only item appended to BACKLOG.md (backlog #0-402)
+    printf '\n### 0-%s. Item %s\n\n**Type:** %s · **Priority:** Low · **Status:** Open\n' "$1" "$1" "$2" >> BACKLOG.md
+    printf '**Autopilot:** human-only · **Risk:** high · **Complexity:** low · **Depends on:** %s\n**Touches:** %s\n' "$3" "$4" >> BACKLOG.md
+}
 commit() { git add -A >/dev/null && git -c user.email=t@t -c user.name=t commit -q -m "${1:-x}" --allow-empty && git rev-parse HEAD; }
 CQ=plugins/autopilot/scripts/check-queue.sh
 NI=plugins/autopilot/scripts/next-item.sh
@@ -289,7 +299,21 @@ for _ in $(seq 20000); do echo "filler line of a long finished section"; done >>
 queue 0-9;                                 expect_jq "a long Details still reads the table" "$($CQ)" '.valid and .openRows == 0'
 mv BACKLOG-DONE.bak BACKLOG-DONE.md
 queue 0-7 0-3;                             expect_jq "shared next to others is fine" "$($CQ)" '.valid'
-queue 0-5;                                 expect_jq "human-only queued"             "$($CQ)" '(.valid | not) and (.errors | any(test("human-only")))'
+queue 0-5;                                 expect_jq "a human-only row is the owner's work: valid, no warning" "$($CQ)" '.valid and .openRows == 1 and .warnings == []'
+# One queue for the owner and the autopilot (backlog #0-402): a human-only row is not held to the autopilot's rules (a
+# design item, a protected path, a Touches naming another repository), but its dependencies are, both ways.
+human_item 40 design '—' 'factory (plugins/autopilot/scripts), ci (.github/workflows/ci.yml)'
+human_item 41 ci '#0-1' 'ci'
+printf '\n### 0-43. Item 43\n\n**Type:** bug · **Priority:** Low · **Status:** Open\n**Autopilot:** ready · **Risk:** low · **Complexity:** low · **Depends on:** #0-40\n**Touches:** incident-service\n' >> BACKLOG.md
+queue 0-40;                                expect_jq "human-only: design, a protected path, another repository: valid" "$($CQ)" '.valid and .warnings == []'
+queue 0-41;                                expect_jq "human-only: its dependency must still be queued" "$($CQ)" '(.valid | not) and (.errors | any(test("#0-41 depends on #0-1, which is neither done nor queued")))'
+queue 0-41 0-1;                            expect_jq "human-only: its dependency queued after it" "$($CQ)" '(.valid | not) and (.errors | any(test("#0-41 depends on #0-1, which is queued after it")))'
+queue 0-43 0-40;                           expect_jq "a dependency on a human-only row queued after: refused" "$($CQ)" '(.valid | not) and (.errors | any(test("#0-43 depends on #0-40, which is queued after it")))'
+queue 0-40 0-43;                           expect_jq "a ready item after the human-only row it needs" "$($CQ)" '.valid and .openRows == 2'
+gqueue 4a:0-40 4a:0-43 5:0-3;              expect_jq "a Group column: the items read, groups together" "$($CQ)" '.valid and .rows == 3 and .openRows == 3'
+gqueue 4a:0-40 5:0-3 4a:0-43;              expect_jq "a group split by another row: refused" "$($CQ)" '(.valid | not) and (.errors | any(test("group 4a is split: its rows \\(1, 3\\)")))'
+gqueue :0-1 :0-3;                          expect_jq "a Group column left empty: as without one" "$($CQ)" '.valid and .rows == 2'
+backlog proposed
 queue 0-6;                                 expect_jq "design item queued"            "$($CQ)" '(.valid | not) and (.errors | any(test("design item")))'
 queue 0-19;                                expect_jq "type with no branch prefix queued" "$($CQ)" '(.valid | not) and (.errors | any(test("type \\(Type: secruity\\) has no branch prefix")))'
 queue 0-99;                                expect_jq "unknown item"                  "$($CQ)" '(.valid | not) and (.errors | any(test("neither an open item")))'
@@ -363,6 +387,18 @@ expect_jq "a local branch is a lock too"        "$($NI "$base")" '.ok and .item 
 git branch -q -D refactor/0-3-left-over
 queue 0-9; base=$(commit q3)
 expect_jq "queue done: no fallback"             "$($NI "$base")" '.ok and .item == null and (.reason | test("plan-backlog"))'
+echo "one queue with the owner's rows (backlog #0-402)"
+backlog proposed; human_item 40 design '—' 'factory (plugins/autopilot/scripts)'
+printf '\n### 0-43. Item 43\n\n**Type:** bug · **Priority:** Low · **Status:** Open\n**Autopilot:** ready · **Risk:** low · **Complexity:** low · **Depends on:** #0-40\n**Touches:** incident-service\n' >> BACKLOG.md
+gqueue 4a:0-40 5:0-3; base=$(commit human-first)
+expect_jq "a human-only row is passed over: the next row starts" "$($NI "$base")" '.ok and .item == "#0-3" and .source == "queue" and .position == 2'
+queue 0-40 0-43 0-3; base=$(commit human-dependant)
+expect_jq "a row that needs a human-only item waits, and stops the queue" "$($NI "$base")" \
+    '.ok and .item == null and (.reason | test("#0-43 \\(row 2\\), cannot start: waits for #0-40")) and .skipped[0].item == "#0-43"'
+queue 0-40; base=$(commit human-only-left)
+expect_jq "only human-only rows left: nothing starts, and it says why" "$($NI "$base")" \
+    '.ok and .item == null and (.reason | test("the 1 not done are human-only"))'
+expect_jq "a human-only item named by the owner: not started" "$($NI "$base" 0-40)" '.ok and .item == null and (.reason | test("not ready"))'
 backlog ready; queue 0-3; base=$(commit followup)
 expect_jq "a ready follow-up of a done parent goes first" "$($NI "$base")" '.ok and .item == "#0-8" and .source == "follow-up" and .followUpOf == "0-9"'
 

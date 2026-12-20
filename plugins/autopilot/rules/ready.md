@@ -86,7 +86,8 @@ found in production; an item ready for the implementer still left the owner gues
 ## Not ready, on purpose
 
 Items of type `design` (until decided), anything the owner wants to do by hand to learn from, and
-`human-only` items such as repository settings (#0-113).
+`human-only` items such as repository settings (#0-113). A `human-only` item may still stand in the queue, in the
+owner's order (`planning.md`, "What may be queued"): the autopilot passes over it.
 
 `proposed` items: follow-ups the shipper created from an implementer's "Follow-up needed"
 (`planning.md`, "Follow-ups"). They are drafts written by an agent; they become `ready` like any other

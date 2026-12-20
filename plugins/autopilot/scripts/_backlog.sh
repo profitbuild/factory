@@ -38,7 +38,9 @@
 #   readied_items <before> <after>     → ["0-50", …]: the items whose section the change from <before> to <after>
 #                                        (two BACKLOG.md files) made or changed, and that are `ready` or `human-only`
 #                                        after it: the items a /autopilot:ready PR readied (backlog #0-220, audit-data.sh)
-#   queue_json     < queue.md          → {markers: bool, rows: [{index, pos, item, why}]}
+#   queue_json     < queue.md          → {markers: bool, rows: [{index, pos, item, why, group}]}: the columns by their
+#                                        header's names, so the optional `Group` column may stand anywhere (backlog
+#                                        #0-402); without a header, or without a Group column, as before (group "")
 #
 # Ids are bare ("0-25"), without "#". The order of an item is its row in the open-items table.
 # ============================================================
@@ -188,19 +190,33 @@ done_json() {
 }
 
 queue_json() {
+    # The header row names the columns (`#`, `Item`, `Why here`, and the optional `Group` of backlog #0-402): a queue
+    # without a Group column keeps its three, in the order it always had, which is also the default with no header.
     LC_ALL=C awk "$AWK_FIELDS"'
+        BEGIN { posC = 2; itemC = 3; whyC = 4; groupC = 0 }
         /<!-- queue:start -->/ { on = 1; seen++; next }
         /<!-- queue:end -->/   { on = 0; seen++; next }
         on && /^\|/ {
-            n = split($0, c, "|"); item = trim(c[3]); pos = trim(c[2])
-            if (item == "Item" || $0 ~ /^[|: -]+$/) next
-            id = ""; if (match(item, /0-[0-9]+/)) id = substr(item, RSTART, RLENGTH)
-            printf "Q\t%s\t%s\t%s\n", pos, id, trim(c[4])
+            n = split($0, c, "|")
+            if ($0 ~ /^[|: -]+$/) next
+            header = 0
+            for (i = 2; i < n; i++) if (trim(c[i]) == "Item") header = 1
+            if (header) {
+                for (i = 2; i < n; i++) {
+                    h = trim(c[i])
+                    if (h == "#") posC = i; else if (h == "Item") itemC = i
+                    else if (h == "Why here") whyC = i; else if (h == "Group") groupC = i
+                }
+                next
+            }
+            item = trim(c[itemC]); id = ""; if (match(item, /0-[0-9]+/)) id = substr(item, RSTART, RLENGTH)
+            printf "Q\t%s\t%s\t%s\t%s\n", trim(c[posC]), id, trim(c[whyC]), (groupC ? trim(c[groupC]) : "")
         }
         END { printf "M\t%d\n", seen }
     ' | jq -R -s '
         split("\n") | map(select(length > 0) | split("\t")) as $rows
         | { markers: (($rows | map(select(.[0] == "M")) | first | .[1] | tonumber) == 2),
             rows: ($rows | map(select(.[0] == "Q")) | to_entries
-                   | map({index: .key, pos: .value[1], item: .value[2], why: (.value[3] // "")})) }'
+                   | map({index: .key, pos: .value[1], item: .value[2], why: (.value[3] // ""),
+                          group: (.value[4] // "")})) }'
 }
