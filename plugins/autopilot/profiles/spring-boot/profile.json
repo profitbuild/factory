@@ -1,6 +1,6 @@
 {
   "name": "spring-boot",
-  "description": "A Maven multi-module Spring Boot product: the gate is `mvnw verify` of the modules a change reaches (Surefire and JaCoCo reports, `dependency:tree`), Flyway migrations and JPA entities call the migration reviewer, Kubernetes manifests, Dockerfiles and POMs the k8s reviewer.",
+  "description": "A Maven multi-module Spring Boot product: the gate is `mvnw verify` of the modules a change reaches (Surefire and JaCoCo reports, `dependency:tree`), Flyway migrations, JPA entities and enums call the migration reviewer, Kubernetes manifests, Dockerfiles and POMs the k8s reviewer.",
   "scripts": {
     "build": "build.sh",
     "paths": "paths.sh",
