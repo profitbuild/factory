@@ -13,8 +13,8 @@
 #      "details": {migrations, editedAppliedMigrations, entities, k8s, pomSupplyChainLines, deletedTests,
 #                  disabledTestsAdded, buildConfig}: what the reasons and dimensions rest on, for the record
 #                  (entities: the changed main source files that map or declare an enum)}
-# Moved from changed-paths.sh (the patterns, their reasons and their history unchanged), so that the core names no
-# stack; the workflow reads `dimensions` and `humanReasons`, not this profile's field names (ADR-0070).
+# Moved from changed-paths.sh (the patterns, their reasons and their history unchanged at the move; the migration
+# reviewer's trigger changed since, backlog #0-384), so that the core names no stack; the workflow reads `dimensions` and `humanReasons`, not this profile's field names (ADR-0070).
 # ============================================================
 set -uo pipefail
 . "$(dirname "$0")/lib.sh"
