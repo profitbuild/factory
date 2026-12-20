@@ -38,7 +38,7 @@
 #   readied_items <before> <after>     → ["0-50", …]: the items whose section the change from <before> to <after>
 #                                        (two BACKLOG.md files) made or changed, and that are `ready` or `human-only`
 #                                        after it: the items a /autopilot:ready PR readied (backlog #0-220, audit-data.sh)
-#   queue_json     < queue.md          → {markers: bool, rows: [{index, pos, item, why, group}]}: the columns by their
+#   queue_json     < queue.md          → {markers: bool, lateHeaders: [n], rows: [{index, pos, item, why, group}]}: the columns by their
 #                                        header's names, so the optional `Group` column may stand anywhere (backlog
 #                                        #0-402); without a header, or without a Group column, as before (group "")
 #
@@ -192,15 +192,20 @@ done_json() {
 queue_json() {
     # The header row names the columns (`#`, `Item`, `Why here`, and the optional `Group` of backlog #0-402): a queue
     # without a Group column keeps its three, in the order it always had, which is also the default with no header.
+    # Only the table's first row may be its header: a later row with an `Item` cell would change which column every row
+    # after it is read from, while the rendered table shows it as an ordinary row, so the owner would approve one order
+    # and the scripts read another (review round 1 of #0-402). Such a row is reported (H) and check-queue.sh refuses it.
     LC_ALL=C awk "$AWK_FIELDS"'
-        BEGIN { posC = 2; itemC = 3; whyC = 4; groupC = 0 }
+        BEGIN { posC = 2; itemC = 3; whyC = 4; groupC = 0; rows = 0 }
         /<!-- queue:start -->/ { on = 1; seen++; next }
         /<!-- queue:end -->/   { on = 0; seen++; next }
         on && /^\|/ {
             n = split($0, c, "|")
             if ($0 ~ /^[|: -]+$/) next
+            rows++
             header = 0
             for (i = 2; i < n; i++) if (trim(c[i]) == "Item") header = 1
+            if (header && rows > 1) { printf "H\t%d\n", rows; next }
             if (header) {
                 for (i = 2; i < n; i++) {
                     h = trim(c[i])
@@ -216,6 +221,7 @@ queue_json() {
     ' | jq -R -s '
         split("\n") | map(select(length > 0) | split("\t")) as $rows
         | { markers: (($rows | map(select(.[0] == "M")) | first | .[1] | tonumber) == 2),
+            lateHeaders: ($rows | map(select(.[0] == "H") | .[1] | tonumber)),
             rows: ($rows | map(select(.[0] == "Q")) | to_entries
                    | map({index: .key, pos: .value[1], item: .value[2], why: (.value[3] // ""),
                           group: (.value[4] // "")})) }'

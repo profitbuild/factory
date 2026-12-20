@@ -34,7 +34,7 @@ part the scripts read is the table between the markers; everything else is for t
 …
 
 ## Not queued
-- #0-N: <why: design not decided, human-only, waits for an ADR, too big — split proposed, …>
+- #0-N: <why: design not decided, waits for an ADR, too big — split proposed, …>
 
 ## Changes to BACKLOG.md in this proposal
 - #0-N: Touches added / Depends on #0-M added — <one line why>
@@ -70,7 +70,10 @@ Hard rule, checked by code: every `**Depends on:**` that is not done is queued *
 needs it. The order comes from the dependencies first, then from what matters most; **Touches never decides it**
 (below). A preference of the owner's that is no dependency ("this package after that one") is the order of the rows,
 not a `**Depends on:**`: a dependency says an item cannot start before another is done, and whoever shows the queue
-shows it as waiting. Then, in this order of weight:
+shows it as waiting. **The autopilot keeps the order of the rows it may take, and passes over a `human-only` row**: so
+only a `**Depends on:**` holds it back until the owner's item is done. Where it must not start before an item of the
+owner's (the owner's own plan comes first), that is a dependency, and it is written as one. Then, in this order of
+weight:
 
 (Outside the queue, in code: a ready follow-up of a done item, then a ready bug of Priority `High`, is taken **before**
 the next queue row, `next-item.sh`. The High-bug lane is the owner's, for a bug found while testing (ADR-0066 point 3,

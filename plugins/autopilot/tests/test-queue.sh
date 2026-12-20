@@ -313,6 +313,12 @@ queue 0-40 0-43;                           expect_jq "a ready item after the hum
 gqueue 4a:0-40 4a:0-43 5:0-3;              expect_jq "a Group column: the items read, groups together" "$($CQ)" '.valid and .rows == 3 and .openRows == 3'
 gqueue 4a:0-40 5:0-3 4a:0-43;              expect_jq "a group split by another row: refused" "$($CQ)" '(.valid | not) and (.errors | any(test("group 4a is split: its rows \\(1, 3\\)")))'
 gqueue :0-1 :0-3;                          expect_jq "a Group column left empty: as without one" "$($CQ)" '.valid and .rows == 2'
+# A second header row: it would remap the columns of every row after it, read as data by whoever reads the rendered
+# table (review round 1 of #0-402). Here it would make the scripts read #0-3 from the Why here column.
+gqueue 4a:0-40 4a:0-43; printf '| x | Item | why | #0-3 |\n' > "$WORK/late-header"
+awk -v f="$WORK/late-header" '/^\| 2 \|/ { while ((getline l < f) > 0) print l } { print }' .ai/plan/queue.md > "$WORK/q" && mv "$WORK/q" .ai/plan/queue.md
+expect_jq "a header row after the first: refused, the columns kept" "$($CQ)" \
+    '(.valid | not) and (.errors | any(test("row 3 of the table \\(its header is row 1\\) names a column Item"))) and .rows == 2'
 backlog proposed
 queue 0-6;                                 expect_jq "design item queued"            "$($CQ)" '(.valid | not) and (.errors | any(test("design item")))'
 queue 0-19;                                expect_jq "type with no branch prefix queued" "$($CQ)" '(.valid | not) and (.errors | any(test("type \\(Type: secruity\\) has no branch prefix")))'

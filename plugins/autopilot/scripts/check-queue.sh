@@ -12,7 +12,8 @@
 # where it belongs in the order; next-item.sh passes over it and never chooses it. Its Touches is a forecast nobody runs
 # on, so it is not read for errors (an item of the factory's own work names another repository there).
 # Errors (exit 1): markers missing; a row without an item id; an item that is neither open nor done; an
-# item twice; a row of a group (the optional Group column) apart from the group's other rows; a queued item that is
+# item twice; a row other than the table's first that names a column Item (only the header may); a row of a group (the
+# optional Group column) apart from the group's other rows; a queued item that is
 # not human-only and is of type design, or whose type has no branch prefix, or whose **Touches:** names a path of
 # .ai/rules/protected-paths.md; a dependency of any queued item that is neither done nor
 # queued before its dependant; a Touches that backlog_json cannot read (an unknown module, parentheses that do not
@@ -77,6 +78,7 @@ result=$(printf '%s' "$backlog" | jq --argjson 'done' "$done_ids" --argjson q "$
   | ($open | map(select(.it.autopilot != "human-only"))) as $auto
   | [
       (if $q.markers then empty else "the queue table must sit between <!-- queue:start --> and <!-- queue:end -->" end),
+      (($q.lateHeaders // [])[] | "row \(.) of the table (its header is row 1) names a column Item, as only the header may: the scripts would read the rows after it from other columns than the rendered table shows"),
       ($rows[] | select(.item == "") | "row \(.index + 1) (\(.pos)): no backlog item id"),
       ($rows | map(select(.item != "")) | group_by(.item)[] | select(length > 1) | "#\(.[0].item) is queued \(length) times"),
       ($rows | map(select(.group != "")) | group_by(.group)[]
