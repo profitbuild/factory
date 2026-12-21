@@ -36,6 +36,21 @@ expect 1 "no file at all" "X: no test file named" run_files X git --
 chmod -x "$WORK/test-c.sh"
 expect 1 "a file that cannot be run" "failed: test-c.sh" run_files X git -- "$WORK/test-c.sh"
 
+# At the same time (incident-platform backlog #0-413): files of 3 s and 2 s end in under 5 s (one after another they take
+# 5 or more; whole seconds are measured), and the output keeps the order given, though the second ends first.
+printf '#!/bin/sh\nsleep 3\necho "slow done"\n' >"$WORK/test-slow.sh"; printf '#!/bin/sh\nsleep 2\necho "fast done"\n' >"$WORK/test-fast.sh"
+chmod +x "$WORK/test-slow.sh" "$WORK/test-fast.sh"
+start=$(date +%s)
+out=$(PLUGIN_TEST_JOBS=2 run_files X git -- "$WORK/test-slow.sh" "$WORK/test-fast.sh" 2>&1); rc=$?
+took=$(( $(date +%s) - start ))
+if [ "$rc" -eq 0 ] && [ "$took" -lt 5 ] && [ "$(grep -o 'slow done\|fast done' <<<"$out" | tr '\n' ' ')" = "slow done fast done " ]
+then echo "  ok: the files run at once, their output in the order given"
+else echo "::error::at once: exit $rc, $took s: ${out//$'\n'/ | }"; failures=$((failures+1)); fi
+# shellcheck disable=SC2016 # $1 and $2 are the inner bash's arguments, not this script's
+expect 1 "a bound that is no number" "PLUGIN_TEST_JOBS must be a positive number" env PLUGIN_TEST_JOBS=0 bash -c '. "$1"; run_files X git -- "$2"' _ "$here/_run.sh" "$WORK/test-a.sh"
+# shellcheck disable=SC2016 # as above
+expect 0 "one at a time, bounded to 1" "X: all 2 test files passed." env PLUGIN_TEST_JOBS=1 bash -c '. "$1"; run_files X git -- "$2" "$3"' _ "$here/_run.sh" "$WORK/test-a.sh" "$WORK/test-fast.sh"
+
 echo "checks/run.sh: a check has a file of cases"
 mkdir -p "$WORK/p/checks" "$WORK/p/tests" "$WORK/bin"
 cp "$here/../checks/run.sh" "$WORK/p/checks/"; cp "$here/_run.sh" "$WORK/p/tests/"
