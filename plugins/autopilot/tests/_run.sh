@@ -68,7 +68,9 @@ run_files() {
             else "$file" </dev/null >"$out/$i.log" 2>&1 &
             fi
             child=$!
-            trap 'kill -TERM "$child" 2>/dev/null; exit 143' TERM
+            # It waits for the file it stopped: a child left unreaped would be a zombie under a PID 1 that reaps none
+            # (a CI job's container), still "alive" to `kill -0` (review round 1, CI of the second commit).
+            trap 'kill -TERM "$child" 2>/dev/null; wait "$child" 2>/dev/null; exit 143' TERM
             wait "$child"
             echo "$? $((SECONDS - start))" >"$out/$i.result"
         ) &
