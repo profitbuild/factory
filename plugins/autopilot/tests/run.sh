@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ============================================================
-# Every test of the plugin, one after another (incident-platform backlog #0-393): hooks/test-hooks.sh, and each
+# Every test of the plugin, at the same time (incident-platform backlog #0-393, #0-413; tests/_run.sh): hooks/test-hooks.sh, and each
 # test-*.sh and test-*.mjs of this directory, found by its name, so a new test needs no change of a workflow. Each runs to
 # its end, whatever another did; the last lines name the ones that failed. Exit 0: all passed; 1: one did not, or none
 # was found.

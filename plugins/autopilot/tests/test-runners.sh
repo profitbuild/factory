@@ -36,6 +36,47 @@ expect 1 "no file at all" "X: no test file named" run_files X git --
 chmod -x "$WORK/test-c.sh"
 expect 1 "a file that cannot be run" "failed: test-c.sh" run_files X git -- "$WORK/test-c.sh"
 
+# At the same time (incident-platform backlog #0-413), shown by the order of what the files write, not by a clock:
+# a file of two may start while the other runs, and with a bound of 1 never does. The output keeps the order given.
+M="$WORK/marks"
+printf '#!/bin/sh\necho "start slow" >>"%s"; sleep 1; echo "end slow" >>"%s"; echo "slow done"\n' "$M" "$M" >"$WORK/test-slow.sh"
+printf '#!/bin/sh\nsleep 0.3; echo "start fast" >>"%s"; echo "end fast" >>"%s"; echo "fast done"\n' "$M" "$M" >"$WORK/test-fast.sh"
+chmod +x "$WORK/test-slow.sh" "$WORK/test-fast.sh"
+# marks_say <name> <bound> <the marks wanted, one line> — runs both files under the bound and compares the marks.
+marks_say() {
+    local name=$1 bound=$2 want=$3 out rc got
+    : >"$M"
+    out=$(PLUGIN_TEST_JOBS=$bound run_files X git -- "$WORK/test-slow.sh" "$WORK/test-fast.sh" 2>&1); rc=$?
+    got=$(tr '\n' ' ' <"$M")
+    if [ "$rc" -eq 0 ] && [ "$got" = "$want" ] && [ "$(grep -o 'slow done\|fast done' <<<"$out" | tr '\n' ' ')" = "slow done fast done " ]
+    then echo "  ok: $name"
+    else echo "::error::$name: exit $rc, marks '$got', wanted '$want': ${out//$'\n'/ | }"; failures=$((failures+1)); fi
+}
+marks_say "the files run at once, their output in the order given" 2 "start slow start fast end fast end slow "
+marks_say "a bound of 1: one after another" 1 "start slow end slow start fast end fast "
+# shellcheck disable=SC2016 # $1 and $2 are the inner bash's arguments, not this script's
+expect 1 "a bound that is no number" "PLUGIN_TEST_JOBS must be a positive number" env PLUGIN_TEST_JOBS=0 bash -c '. "$1"; run_files X git -- "$2"' _ "$here/_run.sh" "$WORK/test-a.sh"
+# A file whose runner dies leaves no result: no pass, and no shell message about the missing file.
+# shellcheck disable=SC2016 # the stub's own $PPID: its runner
+printf '#!/bin/sh\nkill -9 $PPID\n' >"$WORK/test-dies.sh"; chmod +x "$WORK/test-dies.sh"
+expect 1 "a runner that died: exit 255" "failed: test-dies.sh (exit 255)" run_files X git -- "$WORK/test-dies.sh"
+out=$(run_files X git -- "$WORK/test-dies.sh" 2>&1)
+if grep -q 'No such file' <<<"$out"; then echo "::error::a runner that died: the shell's message leaked: ${out//$'\n'/ | }"; failures=$((failures+1))
+else echo "  ok: a runner that died: no shell message"; fi
+# Stopped before the end (review round 1 of #0-413): the file that hangs is named, what the others said is printed,
+# the hanging one is stopped, and the run fails.
+printf '#!/bin/sh\necho $$ >"%s"\necho "hanging"\nsleep 30\n' "$WORK/hang.pid" >"$WORK/test-hang.sh"; chmod +x "$WORK/test-hang.sh"
+rm -f "$WORK/hang.pid"
+bash -c '. "$1"; run_files X git -- "$2" "$3"' _ "$here/_run.sh" "$WORK/test-hang.sh" "$WORK/test-a.sh" >"$WORK/stopped" 2>&1 &
+runner=$!
+for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$WORK/hang.pid" ] && grep -q ran "$WORK/stopped" 2>/dev/null && break; sleep 0.3; done
+sleep 0.5; kill -TERM "$runner"; wait "$runner"; rc=$?
+hang=$(cat "$WORK/hang.pid" 2>/dev/null)
+if [ "$rc" -ne 0 ] && grep -q 'test-hang.sh: had not ended when the run was stopped' "$WORK/stopped" \
+    && grep -q '^hanging' "$WORK/stopped" && grep -q 'ran test-a.sh' "$WORK/stopped" && sleep 0.5 && ! kill -0 "$hang" 2>/dev/null
+then echo "  ok: stopped: the hanging file named and stopped, every output printed"
+else echo "::error::stopped: exit $rc, hang $hang alive: $(kill -0 "$hang" 2>/dev/null && echo yes || echo no): $(tr '\n' '|' <"$WORK/stopped")"; failures=$((failures+1)); kill "$hang" 2>/dev/null; fi
+
 echo "checks/run.sh: a check has a file of cases"
 mkdir -p "$WORK/p/checks" "$WORK/p/tests" "$WORK/bin"
 cp "$here/../checks/run.sh" "$WORK/p/checks/"; cp "$here/_run.sh" "$WORK/p/tests/"
