@@ -1,0 +1,106 @@
+# Security findings of the factory
+
+A log of what has been found about the factory's own security: its guards, what an agent can reach, what a run can
+leak, and how its security features are built (incident-platform backlog #0-417). Newest first.
+
+**What an entry holds.**
+- An id and a date: `SF-<yyyy>-<nn>`.
+- **Context:** what was being done when it was found, and by whom.
+- **Situation:** the threat as a scenario: who can act, with what input, and what they reach.
+- **Evidence:** the commands and their results, saying which part is measured and which only reasoned.
+- **Assessment:** the severity, what holds it today, and what does not.
+- **Decision and state:** the item that fixes it, "to be fixed by" until its pull requests merge and "fixed by" with
+  them; or "accepted" and why.
+
+**Rules.**
+- An entry is never removed. It is marked fixed or superseded, so the reasoning stays; a correction is written into the
+  entry, saying what was wrong.
+- **Disclosure.** This repository is public. A finding that would let someone get past a control goes in only with its
+  fix or after it; until then it lives in its backlog item, described without a recipe. A finding that does not (a
+  stall that fails closed, a control confirmed, a false alarm) may go in at once. No entry names a product's customer
+  data or a secret.
+- Written by the owner's sessions, in the pull request that finds or fixes the issue. Agents that propose entries are
+  later work.
+- A product's inventory of its controls (incident-platform's README, "Infrastructure Hardening") is their state; this
+  log is how they came to be.
+
+---
+
+## SF-2026-01: one long command stalls a guard until its timeout; first reported, wrongly, as a bypass
+
+- **Date:** 2026-12-21.
+- **State:** open, to be fixed by incident-platform backlog #0-416 (Medium).
+
+### Context
+The owner asked why a review round of a factory pull request waits about 8 minutes for CI (incident-platform backlog
+#0-413). The plugin's test files were timed one by one on Linux:
+- one case of `plugins/autopilot/hooks/test-hooks.sh` took 71 of its 95 s, the one of backlog #0-400, which hands
+  `git_path_unsafe` a command with one 70,000-character word;
+- the time was spent in the hooks' own code, not in the test.
+
+### Situation
+- **The guards.** Every Bash and file guard of the plugin is a `PreToolUse` command hook, one of the 21 entries of
+  `plugins/autopilot/hooks/hooks.json`. They keep an agent of the autopilot from writing protected paths, pushing,
+  reading secrets and the like.
+- **A guard can be made slow.** `shell_words` (`plugins/autopilot/hooks/_lib.sh`), which the Bash guards use to read a
+  command, walks it one character at a time. Its time grows with the square of the command's length.
+- **No entry sets a `timeout`**, so a guard runs for up to Claude Code's default of 10 minutes
+  ([hooks reference](https://code.claude.com/docs/en/hooks)).
+- **What holds when it runs out of time.** Every entry has `"onFailure": "block"`, so a guard that times out refuses
+  the call (incident-platform backlog #0-162, its ADR-0039). `checks/check-hook-entries.rb` fails an entry without it,
+  and `scripts/preflight.sh` refuses a Claude Code older than 2.1.295, which honours the field.
+- **So the threat is a stall, not a bypass.** An agent that writes one command some hundreds of kilobytes long holds
+  its run on that call for up to 10 minutes, and is then refused. It may do so by mistake, or led by text it did not
+  write (prompt injection). The same code makes CI slow.
+
+### Evidence
+- **The time grows with the square of the length.** Measured on Linux (`ubuntu:24.04`, bash 5) with `git_path_unsafe`
+  on one word:
+
+  | Characters | Time | Time with `LC_ALL=C` |
+  |---|---|---|
+  | 10,000 | 5.6 s | 4.6 s |
+  | 20,000 | 14.5 s | 11 s |
+  | 40,000 | 47 s | 31 s |
+  | 70,000 | 70 s | not measured |
+
+- **`onFailure: "block"` holds.** Measured on 2026-12-21 on Claude Code 2.1.353, in a scratch directory with
+  `claude -p`, Haiku and a settings file. The prompt was "touch ran-X"; the result is whether the file exists.
+
+  | Hook on Bash | File created | Meaning |
+  |---|---|---|
+  | `sleep 8; exit 2`, `timeout: 2` | yes | without the field, a hook that runs out of time lets the call run |
+  | the same and `"onFailure": "block"`, as every entry here has | no | with it, the call is blocked |
+  | `exit 2` at once | no | an ordinary refusal |
+  | none (the control) | yes | the test is valid |
+
+  `--allowedTools` is ignored in an untrusted directory: even the control was refused. The deciding run used
+  `--permission-mode bypassPermissions`, under which `PreToolUse` hooks still run.
+- **Not measured:**
+  - the length that reaches 10 minutes: about 150 to 200 KB, extrapolated;
+  - the behaviour on the Claude Code that incident-platform's devcontainer pins (2.1.328). It is above 2.1.295, so it
+    honours the field by the preflight's account.
+
+### The false alarm
+This was first reported to the owner, and drafted as a High item, as a bypass of every guard. The search that should
+have shown `onFailure` on the entries never ran:
+- zsh aborts a whole command on a glob that matches nothing (`profiles/*/hooks.json` here);
+- its empty output was read as "no entry sets it";
+- "42 entries" counted the lines with `"command"`, two per entry.
+
+The security review of the item and of this log (incident-platform backlog #0-417, round 1) caught it from the code
+before anything shipped. The lesson for whoever reports a gap: read the control's code and its check before
+announcing the gap, and treat a search's empty result as an answer only when the search's exit says it ran.
+
+### Assessment
+- **Medium, availability.** One call of a run is stalled for up to 10 minutes, then refused. No guard is bypassed:
+  ADR-0039's `onFailure: "block"` holds, and was confirmed above.
+- **What holds today:** every guard fails closed; the autopilot runs under the owner's watch until incident-platform
+  backlog #0-116.
+- **What does not:** nothing bounds how long one guard may take short of 10 minutes.
+
+### Decision
+Incident-platform backlog #0-416:
+- a bound on the command's length, refused at once;
+- a linear `shell_words`;
+- an explicit `timeout` on every entry, checked, with `"onFailure": "block"` kept.
