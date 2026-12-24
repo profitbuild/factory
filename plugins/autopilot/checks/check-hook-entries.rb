@@ -9,7 +9,9 @@
 # into exit 2 (#0-162 PR 1, the fail-closed table of plugins/autopilot/hooks/test-hooks.sh); a hook that never starts
 # sees nothing, and only Claude Code's `"onFailure": "block"` on the entry stops the call then (v2.1.295 or later; the
 # plugin's hooks.json too, spike 4a.0 of #0-346). This checks:
-#   1. every entry of hooks.json is a `command` hook with `onFailure: "block"`, not in the background (`async`,
+#   1. every entry of hooks.json is a `command` hook with `onFailure: "block"` and a `timeout` of its own, at most
+#      MAX_TIMEOUT seconds (backlog #0-416: the default is 10 minutes, and a guard that a long command
+#      slows holds the call that long before onFailure refuses it), not in the background (`async`,
 #      `asyncRewake`), its command `"${CLAUDE_PLUGIN_ROOT}"/hooks/<name>.sh [arguments without shell syntax]`, an
 #      executable file there with a row in test-hooks.sh's FAILS_CLOSED table;
 #   2. neither settings file carries a `hooks` block (a hook outside the plugin) or `disableAllHooks`; settings.json
@@ -61,6 +63,9 @@ require_relative 'annotation'
 # Every file is read as UTF-8, whatever the locale: without one (a bare container) Ruby reads US-ASCII and a
 # non-ASCII character in test-hooks.sh would end the check in an exception, not a finding.
 
+# The longest a guard may take before onFailure refuses its call, in seconds (backlog #0-416): the secret scan of a
+# push is the slowest guard, and its entry asks 120.
+MAX_TIMEOUT = 120
 ROOT = File.expand_path(ARGV[0] || '.')
 PLUGIN = File.join(ROOT, 'plugins', 'autopilot')
 HOOKS_DIR = File.join(PLUGIN, 'hooks')
@@ -196,6 +201,10 @@ def check_hooks(where, hooks, rows)
         fail!("#{at} is a #{entry['type'].inspect} hook: only command hooks, which onFailure applies to") unless entry['type'] == 'command'
         unless entry['onFailure'] == 'block'
           fail!("#{at} has no \"onFailure\": \"block\" (#{entry['onFailure'].inspect}): a hook that cannot start or times out would let the call through")
+        end
+        t = entry['timeout']
+        unless t.is_a?(Integer) && t.between?(1, MAX_TIMEOUT)
+          fail!("#{at} has no \"timeout\" of 1 to #{MAX_TIMEOUT} seconds (#{t.inspect}): Claude Code's default of 10 minutes would hold the call that long (backlog #0-416)")
         end
         %w[async asyncRewake].each do |k|
           fail!("#{at} sets #{k}: onFailure does not apply to a hook in the background, so the call never waits for it") if entry.key?(k)

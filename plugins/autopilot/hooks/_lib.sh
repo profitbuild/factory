@@ -164,8 +164,25 @@ require_in_repo() {
 # newline), so that what it returns is the words of exactly one command. Bash 3.2 compatible.
 # Fixed (backlog #0-132): it printed its refusal after the words it had already printed, with status 1, and a
 # shim told a refusal from a failure by the text; the words are now kept until the end.
+# The longest command the guards read, in bytes (backlog #0-416). shell_words and redirect_unsafe walk a
+# command one character at a time, and bash's `${s:$i:1}` counts from the start of the string each time, so their time
+# grows with the square of the length: 20,000 bytes took 13 s on Linux, 70,000 took 70 s. A hook that runs out of time
+# blocks the call (`onFailure: "block"`, ADR-0039), so a long command only stalls a run, but for
+# up to the hook's timeout. A cheap check of the length before the expensive reading (OWASP's order) keeps every guard
+# to a few seconds; no command an agent is told to run comes near it, and long text goes through a file.
+COMMAND_MAX_BYTES=8192
+
+# command_too_long <command> — 0 and the reason when the command is longer than COMMAND_MAX_BYTES; 1 when it is not.
+command_too_long() {
+    local LC_ALL=C
+    [ "${#1}" -gt "$COMMAND_MAX_BYTES" ] || return 1
+    echo "the command is ${#1} bytes, longer than the $COMMAND_MAX_BYTES the guards read (backlog #0-416): write long text to a file and pass the file (git commit -F <file>, gh pr create --body-file <file>)"
+}
+
 shell_words() {
-    local s=$1 i=0 n c q="" tok="" have=0 glob=0 nl=$'\n' out=""
+    local s=$1 i=0 n c q="" tok="" have=0 glob=0 nl=$'\n' out="" long
+    # A refusal, as for any form it does not read (status 3 and its reason): before the walk, which is the slow part.
+    if long=$(command_too_long "$s"); then echo "$long"; return 3; fi
     n=${#s}
     while [ "$i" -lt "$n" ]; do
         c=${s:$i:1}
@@ -586,6 +603,9 @@ lower_ascii() {
 git_path_unsafe() {
     local cmd=$1 words rc w sub="" i=0 n opts=1 path part why plain tab prog rest
     local -a list=()
+    # Refused with its reason before shell_words (backlog #0-416): it would refuse it too, and this check would then
+    # read the command's parts one by one.
+    command_too_long "$cmd" && return 0
     tab=$(printf '\t')
     words=$(shell_words "$cmd"); rc=$?
     if [ "$rc" -eq 3 ]; then
@@ -741,6 +761,8 @@ git_path_unsafe() {
 # comment, a heredoc: both need a newline to end) the guard refuses before them, as a command over lines.
 redirect_unsafe() {
     local s=$1 i=0 n c q="" rest t name flat
+    # Refused with its reason before the walk below (backlog #0-416).
+    command_too_long "$s" && return 0
     n=${#s}
     # ANSI-C and locale quoting (`$'..'`, `$".."`) are refused outright: inside them `\'` does not end the quote and
     # `\x67` is a `g`, so neither this scanner nor a text pattern reads what bash runs (`$'--output=plu\x67ins/..'`;

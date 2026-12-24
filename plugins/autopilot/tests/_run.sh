@@ -16,8 +16,11 @@
 # processes are short.
 #
 # Stopped before the end (a signal: CI's timeout or cancel, Ctrl-C), it stops the files still running (each file's
-# runner passes the TERM on to its file; what a file started itself is the file's to stop), and prints what every file said so far, naming the ones that had not
-# ended: one that hangs is named, not lost with its log (review round 1 of #0-413).
+# runner passes the TERM on to its file; what a file started itself is the file's to stop), and prints what every file
+# said so far, naming the ones that had not ended: one that hangs is named, not lost with its log (review round 1 of
+# #0-413). It then ends the caller's shell, 130 for an INT and 143 for a TERM, without the caller's own INT or TERM
+# trap: a caller does nothing after run_files that a stopped run should still do (backlog #0-416, review round 2 of
+# #0-413).
 #
 # Returns 0 when all passed; 1 when one did not, a tool is missing, or a file does not exist (a pattern nothing matched
 # arrives as itself); all of these are known before any file starts. A file whose runner left no result (it died) is
@@ -56,7 +59,9 @@ run_files() {
     # substitution `trap -p` shows the caller's, and setting it again there would run it when that subshell ends.
     prev_traps=$(trap -p INT TERM)
     # shellcheck disable=SC2064 # expanded now on purpose: this call's directory and files
-    trap "_run_files_stop $(printf '%q ' "$out" "$@")" INT TERM
+    trap "_run_files_stop 130 $(printf '%q ' "$out" "$@")" INT
+    # shellcheck disable=SC2064 # as above
+    trap "_run_files_stop 143 $(printf '%q ' "$out" "$@")" TERM
     i=0
     for file in "$@"; do
         while [ "$(jobs -rp | wc -l)" -ge "$jobs_max" ]; do sleep 0.2; done
@@ -100,15 +105,15 @@ run_files() {
     echo "$what: all $ran test files passed."
 }
 
-# _run_files_stop <directory> <file>... — a signal stopped the run: the files still running are stopped (each runner
-# passes the TERM on), what each said is printed, and the run ends in failure.
+# _run_files_stop <exit status> <directory> <file>... — a signal stopped the run: the files still running are stopped
+# (each runner passes the TERM on), what each said is printed, and the run ends in failure with the signal's status.
 _run_files_stop() {
-    local out=$1 pid
-    shift
+    local status=$1 out=$2 pid
+    shift 2
     for pid in $(jobs -p); do kill -TERM "$pid" 2>/dev/null; done
     wait 2>/dev/null
     _run_files_report "$out" "$@"
     echo "::error::the run was stopped before every file had ended"
     rm -rf "$out"
-    exit 130
+    exit "$status"
 }

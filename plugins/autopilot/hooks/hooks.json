@@ -8,67 +8,80 @@
           {
             "type": "command",
             "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/factory-ops-bash.sh --agent autopilot:factory-ops",
-            "onFailure": "block"
+            "onFailure": "block",
+            "timeout": 30
           },
           {
             "type": "command",
             "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/foreground-bash.sh --agent autopilot:implementer,autopilot:implementer-light",
-            "onFailure": "block"
+            "onFailure": "block",
+            "timeout": 30
           },
           {
             "type": "command",
             "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/guard-factory-scripts.sh",
-            "onFailure": "block"
+            "onFailure": "block",
+            "timeout": 30
           },
           {
             "type": "command",
             "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/guard-git-push.sh",
-            "onFailure": "block"
+            "onFailure": "block",
+            "timeout": 120
           },
           {
             "type": "command",
             "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/guard-protected-bash.sh",
-            "onFailure": "block"
+            "onFailure": "block",
+            "timeout": 30
           },
           {
             "type": "command",
             "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/guard-tests.sh",
-            "onFailure": "block"
+            "onFailure": "block",
+            "timeout": 30
           },
           {
             "type": "command",
             "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/profile-hook.sh Bash",
-            "onFailure": "block"
+            "onFailure": "block",
+            "timeout": 30
           },
           {
             "type": "command",
             "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/isolation-probe.sh",
-            "onFailure": "block"
+            "onFailure": "block",
+            "timeout": 30
           },
           {
             "type": "command",
             "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/readonly-bash.sh --agent autopilot:acceptance-reviewer,autopilot:defect-seeder,autopilot:planner,autopilot:ready-checker,autopilot:review-architecture,autopilot:review-docs,autopilot:review-general,autopilot:review-k8s,autopilot:review-migration,autopilot:review-performance,autopilot:review-security",
-            "onFailure": "block"
+            "onFailure": "block",
+            "timeout": 30
           },
           {
             "type": "command",
             "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/readonly-bash.sh --agent autopilot:architect --architect",
-            "onFailure": "block"
+            "onFailure": "block",
+            "timeout": 30
           },
           {
             "type": "command",
             "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/readonly-bash.sh --agent autopilot:audit-pipeline,autopilot:audit-reviewers --gh-read",
-            "onFailure": "block"
+            "onFailure": "block",
+            "timeout": 30
           },
           {
             "type": "command",
             "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/readonly-bash.sh --agent autopilot:picker --picker",
-            "onFailure": "block"
+            "onFailure": "block",
+            "timeout": 30
           },
           {
             "type": "command",
             "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/plugin-probe.sh",
-            "onFailure": "block"
+            "onFailure": "block",
+            "timeout": 30
           }
         ]
       },
@@ -78,32 +91,38 @@
           {
             "type": "command",
             "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/profile-hook.sh Edit",
-            "onFailure": "block"
+            "onFailure": "block",
+            "timeout": 30
           },
           {
             "type": "command",
             "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/guard-write-in-repo.sh",
-            "onFailure": "block"
+            "onFailure": "block",
+            "timeout": 30
           },
           {
             "type": "command",
             "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/write-scope.sh --agent autopilot:architect .ai/decisions/ .ai/work/",
-            "onFailure": "block"
+            "onFailure": "block",
+            "timeout": 30
           },
           {
             "type": "command",
             "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/write-scope.sh --agent autopilot:audit-synthesis .ai/audit/",
-            "onFailure": "block"
+            "onFailure": "block",
+            "timeout": 30
           },
           {
             "type": "command",
             "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/write-scope.sh --agent autopilot:defect-seeder --seed",
-            "onFailure": "block"
+            "onFailure": "block",
+            "timeout": 30
           },
           {
             "type": "command",
             "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/write-scope.sh --agent autopilot:planner .ai/plan/ BACKLOG.md",
-            "onFailure": "block"
+            "onFailure": "block",
+            "timeout": 30
           }
         ]
       },
@@ -113,7 +132,8 @@
           {
             "type": "command",
             "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/read-scope.sh --agent autopilot:verifier --name 'gate-r*.json' --name 'dependency-tree-r*.txt' .ai/runs/",
-            "onFailure": "block"
+            "onFailure": "block",
+            "timeout": 30
           }
         ]
       },
@@ -123,7 +143,8 @@
           {
             "type": "command",
             "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/webfetch-allowlist.sh",
-            "onFailure": "block"
+            "onFailure": "block",
+            "timeout": 30
           }
         ]
       }

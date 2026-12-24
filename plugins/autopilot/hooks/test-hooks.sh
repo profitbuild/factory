@@ -1464,14 +1464,41 @@ else echo "::error::the marker's refusal: exit $rc, $out"; failures=$((failures+
 echo "a here-string bash cannot write refuses the call (backlog #0-400)"
 # Bash writes a here-string over a pipe's size (64 KiB in bash 5; any size in 3.2) to a temporary file; when it cannot
 # (a full disk, a read-only /tmp), the loop it feeds runs no line and ends in 1. A file-size limit of 0 makes that
-# happen on any system: SIGXFSZ ignored, the write fails as on a full disk.
-pad=$(head -c 70000 /dev/zero | tr '\0' a)
-for cmd in "git rm plugins/$pad" "git rm \"\$HOME\" ; git rm plugins/$pad"; do
-    # shellcheck disable=SC2016 # the inner script's own $1 and $2, given below
-    why=$(bash -c 'trap "" XFSZ; ulimit -f 0; . "$1" && git_path_unsafe "$2"' _ "$HOOKS/_lib.sh" "$cmd" 2>/dev/null); rc=$?
-    if [ "$rc" -eq 2 ]; then echo "  ok: git_path_unsafe refuses a command it could not read: ${cmd:0:24}…"
-    else echo "::error::git_path_unsafe on an unwritable here-string: exit $rc ($why), not 2"; failures=$((failures+1)); fi
-done
+# happen on any system: SIGXFSZ ignored, the write fails as on a full disk. Since backlog #0-416 no command over
+# COMMAND_MAX_BYTES reaches these loops, so on bash 5 no here-string of them is ever over a pipe's size: there the
+# 70,000-byte commands of this case are refused by their length, at once, and the case of the here-string runs on bash
+# 3.2 (macOS), with a short command. Before #0-416 this case alone took 71 of this file's 95 s.
+if [ "${BASH_VERSINFO[0]}" -lt 4 ]; then
+    for cmd in 'git rm plugins/x' 'git rm "$HOME" ; git rm plugins/x'; do
+        # shellcheck disable=SC2016 # the inner script's own $1 and $2, given below
+        why=$(bash -c 'trap "" XFSZ; ulimit -f 0; . "$1" && git_path_unsafe "$2"' _ "$HOOKS/_lib.sh" "$cmd" 2>/dev/null); rc=$?
+        if [ "$rc" -eq 2 ]; then echo "  ok: git_path_unsafe refuses a command it could not read: $cmd"
+        else echo "::error::git_path_unsafe on an unwritable here-string: exit $rc ($why), not 2"; failures=$((failures+1)); fi
+    done
+else
+    pad=$(head -c 70000 /dev/zero | tr '\0' a)
+    for cmd in "git rm plugins/$pad" "git rm \"\$HOME\" ; git rm plugins/$pad"; do
+        # shellcheck disable=SC2016 # the inner script's own $1 and $2, given below
+        why=$(bash -c 'trap "" XFSZ; ulimit -f 0; . "$1" && git_path_unsafe "$2"' _ "$HOOKS/_lib.sh" "$cmd" 2>/dev/null); rc=$?
+        if [ "$rc" -eq 0 ] && [[ $why == *"longer than the 8192 the guards read"* ]]; then echo "  ok: git_path_unsafe refuses a command over the bound by its length: ${cmd:0:24}…"
+        else echo "::error::git_path_unsafe on a 70,000-byte command: exit $rc ($why), not a refusal by its length"; failures=$((failures+1)); fi
+    done
+fi
+
+echo "a command longer than the guards read (backlog #0-416)"
+# Every Bash guard that reads a command's words refuses one over COMMAND_MAX_BYTES before it walks it: walking is
+# quadratic, and a guard that a long command keeps busy holds the call until its timeout.
+at_bound=$(printf 'echo %s' "$(head -c 8187 /dev/zero | tr '\0' a)")
+over=$(printf 'echo %s' "$(head -c 8188 /dev/zero | tr '\0' a)")
+expect 0 "a command of exactly the bound: read"           "$P" -- "$(bash_call "$at_bound")"
+expect 2 "a command one byte over the bound: refused"     "$P" -- "$(bash_call "$over")"
+refusal_says "the refusal says how to pass long text" "write long text to a file and pass the file" "$over"
+expect 2 "a long git grep: the reviewers' guard refuses"  "$R" -- "$(bash_call "git grep -n -e $(head -c 9000 /dev/zero | tr '\0' a) -- .")"
+long_lines=$(printf 'git commit -m "a\n%s"' "$(head -c 9000 /dev/zero | tr '\0' a)")
+expect 2 "a long command over several lines: refused"     "$P" -- "$(bash_call "$long_lines")"
+# Bytes, not characters: 3,000 two-byte characters are 6,000 bytes, under the bound, and 5,000 are 10,000, over it.
+expect 0 "the bound counts bytes: under it"               "$P" -- "$(bash_call "echo $(for _ in $(seq 3000); do printf 'é'; done)")"
+expect 2 "the bound counts bytes: over it"                "$P" -- "$(bash_call "echo $(for _ in $(seq 5000); do printf 'é'; done)")"
 # profile-hook.sh's loop over its list gets the same `|| block`, with no case here: on bash 5 the list, a few names, goes
 # over a pipe, and on bash 3.2 the hook's earlier here-strings fail first and refuse the call (tried 2026-12-14).
 

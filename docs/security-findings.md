@@ -29,7 +29,8 @@ leak, and how its security features are built (incident-platform backlog #0-417)
 ## SF-2026-01: one long command stalls a guard until its timeout; first reported, wrongly, as a bypass
 
 - **Date:** 2026-12-21.
-- **State:** open, to be fixed by incident-platform backlog #0-416 (Medium).
+- **State:** fixed by incident-platform backlog #0-416 (Medium), in the pull request that adds this line; the product's
+  pin follows.
 
 ### Context
 The owner asked why a review round of a factory pull request waits about 8 minutes for CI (incident-platform backlog
@@ -104,3 +105,21 @@ Incident-platform backlog #0-416:
 - a bound on the command's length, refused at once;
 - a linear `shell_words`;
 - an explicit `timeout` on every entry, checked, with `"onFailure": "block"` kept.
+
+### Fix (2026-12-25)
+- **A bound before the reading.** `hooks/_lib.sh` refuses a command longer than 8,192 bytes before `shell_words`,
+  `redirect_unsafe` or `git_path_unsafe` walk it (`command_too_long`), and says how to pass long text: through a file.
+  The bound counts bytes. No command an agent is told to run comes near it.
+- **A timeout on every entry.** 30 s, and 120 s for the push guard, which runs the secret scan. `"onFailure": "block"`
+  stays. `checks/check-hook-entries.rb` fails an entry without a timeout of 1 to 120 s.
+- **The tokenizer stays as it is.** A linear `shell_words` in bash 3.2 was tried and rejected. A prototype that reads
+  runs of plain characters with one regular expression made one long word cheap (200,000 bytes in 0.03 s), but many
+  short words stayed quadratic (17,500 words, 70 KB, in 33 s). A tokenizer in another language would be a second
+  implementation of the guards' reading. The bound makes the walk short instead (OWASP: bound the input before the
+  expensive parse).
+- **Measured after the fix**, on Linux with 4 CPUs:
+  - `test-hooks.sh` takes 36 to 44 s, against 95 s before;
+  - the plugin's whole suite takes 44 s, against 107 s.
+  - The case of backlog #0-400 now runs its here-string on bash 3.2, the only bash where a command under the bound
+    still goes through a temporary file. On bash 5 its 70,000-byte commands are refused by their length.
+
