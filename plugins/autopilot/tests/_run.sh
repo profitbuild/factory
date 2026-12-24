@@ -21,6 +21,8 @@
 # #0-413). It then ends the caller's shell, 130 for an INT and 143 for a TERM, without the caller's own INT or TERM
 # trap: a caller does nothing after run_files that a stopped run should still do (backlog #0-416, review round 2 of
 # #0-413).
+# Only the TERM is tested (test-runners.sh): a non-interactive bash starts a job in the background with SIGINT ignored,
+# so a test cannot send its INT to a runner it starts.
 #
 # Returns 0 when all passed; 1 when one did not, a tool is missing, or a file does not exist (a pattern nothing matched
 # arrives as itself); all of these are known before any file starts. A file whose runner left no result (it died) is

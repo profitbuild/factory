@@ -152,18 +152,6 @@ require_in_repo() {
     block "this agent may ${SCOPE_VERB:-write} only under: $* (tried $rel)"
 }
 
-# shell_words <command> — splits a command into words the way bash would, one per line, quotes and
-# backslashes removed; a word holding an unquoted glob character is prefixed with a tab. Three answers, by its
-# exit status alone (backlog #0-132): 0 and the words; 3 and the reason it refuses, nothing else; any other status,
-# it failed. It refuses what bash would expand into words it does not show: `$` (variables,
-# command substitution, $'..' quoting) outside single quotes, an unquoted `{` (brace expansion), an
-# unterminated quote, a line continuation (bash drops a backslash-newline, so the words it runs differ), an unquoted
-# `#` that begins a word (a comment: bash reads none of the rest of its line, while a quote in it would turn the
-# reading here of every line after it; review round 2 of #0-372 b2, sec-6c1e);
-# and for an unquoted command separator or redirect (`;` `&` `|` `(` `)` `<` `>`, a
-# newline), so that what it returns is the words of exactly one command. Bash 3.2 compatible.
-# Fixed (backlog #0-132): it printed its refusal after the words it had already printed, with status 1, and a
-# shim told a refusal from a failure by the text; the words are now kept until the end.
 # The longest command the guards read, in bytes (backlog #0-416). shell_words and redirect_unsafe walk a
 # command one character at a time, and bash's `${s:$i:1}` counts from the start of the string each time, so their time
 # grows with the square of the length: 20,000 bytes took 13 s on Linux, 70,000 took 70 s. A hook that runs out of time
@@ -179,6 +167,18 @@ command_too_long() {
     echo "the command is ${#1} bytes, longer than the $COMMAND_MAX_BYTES the guards read (backlog #0-416): write long text to a file and pass the file (git commit -F <file>, gh pr create --body-file <file>)"
 }
 
+# shell_words <command> — splits a command into words the way bash would, one per line, quotes and
+# backslashes removed; a word holding an unquoted glob character is prefixed with a tab. Three answers, by its
+# exit status alone (backlog #0-132): 0 and the words; 3 and the reason it refuses, nothing else; any other status,
+# it failed. It refuses what bash would expand into words it does not show: `$` (variables,
+# command substitution, $'..' quoting) outside single quotes, an unquoted `{` (brace expansion), an
+# unterminated quote, a line continuation (bash drops a backslash-newline, so the words it runs differ), an unquoted
+# `#` that begins a word (a comment: bash reads none of the rest of its line, while a quote in it would turn the
+# reading here of every line after it; review round 2 of #0-372 b2, sec-6c1e);
+# and for an unquoted command separator or redirect (`;` `&` `|` `(` `)` `<` `>`, a
+# newline), so that what it returns is the words of exactly one command. Bash 3.2 compatible.
+# Fixed (backlog #0-132): it printed its refusal after the words it had already printed, with status 1, and a
+# shim told a refusal from a failure by the text; the words are now kept until the end.
 shell_words() {
     local s=$1 i=0 n c q="" tok="" have=0 glob=0 nl=$'\n' out="" long
     # A refusal, as for any form it does not read (status 3 and its reason): before the walk, which is the slow part.

@@ -1462,13 +1462,14 @@ if [ "$rc" -eq 2 ] && [[ $out != *"WebSearch"* ]]; then echo "  ok: ... and with
 else echo "::error::the marker's refusal: exit $rc, $out"; failures=$((failures+1)); fi
 
 echo "a here-string bash cannot write refuses the call (backlog #0-400)"
-# Bash writes a here-string over a pipe's size (64 KiB in bash 5; any size in 3.2) to a temporary file; when it cannot
+# Bash writes a here-string to a temporary file: any size before 5.1, and from 5.1 one over a pipe's size (64 KiB on
+# Linux; NEWS of bash 5.1, item c). When it cannot
 # (a full disk, a read-only /tmp), the loop it feeds runs no line and ends in 1. A file-size limit of 0 makes that
 # happen on any system: SIGXFSZ ignored, the write fails as on a full disk. Since backlog #0-416 no command over
-# COMMAND_MAX_BYTES reaches these loops, so on bash 5 no here-string of them is ever over a pipe's size: there the
-# 70,000-byte commands of this case are refused by their length, at once, and the case of the here-string runs on bash
-# 3.2 (macOS), with a short command. Before #0-416 this case alone took 71 of this file's 95 s.
-if [ "${BASH_VERSINFO[0]}" -lt 4 ]; then
+# COMMAND_MAX_BYTES reaches these loops, so from bash 5.1 no here-string of them is ever over a pipe's size: there the
+# 70,000-byte commands of this case are refused by their length, at once, and the case of the here-string runs on an
+# older bash (3.2 on macOS), with a short command. Before #0-416 this case alone took 71 of this file's 95 s.
+if [ "${BASH_VERSINFO[0]}" -lt 5 ] || { [ "${BASH_VERSINFO[0]}" -eq 5 ] && [ "${BASH_VERSINFO[1]}" -lt 1 ]; }; then
     for cmd in 'git rm plugins/x' 'git rm "$HOME" ; git rm plugins/x'; do
         # shellcheck disable=SC2016 # the inner script's own $1 and $2, given below
         why=$(bash -c 'trap "" XFSZ; ulimit -f 0; . "$1" && git_path_unsafe "$2"' _ "$HOOKS/_lib.sh" "$cmd" 2>/dev/null); rc=$?
@@ -1496,9 +1497,11 @@ refusal_says "the refusal says how to pass long text" "write long text to a file
 expect 2 "a long git grep: the reviewers' guard refuses"  "$R" -- "$(bash_call "git grep -n -e $(head -c 9000 /dev/zero | tr '\0' a) -- .")"
 long_lines=$(printf 'git commit -m "a\n%s"' "$(head -c 9000 /dev/zero | tr '\0' a)")
 expect 2 "a long command over several lines: refused"     "$P" -- "$(bash_call "$long_lines")"
-# Bytes, not characters: 3,000 two-byte characters are 6,000 bytes, under the bound, and 5,000 are 10,000, over it.
-expect 0 "the bound counts bytes: under it"               "$P" -- "$(bash_call "echo $(for _ in $(seq 3000); do printf 'é'; done)")"
-expect 2 "the bound counts bytes: over it"                "$P" -- "$(bash_call "echo $(for _ in $(seq 5000); do printf 'é'; done)")"
+# Bytes, not characters: 3,000 two-byte characters are 6,000 bytes, under the bound, and 5,000 are 10,000, over it. In
+# a UTF-8 locale, where bash counts the 5,000 as characters, so the case shows that the bound counts bytes all the same
+# (the review of #0-416, round 1: in the C locale both counts are the same, and the case proved nothing).
+expect 0 "the bound counts bytes: under it"               env LC_ALL=C.UTF-8 "$P" -- "$(bash_call "echo $(for _ in $(seq 3000); do printf 'é'; done)")"
+expect 2 "the bound counts bytes: over it"                env LC_ALL=C.UTF-8 "$P" -- "$(bash_call "echo $(for _ in $(seq 5000); do printf 'é'; done)")"
 # profile-hook.sh's loop over its list gets the same `|| block`, with no case here: on bash 5 the list, a few names, goes
 # over a pipe, and on bash 3.2 the hook's earlier here-strings fail first and refuse the call (tried 2026-12-14).
 

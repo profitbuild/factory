@@ -30,7 +30,8 @@ leak, and how its security features are built (incident-platform backlog #0-417)
 
 - **Date:** 2026-12-21.
 - **State:** fixed by incident-platform backlog #0-416 (Medium), in the pull request that adds this line; the product's
-  pin follows.
+  pin follows. Still to confirm: that the devcontainer's Claude Code (2.1.328) blocks a hook past its new `timeout`, as
+  2.1.353 did (#0-416 AC7, checked there by hand and recorded with the pin).
 
 ### Context
 The owner asked why a review round of a factory pull request waits about 8 minutes for CI (incident-platform backlog
@@ -120,6 +121,7 @@ Incident-platform backlog #0-416:
 - **Measured after the fix**, on Linux with 4 CPUs:
   - `test-hooks.sh` takes 36 to 44 s, against 95 s before;
   - the plugin's whole suite takes 44 s, against 107 s.
-  - The case of backlog #0-400 now runs its here-string on bash 3.2, the only bash where a command under the bound
-    still goes through a temporary file. On bash 5 its 70,000-byte commands are refused by their length.
+  - The case of backlog #0-400 now runs its here-string on a bash older than 5.1 (3.2 on macOS), where a command under
+    the bound still goes through a temporary file. From bash 5.1, where a here-string that fits a pipe goes through
+    one, its 70,000-byte commands are refused by their length.
 
