@@ -66,7 +66,7 @@ A round that finds something is followed by fixes as further commits and a new `
 dispatcher opens the pull requests (#0-256), **and until stage 5 for the rest**, which moves here with the rules of
 the review. Their source is incident-platform: its
 [`CLAUDE.md`](https://github.com/profitbuild/incident-platform/blob/main/CLAUDE.md) ("Conventions") and its skill
-[`/ship`](https://github.com/profitbuild/incident-platform/blob/main/.claude/skills/ship/SKILL.md); read them there,
+[`/myship`](https://github.com/profitbuild/incident-platform/blob/main/.claude/skills/myship/SKILL.md); read them there,
 since this file does not copy them. In one sentence: Conventional Commits with a scope, a body that says what
 and why, and the number from incident-platform's backlog, and a description with `## Summary`, the tests, and
 `## Notes for reviewers`.
