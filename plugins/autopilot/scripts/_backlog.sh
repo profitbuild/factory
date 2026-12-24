@@ -6,7 +6,7 @@
 #   backlog_json <protected-re> < BACKLOG.md
 #                                      → [{id, title, type, branchPrefix, priority, status, autopilot, risk,
 #                                           complexity, dependsOn:[ids], followUpOf, touches, modules:[...],
-#                                           protected:[paths], touchesErrors:[...], order}]
+#                                           protected:[paths], touchesErrors:[...], files:[paths], order}]
 #     The **Autopilot:** and **Touches:** lines are read with the lines that continue them (backlog #0-335): every
 #     next line up to a blank one, a heading (`#`s and a space, so `#0-4` is text, as in Markdown) or a
 #     line that starts with another `**` field; the Autopilot line's own fields (Risk, Complexity, Depends on,
@@ -34,6 +34,11 @@
 #     may name a protected path only to refer to it (an existing check), so the criteria are not read.
 #     A bare `ci` (no parentheses) counts too: `ci` is .github/ and scripts/, and everything tracked under
 #     both is protected today — a Touches line must name the path for the gate to judge it.
+#     files: the paths inside Touches' parentheses, as they are written (backlog #0-403 AC9): a word with a slash, or
+#     a name with an extension (`README.md`), its backticks already gone (field() drops them); a repository named
+#     before its paths (`factory (owner/name: …)`) is not one (AC10). No form is required of Touches and none is
+#     checked: a path written in prose is found, one written another way is missed. Read only by autopilot-backlog,
+#     to warn of two items that would write one file; no gate rests on it.
 #   done_json      < BACKLOG-DONE.md   → ["0-1", "0-18", …]
 #   readied_items <before> <after>     → ["0-50", …]: the items whose section the change from <before> to <after>
 #                                        (two BACKLOG.md files) made or changed, and that are `ready` or `human-only`
@@ -74,6 +79,39 @@
 # inside next-item.sh's program, and the dispatcher's copy of it was checked against nothing of the product's.
 # shellcheck disable=SC2016 # $locks and $id are jq's variables, not the shell's
 LOCKED_BY_JQ='def lockedBy($id): [$locks[] | select(contains("/" + $id + "-"))] | first // null;'
+
+# Whether a ready item can start, and if not why (backlog #0-403 AC4): next-item.sh's rule, moved here so that
+# autopilot-backlog says "can start" by the very rule the autopilot chooses by, as LOCKED_BY_JQ is shared. A jq
+# definition, put after LOCKED_BY_JQ in front of a program that has bound $byId (the items by id), $done (the done ids),
+# $locks and $prefixOf (the configuration's branchPrefixes). null: it can start. Only check-queue.sh's checks, run
+# first by next-item.sh, are not repeated here (its header).
+# shellcheck disable=SC2016 # jq's variables, not the shell's
+WHY_JQ='
+    def isDone($id): ($done | index($id)) != null;
+    def why($id):
+      ($byId[$id]) as $it
+      | if $it == null then (if isDone($id) then "done" else "not in BACKLOG.md on main" end)
+        elif $it.autopilot != "ready" then "not ready (Autopilot: \(if $it.autopilot == "" then "none" else $it.autopilot end))"
+        elif ($it.status | startswith("Open") | not)
+          then "its status is not Open (Status: \(if $it.status == "" then "none" else $it.status[0:60] end)): start-item.sh starts only an Open item"
+        elif $it.type == "design" then "a design item"
+        elif $it.branchPrefix == null
+          then "its type (Type: \(if $it.type == "" then "none" else $it.type[0:40] end)) has no branch prefix: one of \($prefixOf | keys | join(", ")) (.factory/autopilot.json, branchPrefixes)"
+        elif ($it.protected | length) > 0
+          then "Touches names \($it.protected | join(", ")), a path the autopilot may not write (.ai/rules/protected-paths.md): make it human-only or split it"
+        elif ([$it.dependsOn[] | select(isDone(.) | not)] | length) > 0
+          then "waits for \([$it.dependsOn[] | select(isDone(.) | not) | "#" + .] | join(", "))"
+        elif lockedBy($id) != null then "in progress or blocked (branch \(lockedBy($id)))"
+        else null end;
+'
+
+# The items a pull request's title names (backlog #0-403 AC6, AC7): the plugin's repository names its branches without
+# the item, so its CONTRIBUTING.md has the title name a product's items, as "(<product> backlog #0-N)" or
+# "(<product> backlog #0-N, #0-M)". Every `#0-N` after the first "backlog #0-" is one, compared whole, so #0-4 is never
+# #0-40. Its cases are plugins/autopilot/tests/fixtures/item-pr-titles.tsv. Read only by autopilot-backlog: next-item.sh's
+# lock stays the branch's name alone (LOCKED_BY_JQ).
+# shellcheck disable=SC2016 # jq's code, not the shell's
+TITLE_ITEMS_JQ='def titleItems: if test("backlog #0-[0-9]") then (sub("^.*?backlog (?=#0-[0-9])"; "") | [scan("#(0-[0-9]+)") | .[0]]) else [] end;'
 
 # KNOWN_MODULES, the values above, is the configuration's `modules` plus `areas`, set by config_load (backlog #0-344).
 
@@ -132,6 +170,21 @@ backlog_json() {
             elif $c == 44 then .parts += [.part | implode] | .part = []
             else .part += [$c] end)
           | {parts: (.parts + [.part | implode]), unbalanced: (.unbalanced or .depth > 0)};
+        # The paths inside the parentheses of a Touches value (#0-403 AC9, AC10; the header, "files"): the text
+        # inside them, a repository named before its paths dropped (owner/name and a colon, no dot), cut at spaces,
+        # commas and semicolons, a closing colon or full stop dropped; a word with a slash, or a name of two
+        # characters or more with an extension (so "e.g." is none).
+        def touchesFiles:
+          reduce explode[] as $c ({depth: 0, out: []};
+            if $c == 40 then .depth += 1 | .out += [32]
+            elif $c == 41 then .depth = ([.depth - 1, 0] | max) | .out += [32]
+            elif .depth > 0 then .out += [$c] else .out += [32] end)
+          | .out | implode
+          | gsub("(^|\\s)[A-Za-z0-9_-]+/[A-Za-z0-9_-]+:"; " ")
+          | [splits("[\\s,;]+") | sub("[:.]+$"; "")
+             | select(test("^[A-Za-z0-9_.*-]+(/[A-Za-z0-9_.*-]*)*$") and (test("^[0-9.]+$") | not)
+                      and (test("/") or test("^[^/]{2,}\\.[A-Za-z0-9]{1,5}$")))]
+          | unique;
         split("\n") | map(select(length > 0) | split("\t")) as $rows
         | ($rows | map(select(.[0] == "T")) | to_entries
             | map({key: .value[1], value: {order: .key, priority: .value[2]}}) | from_entries) as $table
@@ -142,6 +195,7 @@ backlog_json() {
             dependsOn: ([.[9] | scan("0-[0-9]+")] | unique),
             followUpOf: ([.[10] | scan("0-[0-9]+")] | first // null),
             touches: .[11],
+            files: (.[11] | touchesFiles),
             unbalanced: (.[11] | topLevel | .unbalanced),
             modules: (.[11] | topLevel | .parts | map(gsub("^\\s+|\\s+$"; ""))
                       | map(select(length > 0 and . != "—" and . != "-")) | unique),

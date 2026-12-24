@@ -1,0 +1,167 @@
+#!/usr/bin/env bash
+# ============================================================
+# Tests for plugins/autopilot/bin/autopilot-backlog (incident-platform backlog #0-403), in a clone of a made-up product
+# whose queue, backlog and pin are written here. `gh` is replaced by a stub: the product's open pull requests' heads from
+# one file, the plugin repository's (`--repo`) titles from another, and a failure when a third exists. Also the title
+# rule (TITLE_ITEMS_JQ) against its cases, fixtures/item-pr-titles.tsv, and backlog_json's files (AC9, AC10).
+# Run: plugins/autopilot/tests/test-autopilot-backlog.sh   (profitbuild/factory's CI runs it through run.sh)
+# ============================================================
+set -uo pipefail
+
+# shellcheck source=_product.sh
+. "$(dirname "$0")/_product.sh" || exit 1
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+SRC=$WORK/origin
+make_product "$SRC" || exit 1
+failures=0
+ok()   { echo "  ok: $1"; }
+fail() { echo "::error::$1"; failures=$((failures+1)); }
+has()  { if grep -qF -- "$2" <<<"$3"; then ok "$1"; else fail "$1: no '$2' in: $(head -c 900 <<<"$3")"; fi; }
+hasnt() { if grep -qF -- "$2" <<<"$3"; then fail "$1: '$2' in: $(head -c 900 <<<"$3")"; else ok "$1"; fi; }
+
+mkdir -p "$WORK/bin"
+cat > "$WORK/bin/gh" <<EOF
+#!/bin/sh
+[ -f "$WORK/gh-fails" ] && exit 1
+case " \$* " in *" --repo "*) cat "$WORK/plugin-prs" 2>/dev/null ;; *) cat "$WORK/open-prs" 2>/dev/null ;; esac
+exit 0
+EOF
+chmod +x "$WORK/bin/gh"
+: > "$WORK/open-prs"
+: > "$WORK/plugin-prs"
+export PATH="$WORK/bin:$PATH"
+
+item() {   # item <n> <autopilot> <depends on> <touches> [type]
+    printf '### 0-%s. Item %s\n\n**Type:** %s · **Priority:** Medium · **Status:** Open\n' "$1" "$1" "${5:-docs}"
+    printf '**Autopilot:** %s · **Risk:** low · **Complexity:** low · **Depends on:** %s\n**Touches:** %s\n\n' "$2" "$3" "$4"
+}
+# shellcheck disable=SC2016 # the backticks are Markdown's, in the backlog's text, not the shell's
+{
+    printf '# Backlog\n\n## Open items\n\n| # | Title | Type | Priority | Status |\n|---|---|---|---|---|\n'
+    for i in 2 3 4 5 6 7 8 9 10; do printf '| [0-%s](#0-%s) | Item %s | docs | Medium | Open |\n' "$i" "$i" "$i"; done
+    printf '\n---\n\n'
+    item 2 ready '#0-1' 'docs (`docs/guide.md`, `BACKLOG.md`)'
+    item 3 ready '#0-9' 'docs (`docs/other.md`)'
+    item 4 human-only '—' 'docs (`docs/guide.md`, e.g. `BACKLOG.md`), ci (`example/tool`: `scripts/run.sh`)'
+    item 5 human-only '#0-9' 'docs (`docs/five.md`)'
+    item 6 human-only '—' 'docs (`docs/six.md`)'
+    item 7 ready '—' 'docs (`docs/seven.md`)'
+    item 8 not-ready '—' 'docs'
+    item 9 not-ready '—' 'docs'
+    item 10 ready '—' 'docs (`docs/ten.md`)'
+} > "$SRC/BACKLOG.md"
+printf '# Done\n\n| # | What | PR |\n|---|---|---|\n| 0-1 | One | PR #1 |\n\n## Details\n' > "$SRC/BACKLOG-DONE.md"
+mkdir -p "$SRC/.ai/plan"
+queue() {   # queue [extra row]
+    {
+        printf '# Execution queue\n\n<!-- queue:start -->\n| # | Group | Item | Why here |\n|---|---|---|---|\n'
+        printf '| 1 | A | #0-1 | x |\n| 2 | A | #0-2 | x |\n| 3 | A | #0-3 | x |\n| 4 | A | #0-4 | x |\n'
+        printf '| 5 | B | #0-5 | x |\n| 6 | B | #0-6 | x |\n| 7 | B | #0-7 | x |\n| 8 |  | #0-8 | x |\n| 9 |  | #0-9 | x |\n'
+        printf '| 10 | C | #0-10 | x |\n'
+        [ -z "${1:-}" ] || printf '%s\n' "$1"
+        printf '<!-- queue:end -->\n'
+    } > "$SRC/.ai/plan/queue.md"
+}
+queue
+printf 'PLUGIN_SOURCE=https://github.com/example/plugin.git\nPLUGIN_COMMIT=%040d\n' 0 > "$SRC/.factory/plugin.pin"
+(cd "$SRC" && git add -A && git -c user.name=t -c user.email=t@t commit -q -m product) || { echo "::error::cannot commit the product"; exit 1; }
+
+CLONE=$WORK/clone
+git clone -q "$SRC" "$CLONE" || { echo "::error::cannot clone the product"; exit 1; }
+git -C "$CLONE" branch -q docs/0-7-seven
+view() { (cd "$CLONE" && plugins/autopilot/bin/autopilot-backlog "$@" 2>&1); }
+
+echo "the next open group, its states and the progress (AC1-AC5)"
+out=$(view); code=$?
+if [ "$code" -eq 0 ]; then ok "exit 0"; else fail "exit $code: $out"; fi
+has "names the commit it read" "Queue at $(git -C "$SRC" rev-parse --short=12 HEAD) (origin/main" "$out"
+has "the total progress" "1 of 10 rows done, 5 of 5 groups open" "$out"
+has "one group by default" "Group A" "$out"
+hasnt "no second group by default" "Group B" "$out"
+has "a done row of the group stands in it" "✓ #0-1" "$out"
+has "a ready item with its dependency done can start" "$(printf '#0-2  Item 2\n      can start: the autopilot (ready)')" "$out"
+has "a ready item waits for an open dependency" "waits for #0-9" "$out"
+has "a human-only item, Open, nothing open before it, can start" "$(printf '#0-4  Item 4\n      can start: the owner (human-only)')" "$out"
+has "the legend names what it cannot see" "Not seen: a branch whose name holds no /0-N-" "$out"
+
+echo "files and the warning (AC9-AC11)"
+has "two rows that can start and name one file are a warning" "#0-2 and #0-4 (can start, can start) both name docs/guide.md" "$out"
+hasnt "BACKLOG.md, which every item writes, is not compared" "both name BACKLOG.md" "$out"
+hasnt "nor is it with another file" "BACKLOG.md," "$(grep 'both name' <<<"$out")"
+
+echo "in progress, by a branch and by a pull request's title (AC6, AC7)"
+printf 'docs/0-3-other\n' > "$WORK/open-prs"
+printf '12\tdocs: six (test-product backlog #0-6)\n13\tdocs: sixty (test-product backlog #0-60)\n' > "$WORK/plugin-prs"
+out=$(view 3)
+has "n=3: the second group" "Group B" "$out"
+has "n=3: a row with no group is a group of its own" "Row 8" "$out"
+hasnt "n=3: the fourth open group is not shown" "Row 9" "$out"
+has "an open pull request's head holds its item" "$(printf '#0-3  Item 3\n      in progress: branch docs/0-3-other')" "$out"
+has "a local branch holds its item" "in progress: branch docs/0-7-seven" "$out"
+has "the plugin's pull request title holds its item" "in progress: example/plugin#12" "$out"
+hasnt "a title naming #0-60 holds no #0-6" "example/plugin#13" "$out"
+printf '13\tdocs: sixty (test-product backlog #0-60)\n' > "$WORK/plugin-prs"
+has "#0-6 can start when only #0-60 is named" "$(printf '#0-6  Item 6\n      can start')" "$(view 3)"
+: > "$WORK/open-prs"; : > "$WORK/plugin-prs"
+
+echo "GitHub not answering (AC8)"
+touch "$WORK/gh-fails"
+out=$(view 3); code=$?
+if [ "$code" -eq 0 ]; then ok "still a view"; else fail "exit $code without GitHub: $out"; fi
+hasnt "nothing can start" "can start" "$(grep -v '^✓' <<<"$out")"
+has "a row reads unknown" "$(printf '#0-2  Item 2\n      unknown: GitHub did not answer')" "$out"
+has "a local branch is still seen" "in progress: branch docs/0-7-seven" "$out"
+has "a done row is still done" "✓ #0-1" "$out"
+rm -f "$WORK/gh-fails"
+
+echo "the base, never the working tree, and nothing written (AC1)"
+before=$(view 2)
+queue '| 11 | D | #0-99 | x |'
+cp "$SRC/.ai/plan/queue.md" "$CLONE/.ai/plan/queue.md"
+if [ "$(view 2)" = "$before" ]; then ok "a change of the working tree's queue changes nothing"
+else fail "the view read the working tree"; fi
+git -C "$CLONE" checkout -q -- .ai/plan/queue.md
+if [ -z "$(git -C "$CLONE" status --porcelain --ignored)" ]; then ok "the clone is as it was: no file written, none ignored"
+else fail "the view wrote: $(git -C "$CLONE" status --porcelain --ignored)"; fi
+
+echo "what it cannot read is an error that names it (AC8)"
+(cd "$SRC" && git add -A && git -c user.name=t -c user.email=t@t commit -q -m 'a row of no item') && git -C "$CLONE" fetch -q
+out=$(view); code=$?
+if [ "$code" -eq 1 ]; then ok "exit 1"; else fail "exit $code for a row naming no item: $out"; fi
+has "names the row and the item" "row 11 of the queue names #0-99, which is neither in BACKLOG.md nor done" "$out"
+queue '| 11 | D | soon | x |'
+(cd "$SRC" && git add -A && git -c user.name=t -c user.email=t@t commit -q -m 'a row of no id') && git -C "$CLONE" fetch -q
+has "names a row with no id" "row 11 of the queue names no item (#0-N)" "$(view)"
+for bad in 0 x 01; do
+    (cd "$CLONE" && plugins/autopilot/bin/autopilot-backlog "$bad" >/dev/null 2>&1); code=$?
+    if [ "$code" -eq 2 ]; then ok "n=$bad is refused"; else fail "n=$bad: exit $code"; fi
+done
+(cd "$CLONE" && plugins/autopilot/bin/autopilot-backlog 1 2 >/dev/null 2>&1); code=$?
+if [ "$code" -eq 2 ]; then ok "two arguments are refused"; else fail "two arguments: exit $code"; fi
+
+echo "backlog_json's files (AC9, AC10)"
+files=$(cd "$CLONE" && bash -c '. plugins/autopilot/scripts/_backlog.sh; . plugins/autopilot/scripts/_config.sh; config_load >/dev/null 2>&1
+    printf "### 0-1. x\n\n**Touches:** ci (\`owner/name\`: new \`a/b.sh\`, e.g. \`README.md\` 2.1), docs (\`docs/\`; \`xy.md\`: a section)\n" | backlog_json "nothing" | jq -c ".[0].files"')
+if [ "$files" = '["README.md","a/b.sh","docs/","xy.md"]' ]; then ok "the paths in parentheses, as written, a repository's name and prose left out"
+else fail "files: $files"; fi
+
+echo "the title rule against its cases (AC7)"
+CASES=$SRC/plugins/autopilot/tests/fixtures/item-pr-titles.tsv
+TITLE_ITEMS_JQ=$(. "$SRC/plugins/autopilot/scripts/_backlog.sh" && printf '%s' "$TITLE_ITEMS_JQ")
+cases=0
+while IFS=$'\t' read -r id title want extra; do
+    case "$id" in '#'*|'') continue ;; esac
+    cases=$((cases+1))
+    if [ -n "${extra:-}" ] || [ -z "$title" ] || { [ "$want" != named ] && [ "$want" != not ]; }; then
+        fail "a malformed case in item-pr-titles.tsv: $id $title $want"; continue
+    fi
+    got=$(jq -n -r --arg id "$id" --arg t "$title" "$TITLE_ITEMS_JQ"' if any($t | titleItems[]; . == $id) then "named" else "not" end') \
+        || { fail "jq could not run the title rule on $id $title"; continue; }
+    [ "$got" = "$want" ] || fail "title: $id in '$title' is $got, the case says $want"
+done < "$CASES"
+if [ "$cases" -ge 10 ]; then echo "  ok: the title rule agrees with all $cases cases of item-pr-titles.tsv"
+else fail "item-pr-titles.tsv holds $cases cases, fewer than its 10"; fi
+
+if [ "$failures" -gt 0 ]; then echo "$failures autopilot-backlog test(s) failed"; exit 1; fi
+echo "All autopilot-backlog tests passed."
