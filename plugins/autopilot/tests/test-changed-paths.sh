@@ -250,6 +250,51 @@ if printf '%s' "$out" | jq -e '.error | test("autopilot.json is missing")' >/dev
 else echo "::error::no configuration on the base: expected an error, got $(printf '%s' "$out" | head -c 200)"; failures=$((failures+1)); fi
 git checkout -q main && git -c user.email=t@t -c user.name=t revert --no-edit HEAD >/dev/null
 
+echo "changed-paths: the delta's files outside the profile's tests (incident-platform backlog #0-415)"
+# outside <name> <want: a JSON list, sorted> <files of the delta, path=content...>: a branch with one commit, then a
+# second commit with those files; changed-paths.sh asked with the first as the previous commit.
+outside() {
+    local name=$1 want=$2 since out got; shift 2
+    git checkout -q -B feat/0-1-t main
+    echo first > first.txt && git add first.txt && git -c user.email=t@t -c user.name=t commit -q -m first
+    since=$(git rev-parse HEAD)
+    for spec in "$@"; do mkdir -p "$(dirname "${spec%%=*}")"; printf '%s\n' "${spec#*=}" > "${spec%%=*}"; done
+    git add -A && git -c user.email=t@t -c user.name=t commit -q -m delta
+    out=$(plugins/autopilot/scripts/changed-paths.sh main "$since")
+    got=$(printf '%s' "$out" | jq -c '.deltaOutsideTests | sort' 2>/dev/null)
+    if [ "$got" = "$want" ]; then echo "  ok: $name"
+    else echo "::error::$name: deltaOutsideTests $got, expected $want (answer: $(printf '%s' "$out" | head -c 200))"; failures=$((failures+1)); fi
+}
+outside "a delta of tests only" '[]' \
+    'notification-service/src/test/java/n/ATest.java=class ATest {}'
+outside "a test and a main file: the main file" '["notification-service/src/main/java/n/B.java"]' \
+    'notification-service/src/test/java/n/BTest.java=class BTest {}' 'notification-service/src/main/java/n/B.java=class B {}'
+outside "a test path's name elsewhere is not a test" '["docs/src-test/notes.md"]' 'docs/src-test/notes.md=x'
+out=$(git checkout -q -B feat/0-1-t main && echo z > z.txt && git add z.txt && git -c user.email=t@t -c user.name=t commit -q -m z \
+      && plugins/autopilot/scripts/changed-paths.sh main)
+if [ "$(printf '%s' "$out" | jq -c '.deltaOutsideTests')" = '[]' ]; then echo "  ok: no previous commit: an empty list"
+else echo "::error::no previous commit: deltaOutsideTests $(printf '%s' "$out" | jq -c '.deltaOutsideTests')"; failures=$((failures+1)); fi
+# The plugin's own profile decides, and fails closed without a pattern or with one grep cannot read.
+P=plugins/autopilot/profiles/spring-boot/profile.json
+for broken in 'del(.testPaths)' '.testPaths = "("'; do
+    git checkout -q main && jq "$broken" "$P" > "$P.new" && mv "$P.new" "$P" && git -c user.email=t@t -c user.name=t commit -qam "profile: $broken"
+    outside "a profile with $broken: every file of the delta counts as outside" '["notification-service/src/test/java/n/CTest.java"]' \
+        'notification-service/src/test/java/n/CTest.java=class CTest {}'
+    git checkout -q main && git -c user.email=t@t -c user.name=t revert --no-edit HEAD >/dev/null
+done
+git checkout -q -B feat/0-1-t main
+jq '.testPaths = "."' "$P" > "$P.new" && mv "$P.new" "$P" && git -c user.email=t@t -c user.name=t commit -qam "branch widens testPaths"
+since=$(git rev-parse HEAD)
+mkdir -p notification-service/src/main/java/n && echo 'class D {}' > notification-service/src/main/java/n/D.java
+git add -A && git -c user.email=t@t -c user.name=t commit -q -m d
+# A branch that widens the pattern changed the plugin, a protected path: the path gate stops it before any build, so the
+# widened pattern never decides a round (the profile is read beside the scripts, as every profile file is, #0-278).
+out=$(plugins/autopilot/scripts/changed-paths.sh main "$since")
+if printf '%s' "$out" | jq -e --arg p "$P" '.needsHuman and (.protectedTouched | index($p))' >/dev/null 2>&1; then
+    echo "  ok: a branch that changes testPaths needs the owner"
+else echo "::error::a branch that changes testPaths: expected needsHuman with $P protected, got $(printf '%s' "$out" | jq -c '{needsHuman, protectedTouched}')"; failures=$((failures+1)); fi
+git checkout -q main
+
 echo "changed-paths: the protected-path list (.ai/rules/protected-paths.md)"
 case_ "audit decisions are human-owned" '.needsHuman and (.protectedTouched | index(".ai/audit/decisions.md"))' -- \
       '.ai/audit/decisions.md=decided'

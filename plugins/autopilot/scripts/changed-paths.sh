@@ -17,6 +17,8 @@
 # while an autopilot run holds the lock, as run-tests.sh refuses it, and while a /autopilot:seed-bugs run is recorded (a run reads
 # them from its base commit).
 # With since-sha, "delta" lists what changed since that commit (for review rounds 2+).
+# and "deltaOutsideTests" those of its files the profile's `testPaths` does not match (the claim-settling round,
+# backlog #0-415).
 # ============================================================
 set -uo pipefail
 . "$(dirname "$0")/_common.sh"
@@ -46,6 +48,24 @@ why=$(profile_load "$ref" 2>&1 >/dev/null) || { jq -n --arg b "${ref:-the workin
 profile_load "$ref" 2>/dev/null
 # The dimensions a profile may name are those its profile.json declares (the contract, .ai/context/migration/plugin.md).
 declared=$(jq -c '.dimensions // []' "$PROFILE_DIR/profile.json" 2>/dev/null) || declared='[]'
+# The delta's files outside the profile's tests (backlog #0-415): the workflow's claim-settling round
+# may change only tests, and this says which of its files are not. From the plugin's own profile, read beside these
+# scripts like the rest (a branch that changes it touches a protected path, so this answer says needsHuman and the
+# workflow stops before it counts); a profile with no `testPaths` (its schema requires one), or one grep cannot read,
+# counts every file of the delta as outside (fail closed: a wrong "only tests" is the error that costs). Empty
+# without a previous commit.
+outside_tests='[]'
+if [ -n "$since" ]; then
+    test_re=$(jq -r '.testPaths // empty' "$PROFILE_DIR/profile.json" 2>/dev/null) || test_re=""
+    delta_files=$(jq -r '.[]' <<<"$delta")
+    outside=$delta_files
+    if [ -n "$test_re" ] && [ -n "$delta_files" ]; then
+        # grep -v: 0 some lines left, 1 none (every file is a test), 2 a pattern it cannot read (all count as outside).
+        outside=$(grep -Ev -- "$test_re" <<<"$delta_files" 2>/dev/null); rc=$?
+        [ "$rc" -le 1 ] || outside=$delta_files
+    fi
+    outside_tests=$(printf '%s\n' "$outside" | sed '/^$/d' | jq -R . | jq -s .)
+fi
 
 json_list() { printf '%s\n' "$1" | sed '/^$/d' | jq -R . | jq -s .; }
 match() { printf '%s\n' "$files" | grep -E "$1" || true; }
@@ -97,9 +117,9 @@ ready_flag=$(git diff "$mb"...HEAD -- BACKLOG.md | grep -E '^\+' | grep -vE '^\+
 jq -n --argjson files "$(json_list "$files")" --argjson protected "$(json_list "$protected")" \
       --argjson docs "$(json_list "$docs")" --arg readyFlag "$ready_flag" \
       --argjson buildConfig "$(json_list "$build_config")" --argjson claudeMd "$claude_md" \
-      --argjson delta "$delta" --arg base "$base" --arg mb "$mb" --arg head "$(git rev-parse HEAD)" \
+      --argjson delta "$delta" --argjson outsideTests "$outside_tests" --arg base "$base" --arg mb "$mb" --arg head "$(git rev-parse HEAD)" \
       --argjson areas "$(json_list "$areas")" --argjson ruleFiles "$(json_list "$rule_files")" --argjson p "$profile" '
-{ base:$base, mergeBase:$mb, head:$head, files:$files, delta:$delta, modules:$p.modules,
+{ base:$base, mergeBase:$mb, head:$head, files:$files, delta:$delta, deltaOutsideTests:$outsideTests, modules:$p.modules,
   areas:$areas, ruleFiles:$ruleFiles,
   protectedTouched:$protected,
   allModules:$p.allModules,

@@ -11,6 +11,7 @@
     "migration",
     "k8s"
   ],
+  "testPaths": "(^|/)src/test/",
   "stackWords": [
     "\\./mvnw\\b",
     "\\bmvnw\\b",

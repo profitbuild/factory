@@ -2187,7 +2187,7 @@ test('backlog-autopilot: the four schemas once typed by required keys are closed
   const S = await schemasNamed(['PREFLIGHT', 'TESTS', 'PATHS', 'NEXT'])
   for (const [name, schema] of Object.entries(S)) assert.equal(schema.additionalProperties, false, `${name} is closed`)
   const sha = 'a'.repeat(40)
-  const paths = { base: sha, mergeBase: sha, head: 'b'.repeat(40), files: ['a.java'], delta: [], modules: ['incident-service'],
+  const paths = { base: sha, mergeBase: sha, head: 'b'.repeat(40), files: ['a.java'], delta: [], deltaOutsideTests: [], modules: ['incident-service'],
     areas: ['incident-service'], ruleFiles: ['general'], protectedTouched: [], allModules: false, dimensions: [],
     humanReasons: [], details: { migrations: [], deletedTests: [], disabledTestsAdded: 0 }, docsTouched: false,
     readyFlagAdded: false, buildConfigChanged: [], claudeMdOutsideBlocks: false, needsHuman: false }
