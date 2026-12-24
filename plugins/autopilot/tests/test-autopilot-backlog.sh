@@ -2,7 +2,8 @@
 # ============================================================
 # Tests for plugins/autopilot/bin/autopilot-backlog (incident-platform backlog #0-403), in a clone of a made-up product
 # whose queue, backlog and pin are written here. `gh` is replaced by a stub: the product's open pull requests' heads from
-# one file, the plugin repository's (`--repo`) titles from another, and a failure when a third exists. Also the title
+# one file, the plugin repository's (`--repo`) titles from another, and a failure of both, or of `--repo` alone, when a
+# third or a fourth exists. Also the title
 # rule (TITLE_ITEMS_JQ) against its cases, fixtures/item-pr-titles.tsv, and backlog_json's files (AC9, AC10).
 # Run: plugins/autopilot/tests/test-autopilot-backlog.sh   (profitbuild/factory's CI runs it through run.sh)
 # ============================================================
@@ -24,7 +25,10 @@ mkdir -p "$WORK/bin"
 cat > "$WORK/bin/gh" <<EOF
 #!/bin/sh
 [ -f "$WORK/gh-fails" ] && exit 1
-case " \$* " in *" --repo "*) cat "$WORK/plugin-prs" 2>/dev/null ;; *) cat "$WORK/open-prs" 2>/dev/null ;; esac
+case " \$* " in
+    *" --repo "*) [ -f "$WORK/gh-repo-fails" ] && exit 1; cat "$WORK/plugin-prs" 2>/dev/null ;;
+    *) cat "$WORK/open-prs" 2>/dev/null ;;
+esac
 exit 0
 EOF
 chmod +x "$WORK/bin/gh"
@@ -42,9 +46,9 @@ item() {   # item <n> <autopilot> <depends on> <touches> [type]
     for i in 2 3 4 5 6 7 8 9 10; do printf '| [0-%s](#0-%s) | Item %s | docs | Medium | Open |\n' "$i" "$i" "$i"; done
     printf '\n---\n\n'
     item 2 ready '#0-1' 'docs (`docs/guide.md`, `BACKLOG.md`)'
-    item 3 ready '#0-9' 'docs (`docs/other.md`)'
+    item 3 ready '#0-2' 'docs (`docs/other.md`)'
     item 4 human-only '—' 'docs (`docs/guide.md`, e.g. `BACKLOG.md`), ci (`example/tool`: `scripts/run.sh`)'
-    item 5 human-only '#0-9' 'docs (`docs/five.md`)'
+    item 5 human-only '#0-2' 'docs (`docs/five.md`)'
     item 6 human-only '—' 'docs (`docs/six.md`)'
     item 7 ready '—' 'docs (`docs/seven.md`)'
     item 8 not-ready '—' 'docs'
@@ -81,7 +85,7 @@ has "one group by default" "Group A" "$out"
 hasnt "no second group by default" "Group B" "$out"
 has "a done row of the group stands in it" "✓ #0-1" "$out"
 has "a ready item with its dependency done can start" "$(printf '#0-2  Item 2\n      can start: the autopilot (ready)')" "$out"
-has "a ready item waits for an open dependency" "waits for #0-9" "$out"
+has "a ready item waits for an open dependency" "$(printf '#0-3  Item 3\n      waits: waits for #0-2')" "$out"
 has "a human-only item, Open, nothing open before it, can start" "$(printf '#0-4  Item 4\n      can start: the owner (human-only)')" "$out"
 has "the legend names what it cannot see" "Not seen: a branch whose name holds no /0-N-" "$out"
 
@@ -114,6 +118,22 @@ has "a row reads unknown" "$(printf '#0-2  Item 2\n      unknown: GitHub did not
 has "a local branch is still seen" "in progress: branch docs/0-7-seven" "$out"
 has "a done row is still done" "✓ #0-1" "$out"
 rm -f "$WORK/gh-fails"
+touch "$WORK/gh-repo-fails"
+out=$(view 3)
+has "the plugin's repository alone not answering: unknown too" "$(printf '#0-6  Item 6\n      unknown: GitHub did not answer')" "$out"
+hasnt "and nothing can start" "can start" "$(grep -v '^✓' <<<"$out")"
+rm -f "$WORK/gh-repo-fails"
+
+echo "a pin that names no GitHub repository"
+printf 'PLUGIN_SOURCE=file:///somewhere/plugin\nPLUGIN_COMMIT=%040d\n' 0 > "$SRC/.factory/plugin.pin"
+(cd "$SRC" && git add -A && git -c user.name=t -c user.email=t@t commit -q -m 'a local pin') && git -C "$CLONE" fetch -q
+printf '12\tdocs: six (test-product backlog #0-6)\n' > "$WORK/plugin-prs"
+out=$(view 3)
+has "says the plugin's pull requests are not read" "No .factory/plugin.pin naming a GitHub repository" "$out"
+has "and reads no title" "$(printf '#0-6  Item 6\n      can start')" "$out"
+: > "$WORK/plugin-prs"
+printf 'PLUGIN_SOURCE=https://github.com/example/plugin.git\nPLUGIN_COMMIT=%040d\n' 0 > "$SRC/.factory/plugin.pin"
+(cd "$SRC" && git add -A && git -c user.name=t -c user.email=t@t commit -q -m 'the pin back') && git -C "$CLONE" fetch -q
 
 echo "the base, never the working tree, and nothing written (AC1)"
 before=$(view 2)
@@ -125,14 +145,23 @@ git -C "$CLONE" checkout -q -- .ai/plan/queue.md
 if [ -z "$(git -C "$CLONE" status --porcelain --ignored)" ]; then ok "the clone is as it was: no file written, none ignored"
 else fail "the view wrote: $(git -C "$CLONE" status --porcelain --ignored)"; fi
 
-echo "what it cannot read is an error that names it (AC8)"
+echo "what check-queue.sh refuses is an error that names it, as next-item.sh stops on it (AC8)"
 (cd "$SRC" && git add -A && git -c user.name=t -c user.email=t@t commit -q -m 'a row of no item') && git -C "$CLONE" fetch -q
 out=$(view); code=$?
 if [ "$code" -eq 1 ]; then ok "exit 1"; else fail "exit $code for a row naming no item: $out"; fi
-has "names the row and the item" "row 11 of the queue names #0-99, which is neither in BACKLOG.md nor done" "$out"
+has "names the item" "#0-99 is neither an open item in BACKLOG.md nor done in BACKLOG-DONE.md" "$out"
+has "says the autopilot starts nothing" "so the autopilot starts nothing" "$out"
 queue '| 11 | D | soon | x |'
 (cd "$SRC" && git add -A && git -c user.name=t -c user.email=t@t commit -q -m 'a row of no id') && git -C "$CLONE" fetch -q
-has "names a row with no id" "row 11 of the queue names no item (#0-N)" "$(view)"
+has "names a row with no id" "row 11 (11): no backlog item id" "$(view)"
+queue
+# shellcheck disable=SC2016 # the backticks are Markdown's, in the backlog's text, not the shell's
+sed 's/^\*\*Touches:\*\* docs (`docs\/ten.md`)$/**Touches:** nosuchmodule/' "$SRC/BACKLOG.md" > "$WORK/b" && mv "$WORK/b" "$SRC/BACKLOG.md"
+(cd "$SRC" && git add -A && git -c user.name=t -c user.email=t@t commit -q -m 'a ready item of an unknown module') && git -C "$CLONE" fetch -q
+out=$(view); code=$?
+if [ "$code" -eq 1 ]; then ok "a ready item check-queue.sh refuses stops the view, never reads can start"
+else fail "exit $code for a ready item of an unknown module: $out"; fi
+has "names it" "#0-10: unknown module \"nosuchmodule\"" "$out"
 for bad in 0 x 01; do
     (cd "$CLONE" && plugins/autopilot/bin/autopilot-backlog "$bad" >/dev/null 2>&1); code=$?
     if [ "$code" -eq 2 ]; then ok "n=$bad is refused"; else fail "n=$bad: exit $code"; fi
