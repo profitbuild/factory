@@ -97,7 +97,10 @@ coverage_cfg=$(printf '%s\n' "$pom_diff" | grep -E '^[+-]' | grep -vE '^(\+\+\+|
     | grep -E '<(minimum|maximum|counter|value|element|limits?|rules?|phase|includes?)([[:space:]/>])|<goal>[[:space:]]*check[[:space:]]*</goal>' | head -3 || true)
 [ -n "$coverage_cfg" ] && build_config="${build_config}pom.xml: coverage check configuration changed"$'\n'
 [ -n "$build_config" ] && reason "build configuration changed: $(printf '%s' "$build_config" | sed '/^$/d' | paste -sd, - | sed 's/,/, /g')"
-deleted_tests=$(grep -E '/src/test/' <<<"$deleted" || true)
+# The whole test tree, resources included, at the repository's root too: wider than profile.json's testPaths (the test
+# code a claim-settling round may add, backlog #0-415) on purpose, since a deleted resource weakens the tests as much
+# (review round 1 of #0-415: '/src/test/' missed a root module's src/test/).
+deleted_tests=$(grep -E '(^|/)src/test/' <<<"$deleted" || true)
 [ -n "$deleted_tests" ] && reason "tests deleted: $(printf '%s' "$deleted_tests" | paste -sd, - | sed 's/,/, /g')"
 disabled_added=$(printf '%s\n' "$java_diff" | grep -cE '^\+.*@Disabled' || true)
 [ "${disabled_added:-0}" -gt 0 ] && reason "$disabled_added @Disabled added"

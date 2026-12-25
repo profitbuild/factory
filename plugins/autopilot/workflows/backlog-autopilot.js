@@ -250,10 +250,10 @@ const TESTS = answerOf({ status: { type: 'string', enum: ['pass', 'fixable', 'st
   modules: { type: 'string' }, log: { type: 'string' }, head: { type: 'string' }, artifact: { type: ['string', 'null'] },
   summary: { type: 'array', items: { type: 'string' } } })
 const STRINGS = { type: 'array', items: { type: 'string' } }
-// deltaOutsideTests: the delta's files the profile's testPaths does not match (backlog #0-415, the
-// claim-settling round).
+// deltaOutsideTests: the delta's files that are not a new test of the profile's testPaths, null without a previous
+// commit (backlog #0-415, the claim-settling round).
 const PATHS = answerOf({ base: { type: 'string' }, mergeBase: { type: 'string' }, head: { type: 'string' }, files: STRINGS,
-  delta: STRINGS, deltaOutsideTests: STRINGS, modules: STRINGS, areas: STRINGS, ruleFiles: STRINGS, protectedTouched: STRINGS,
+  delta: STRINGS, deltaOutsideTests: { type: ['array', 'null'], items: { type: 'string' } }, modules: STRINGS, areas: STRINGS, ruleFiles: STRINGS, protectedTouched: STRINGS,
   allModules: { type: 'boolean' }, dimensions: STRINGS, humanReasons: STRINGS, details: { type: 'object' },
   docsTouched: { type: 'boolean' }, readyFlagAdded: { type: 'boolean' }, buildConfigChanged: STRINGS,
   claudeMdOutsideBlocks: { type: 'boolean' }, needsHuman: { type: 'boolean' } })

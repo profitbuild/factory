@@ -24,7 +24,7 @@ git remote add origin "$WORK/origin.git"
 mkdir -p plugins/autopilot/scripts
 cp "$SRC"/plugins/autopilot/scripts/_common.sh "$SRC"/plugins/autopilot/scripts/rewind-branch.sh plugins/autopilot/scripts/
 printf '.ai/runs/\n' > .gitignore
-git add -A && git commit -qm base
+git add -A && git commit -qm base && BASE=$(git rev-parse HEAD)
 git push -q origin main
 BR=feat/0-1-settle
 git switch -q -c "$BR"
@@ -35,7 +35,7 @@ echo c > c.txt && git add c.txt && git commit -qm c && C=$(git rev-parse HEAD)
 git switch -q main && echo s > s.txt && git add s.txt && git commit -qm side && SIDE=$(git rev-parse HEAD) && git switch -q "$BR"
 mkdir -p .ai/runs
 lock() { printf '%s\n' "$1" > .ai/runs/LOCK; }
-lock "run-1 $(git rev-parse main) $BR"
+lock "run-1 $BASE $BR"
 
 run() { plugins/autopilot/scripts/rewind-branch.sh "$@"; }
 
@@ -59,15 +59,22 @@ refused "an option, not a sha"               "not a full commit sha"        --ha
 refused "a sha this clone does not hold"     "no commit"                    "$(printf 'e%.0s' $(seq 40))"
 rm .ai/runs/LOCK
 refused "no lock"                            "no autopilot run holds the lock" "$A"
-lock "run-1 $(git rev-parse main)"
+lock "run-1 $BASE"
 refused "a lock with no branch"              "recorded no branch"           "$A"
-lock "run-1 $(git rev-parse main) feat/0-2-other"
+lock "run-1 $BASE feat/0-2-other"
 refused "HEAD is not the run's branch"       "not the run's branch feat/0-2-other" "$A"
-lock "run-1 $(git rev-parse main) $BR"
+lock "run-1 $BASE $BR"
 git switch -q --detach "$C"
 refused "a detached HEAD"                    "HEAD is detached"             "$A"
 git switch -q "$BR"
 refused "a commit off HEAD's line"           "not an ancestor of HEAD"      "$SIDE"
+# Never below the run: its base, or anything older, holds none of its commits (review round 1).
+refused "the run's base"                     "holds no commit of the run"   "$BASE"
+lock "run-1 $(printf 'f%.0s' $(seq 40)) $BR"
+refused "a lock whose base is not here"      "is not a commit this clone holds" "$A"
+lock "run-1 short $BR"
+refused "a lock whose base is not a sha"     "is not a commit this clone holds" "$A"
+lock "run-1 $BASE $BR"
 
 # origin holds the branch past the commit: the rewind would need a force-push.
 git push -q origin "$BR"

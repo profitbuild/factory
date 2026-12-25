@@ -250,36 +250,51 @@ if printf '%s' "$out" | jq -e '.error | test("autopilot.json is missing")' >/dev
 else echo "::error::no configuration on the base: expected an error, got $(printf '%s' "$out" | head -c 200)"; failures=$((failures+1)); fi
 git checkout -q main && git -c user.email=t@t -c user.name=t revert --no-edit HEAD >/dev/null
 
-echo "changed-paths: the delta's files outside the profile's tests (incident-platform backlog #0-415)"
-# outside <name> <want: a JSON list, sorted> <files of the delta, path=content...>: a branch with one commit, then a
-# second commit with those files; changed-paths.sh asked with the first as the previous commit.
+echo "changed-paths: the delta's files that are not a new test (incident-platform backlog #0-415)"
+# outside <name> <want: a JSON list, sorted> <spec>...: a branch with a first commit, then a second one, the delta;
+# changed-paths.sh asked with the first as the previous commit. A spec is path=content (written in the delta),
+# pre:path=content (written in the first commit) or rm:path (deleted in the delta).
 outside() {
-    local name=$1 want=$2 since out got; shift 2
+    local name=$1 want=$2 since out got spec; shift 2
     git checkout -q -B feat/0-1-t main
-    echo first > first.txt && git add first.txt && git -c user.email=t@t -c user.name=t commit -q -m first
+    echo first > first.txt
+    for spec in "$@"; do case "$spec" in pre:*) spec=${spec#pre:}; mkdir -p "$(dirname "${spec%%=*}")"; printf '%s\n' "${spec#*=}" > "${spec%%=*}" ;; esac; done
+    git add -A && git -c user.email=t@t -c user.name=t commit -q -m first
     since=$(git rev-parse HEAD)
-    for spec in "$@"; do mkdir -p "$(dirname "${spec%%=*}")"; printf '%s\n' "${spec#*=}" > "${spec%%=*}"; done
+    for spec in "$@"; do
+        case "$spec" in
+            pre:*) ;;
+            rm:*) git rm -q "${spec#rm:}" ;;
+            *) mkdir -p "$(dirname "${spec%%=*}")"; printf '%s\n' "${spec#*=}" > "${spec%%=*}" ;;
+        esac
+    done
     git add -A && git -c user.email=t@t -c user.name=t commit -q -m delta
     out=$(plugins/autopilot/scripts/changed-paths.sh main "$since")
     got=$(printf '%s' "$out" | jq -c '.deltaOutsideTests | sort' 2>/dev/null)
     if [ "$got" = "$want" ]; then echo "  ok: $name"
     else echo "::error::$name: deltaOutsideTests $got, expected $want (answer: $(printf '%s' "$out" | head -c 200))"; failures=$((failures+1)); fi
 }
-outside "a delta of tests only" '[]' \
-    'notification-service/src/test/java/n/ATest.java=class ATest {}'
-outside "a test and a main file: the main file" '["notification-service/src/main/java/n/B.java"]' \
-    'notification-service/src/test/java/n/BTest.java=class BTest {}' 'notification-service/src/main/java/n/B.java=class B {}'
-outside "a test path's name elsewhere is not a test" '["docs/src-test/notes.md"]' 'docs/src-test/notes.md=x'
+T=notification-service/src/test/java/n
+outside "new tests only" '[]' "$T/ATest.java=class ATest {}" "src/test/java/r/RootTest.java=class RootTest {}"
+outside "a new test and a main file: the main file" '["notification-service/src/main/java/n/B.java"]' \
+    "$T/BTest.java=class BTest {}" 'notification-service/src/main/java/n/B.java=class B {}'
+outside "an existing test changed" "[\"$T/OldTest.java\"]" "pre:$T/OldTest.java=class OldTest {}" "$T/OldTest.java=class OldTest { int x; }"
+outside "an existing test deleted" "[\"$T/GoneTest.java\"]" "pre:$T/GoneTest.java=class GoneTest {}" "rm:$T/GoneTest.java"
+# A move is a deletion and an addition (--no-renames): the deletion counts, so a moved test is never "only new tests".
+outside "a test moved: its old path counts" "[\"$T/MovedTest.java\"]" \
+    "pre:$T/MovedTest.java=class MovedTest { int a; int b; int c; }" "rm:$T/MovedTest.java" "$T/sub/MovedTest.java=class MovedTest { int a; int b; int c; }"
+outside "a new test resource is not test code" '["notification-service/src/test/resources/junit-platform.properties"]' \
+    'notification-service/src/test/resources/junit-platform.properties=junit.jupiter.conditions.deactivate=*'
+outside "a test path's name elsewhere is not a test" '["docs/src/test/java-notes.md"]' 'docs/src/test/java-notes.md=x'
 out=$(git checkout -q -B feat/0-1-t main && echo z > z.txt && git add z.txt && git -c user.email=t@t -c user.name=t commit -q -m z \
       && plugins/autopilot/scripts/changed-paths.sh main)
-if [ "$(printf '%s' "$out" | jq -c '.deltaOutsideTests')" = '[]' ]; then echo "  ok: no previous commit: an empty list"
-else echo "::error::no previous commit: deltaOutsideTests $(printf '%s' "$out" | jq -c '.deltaOutsideTests')"; failures=$((failures+1)); fi
+if [ "$(printf '%s' "$out" | jq -c '.deltaOutsideTests')" = 'null' ]; then echo "  ok: no previous commit: null, not an empty list"
+else echo "::error::no previous commit: deltaOutsideTests $(printf '%s' "$out" | jq -c '.deltaOutsideTests'), expected null"; failures=$((failures+1)); fi
 # The plugin's own profile decides, and fails closed without a pattern or with one grep cannot read.
 P=plugins/autopilot/profiles/spring-boot/profile.json
 for broken in 'del(.testPaths)' '.testPaths = "("'; do
     git checkout -q main && jq "$broken" "$P" > "$P.new" && mv "$P.new" "$P" && git -c user.email=t@t -c user.name=t commit -qam "profile: $broken"
-    outside "a profile with $broken: every file of the delta counts as outside" '["notification-service/src/test/java/n/CTest.java"]' \
-        'notification-service/src/test/java/n/CTest.java=class CTest {}'
+    outside "a profile with $broken: every file of the delta counts as outside" "[\"$T/CTest.java\"]" "$T/CTest.java=class CTest {}"
     git checkout -q main && git -c user.email=t@t -c user.name=t revert --no-edit HEAD >/dev/null
 done
 git checkout -q -B feat/0-1-t main
@@ -294,6 +309,19 @@ if printf '%s' "$out" | jq -e --arg p "$P" '.needsHuman and (.protectedTouched |
     echo "  ok: a branch that changes testPaths needs the owner"
 else echo "::error::a branch that changes testPaths: expected needsHuman with $P protected, got $(printf '%s' "$out" | jq -c '{needsHuman, protectedTouched}')"; failures=$((failures+1)); fi
 git checkout -q main
+
+echo "changed-paths: a deleted test, anywhere in the test tree (review round 1 of incident-platform #0-415)"
+git checkout -q main && mkdir -p src/test/java/r notification-service/src/test/resources \
+  && echo 'class RTest {}' > src/test/java/r/RTest.java && echo 'k=v' > notification-service/src/test/resources/t.properties \
+  && git add -A && git -c user.email=t@t -c user.name=t commit -qm "tests at the root and a test resource"
+git checkout -q -B feat/0-1-t main && git rm -q src/test/java/r/RTest.java notification-service/src/test/resources/t.properties \
+  && git -c user.email=t@t -c user.name=t commit -qm "delete them"
+out=$(plugins/autopilot/scripts/changed-paths.sh main)
+if printf '%s' "$out" | jq -e '.needsHuman and (.humanReasons | any(test("tests deleted: .*src/test/java/r/RTest.java")))
+       and (.humanReasons | any(test("notification-service/src/test/resources/t.properties")))' >/dev/null 2>&1; then
+    echo "  ok: a root module's test and a test resource, deleted, both need the owner"
+else echo "::error::deleted root test or resource not flagged: $(printf '%s' "$out" | jq -c '.humanReasons')"; failures=$((failures+1)); fi
+git checkout -q main && git -c user.email=t@t -c user.name=t revert --no-edit HEAD >/dev/null
 
 echo "changed-paths: the protected-path list (.ai/rules/protected-paths.md)"
 case_ "audit decisions are human-owned" '.needsHuman and (.protectedTouched | index(".ai/audit/decisions.md"))' -- \

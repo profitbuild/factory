@@ -2197,7 +2197,7 @@ test('backlog-autopilot: the four schemas once typed by required keys are closed
     { ok: false, reasons: ['audit due'], baseRef: '', baseSha: '', runId: '', today: '2026-11-12', state: {} }],
     TESTS: [{ status: 'pass', exitCode: 0, modules: 'oncall-service', log: 'l', head: sha, artifact: 'a.json', summary: ['BUILD SUCCESS'] },
       { status: 'stop', exitCode: -1, modules: '', log: '', head: '', artifact: null, summary: ['invalid round: x'] }],
-    PATHS: [paths, { error: 'no merge base with origin/main' }],
+    PATHS: [paths, { ...paths, deltaOutsideTests: null }, { ...paths, deltaOutsideTests: ['src/main/A.java'] }, { error: 'no merge base with origin/main' }],
     NEXT: [{ ok: true, reasons: [], item: '#0-25', source: 'queue', eligible: true, reason: null, touches: 'oncall-service',
       modules: ['oncall-service'], followUpOf: null, position: 1, risk: 'low', complexity: 'low', type: 'bug', branchPrefix: 'fix', skipped: [] },
     { ok: true, reasons: [], item: null, source: 'queue', eligible: false, reason: 'queue done', skipped: [{ item: '#0-4', why: 'not ready' }] },
@@ -2209,7 +2209,7 @@ test('backlog-autopilot: the four schemas once typed by required keys are closed
   const answered = {
     PREFLIGHT: [{ output: '{"ok":true}' }, { ok: 'true' }],
     TESTS: [{ status: 'passed' }, { output: '{"status":"pass"}' }],
-    PATHS: [{ ...paths, needsHuman: 'false' }, { ...paths, verdict: 'fine' }],
+    PATHS: [{ ...paths, needsHuman: 'false' }, { ...paths, verdict: 'fine' }, { ...paths, deltaOutsideTests: 'none' }],
     NEXT: [{ output: '{"ok":true}' }, { ok: true, item: 25 }],
   }
   for (const [name, answers] of Object.entries(answered)) {

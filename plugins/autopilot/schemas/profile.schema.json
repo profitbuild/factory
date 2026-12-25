@@ -63,7 +63,7 @@
     "testPaths": {
       "type": "string",
       "minLength": 1,
-      "description": "The paths of the profile's tests, as one POSIX extended regular expression matched against a changed file's path from the repository's root (grep -E). The claim-settling round of the workflow may change only files it matches (backlog #0-415): changed-paths.sh, given a previous commit, lists the delta's other files as deltaOutsideTests. A branch that changes it changes the plugin, a protected path, which stops the run before the pattern counts. Required: a profile without it would let that round change anything."
+      "description": "The paths of the profile's test code, as one POSIX extended regular expression matched against a changed file's path from the repository's root (grep -E): code only, not the test resources that decide which tests run. The claim-settling round of the workflow may only add files it matches (backlog #0-415): changed-paths.sh, given a previous commit, lists every other file of the delta, changed, deleted or added elsewhere, as deltaOutsideTests. A branch that changes it changes the plugin, a protected path, which stops the run before the pattern counts. Required: a profile without it would let that round change anything."
     },
     "stackWords": {
       "type": "array",

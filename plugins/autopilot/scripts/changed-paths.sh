@@ -16,9 +16,9 @@
 # /autopilot:review only (run-tests.sh --working-tree), where the change under review may be the configuration itself; refused
 # while an autopilot run holds the lock, as run-tests.sh refuses it, and while a /autopilot:seed-bugs run is recorded (a run reads
 # them from its base commit).
-# With since-sha, "delta" lists what changed since that commit (for review rounds 2+).
-# and "deltaOutsideTests" those of its files the profile's `testPaths` does not match (the claim-settling round,
-# backlog #0-415).
+# With since-sha, "delta" lists what changed since that commit (for review rounds 2+), and "deltaOutsideTests" those
+# of its files that are not a new test: a file the delta changes or deletes, or adds outside the profile's
+# `testPaths` (the claim-settling round, backlog #0-415); without since-sha it is null, never an empty list.
 # ============================================================
 set -uo pipefail
 . "$(dirname "$0")/_common.sh"
@@ -48,21 +48,29 @@ why=$(profile_load "$ref" 2>&1 >/dev/null) || { jq -n --arg b "${ref:-the workin
 profile_load "$ref" 2>/dev/null
 # The dimensions a profile may name are those its profile.json declares (the contract, .ai/context/migration/plugin.md).
 declared=$(jq -c '.dimensions // []' "$PROFILE_DIR/profile.json" 2>/dev/null) || declared='[]'
-# The delta's files outside the profile's tests (backlog #0-415): the workflow's claim-settling round
-# may change only tests, and this says which of its files are not. From the plugin's own profile, read beside these
+# The delta's files that are not a new test (backlog #0-415): the workflow's claim-settling round may only add tests,
+# and this says which of its files are not. A file the delta changes or deletes counts, wherever it is (review round 1:
+# an edit of an existing test can weaken the tests the panel relied on, and --no-renames shows a move as a deletion
+# and an addition), and so does one it adds outside `testPaths`. From the plugin's own profile, read beside these
 # scripts like the rest (a branch that changes it touches a protected path, so this answer says needsHuman and the
 # workflow stops before it counts); a profile with no `testPaths` (its schema requires one), or one grep cannot read,
-# counts every file of the delta as outside (fail closed: a wrong "only tests" is the error that costs). Empty
-# without a previous commit.
-outside_tests='[]'
+# counts every file of the delta as outside (fail closed: a wrong "only tests" is the error that costs). Null without
+# a previous commit, so that no caller reads a missing delta as one of tests only (review round 1, arc-b2c4).
+outside_tests=null
 if [ -n "$since" ]; then
     test_re=$(jq -r '.testPaths // empty' "$PROFILE_DIR/profile.json" 2>/dev/null) || test_re=""
-    delta_files=$(jq -r '.[]' <<<"$delta")
-    outside=$delta_files
-    if [ -n "$test_re" ] && [ -n "$delta_files" ]; then
-        # grep -v: 0 some lines left, 1 none (every file is a test), 2 a pattern it cannot read (all count as outside).
-        outside=$(grep -Ev -- "$test_re" <<<"$delta_files" 2>/dev/null); rc=$?
-        [ "$rc" -le 1 ] || outside=$delta_files
+    status=$(git diff --no-renames --name-status "$since"..HEAD) \
+        || { jq -n --arg s "$since" '{error:("cannot diff since " + $s)}'; exit 1; }
+    added=$(awk -F'\t' '$1 == "A" { print $2 }' <<<"$status")
+    outside=$(awk -F'\t' '$1 != "A" { print $2 }' <<<"$status")
+    if [ -n "$added" ]; then
+        new_outside=$added
+        if [ -n "$test_re" ]; then
+            # grep -v: 0 some lines left, 1 none (every file is a test), 2 a pattern it cannot read (all count as outside).
+            new_outside=$(grep -Ev -- "$test_re" <<<"$added" 2>/dev/null); rc=$?
+            [ "$rc" -le 1 ] || new_outside=$added
+        fi
+        outside=$(printf '%s\n%s\n' "$outside" "$new_outside")
     fi
     outside_tests=$(printf '%s\n' "$outside" | sed '/^$/d' | jq -R . | jq -s .)
 fi
