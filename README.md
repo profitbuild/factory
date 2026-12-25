@@ -84,9 +84,9 @@ ADR-0060 D5 as amended), which a product's task container loads read-only from `
   cost is the same, the turn budget only, not a security boundary. What was measured, on Claude Code 2.1.328 with
   `onFailure: "block"`: a hook that exits 1 and a missing interpreter each blocked the Bash call, which did not run,
   and without `onFailure` the same exit 1 let it run. A hook past a `timeout` was measured once, with a timeout of
-  2 s set on a copy of the plugin, and blocked too; `hooks/hooks.json` sets no `timeout` of its own, so Claude
-  Code's default applies, which was not measured (the hook ends a read that does not end itself after 10 s, with
-  exit 2).
+  2 s set on a copy of the plugin, and blocked too. `hooks/hooks.json` sets a `timeout` of 30 s (incident-platform
+  backlog #0-416), so Claude Code's default of 10 minutes no longer applies (the hook ends a read that does not end
+  itself after 10 s, with exit 2).
 - **Checks.** `dispatcher/test/plugin.test.mjs`, in job `Test`: the manifest's name, the agents' frontmatter
   exactly `name`, `description`, `tools`, `model`, `maxTurns` (a key Claude Code would ignore fails here),
   a list of refused patterns (the first product's names and paths, a stack's words) absent from `agents/`, no commit,

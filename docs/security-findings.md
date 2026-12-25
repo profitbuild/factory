@@ -30,8 +30,9 @@ leak, and how its security features are built (incident-platform backlog #0-417)
 
 - **Date:** 2026-12-21.
 - **State:** fixed by incident-platform backlog #0-416 (Medium), in the pull request that adds this line; the product's
-  pin follows. Still to confirm: that the devcontainer's Claude Code (2.1.328) blocks a hook past its new `timeout`, as
-  2.1.353 did (#0-416 AC7, checked there by hand and recorded with the pin).
+  pin follows. That the devcontainer's Claude Code (2.1.328) blocks a hook past its `timeout` was measured before, on a
+  copy of the plugin with a timeout of 2 s (this repository's README, "the factory's plugin hooks"); 2.1.353 did the
+  same here.
 
 ### Context
 The owner asked why a review round of a factory pull request waits about 8 minutes for CI (incident-platform backlog
@@ -108,11 +109,19 @@ Incident-platform backlog #0-416:
 - an explicit `timeout` on every entry, checked, with `"onFailure": "block"` kept.
 
 ### Fix (2026-12-25)
-- **A bound before the reading.** `hooks/_lib.sh` refuses a command longer than 8,192 bytes before `shell_words`,
+- **A bound before the reading.** `hooks/_lib.sh` refuses a command longer than 4,096 bytes before `shell_words`,
   `redirect_unsafe` or `git_path_unsafe` walk it (`command_too_long`), and says how to pass long text: through a file.
   The bound counts bytes. No command an agent is told to run comes near it.
-- **A timeout on every entry.** 30 s, and 120 s for the push guard, which runs the secret scan. `"onFailure": "block"`
-  stays. `checks/check-hook-entries.rb` fails an entry without a timeout of 1 to 120 s.
+  - The first bound, 8,192 bytes, was too high. The walk stays quadratic under it, and the costly shapes are many
+    parts or paths, not one long word (`git rm a/b a/b …`, `git rm x ; git rm x ; …`). At 8,192 bytes they took up to
+    13 s on Linux and 56 s on macOS's bash 3.2, over an entry's 30 s (the independent review of the fix).
+  - At 4,096 the two costliest take 9 and 5 s on Linux, where the guard that reads them runs (the autopilot's session
+    only), and 23 and 17 s on macOS's bash 3.2, where only `test-hooks.sh` runs that guard. That test times both at
+    the bound against the entry's 30 s. The owner kept 4,096 over 2,048 (2026-12-25).
+- **A timeout on every entry**, of the autopilot plugin's `hooks.json` and of the dispatcher's plugin in
+  `hooks/hooks.json`: 30 s, and 120 s for the push guard, which runs the secret scan. `"onFailure": "block"` stays.
+  `checks/check-hook-entries.rb` fails an autopilot entry without a timeout of 1 to 120 s, and
+  `dispatcher/test/plugin.test.mjs` the dispatcher's without its 30 s.
 - **The tokenizer stays as it is.** A linear `shell_words` in bash 3.2 was tried and rejected. A prototype that reads
   runs of plain characters with one regular expression made one long word cheap (200,000 bytes in 0.03 s), but many
   short words stayed quadratic (17,500 words, 70 KB, in 33 s). A tokenizer in another language would be a second
@@ -124,4 +133,3 @@ Incident-platform backlog #0-416:
   - The case of backlog #0-400 now runs its here-string on a bash older than 5.1 (3.2 on macOS), where a command under
     the bound still goes through a temporary file. From bash 5.1, where a here-string that fits a pipe goes through
     one, its 70,000-byte commands are refused by their length.
-

@@ -156,9 +156,13 @@ require_in_repo() {
 # command one character at a time, and bash's `${s:$i:1}` counts from the start of the string each time, so their time
 # grows with the square of the length: 20,000 bytes took 13 s on Linux, 70,000 took 70 s. A hook that runs out of time
 # blocks the call (`onFailure: "block"`, ADR-0039), so a long command only stalls a run, but for
-# up to the hook's timeout. A cheap check of the length before the expensive reading (OWASP's order) keeps every guard
-# to a few seconds; no command an agent is told to run comes near it, and long text goes through a file.
-COMMAND_MAX_BYTES=8192
+# up to the hook's timeout. A cheap check of the length before the expensive reading (OWASP's order) bounds it; no
+# command an agent is told to run comes near it, and long text goes through a file. The walk stays quadratic under the
+# bound, and the shapes that cost most are not one long word but many parts or paths (`git rm a/b a/b …`, `git rm x ;
+# git rm x ; …`, which git_path_unsafe reads part by part): at 8,192 bytes they took up to 13 s on Linux and 56 s on
+# macOS's bash 3.2, over an entry's 30 s timeout (the independent review of #0-416). At 4,096 each takes about a
+# quarter of that, and test-hooks.sh times the worst of them at the bound against its entry's timeout.
+COMMAND_MAX_BYTES=4096
 
 # command_too_long <command> — 0 and the reason when the command is longer than COMMAND_MAX_BYTES; 1 when it is not.
 command_too_long() {
