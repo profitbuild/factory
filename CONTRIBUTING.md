@@ -71,6 +71,12 @@ since this file does not copy them. In one sentence: Conventional Commits with a
 and why, and the number from incident-platform's backlog, and a description with `## Summary`, the tests, and
 `## Notes for reviewers`.
 
+**The pull request's title names its items** as `(<product> backlog #0-N)`, or `(<product> backlog #0-N, #0-M)` for
+more than one: this repository's branches carry no item, so a product's `plugins/autopilot/bin/autopilot-backlog`
+tells that an item is in progress here by this form of the title alone (incident-platform backlog #0-403; the rule is
+`TITLE_ITEMS_JQ` in `plugins/autopilot/scripts/_backlog.sh`). A title without it is work the product's owner does not
+see.
+
 ### Copies of incident-platform's controls
 
 **Until stage T**, when a template replaces them. These are copies of incident-platform's:

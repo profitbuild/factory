@@ -1,0 +1,154 @@
+#!/usr/bin/env bash
+# ============================================================
+# The approved queue as it stands now: what is done, what is in progress and where, what can start, and what waits and
+# on what (backlog #0-403). For the owner, who runs up to two sessions beside each other and the autopilot: a command,
+# no model (the owner types `! plugins/autopilot/bin/autopilot-backlog`), so its answer is the same every time and costs
+# nothing.
+#
+#   autopilot-backlog [n]     the next n open groups of the queue (default 1)
+#
+# What it reads, all from the base branch as origin has it (refs/remotes/origin/HEAD, the commit it names in its first
+# line), never the working tree: the queue the owner approved, as next-item.sh reads the run's base:
+#   - .ai/plan/queue.md, BACKLOG.md and BACKLOG-DONE.md, through _backlog.sh only (one parser of each file);
+#   - the open pull requests' head branches here, and the local branches (worktrees' too): a name holding /0-N- is
+#     item 0-N in progress, by next-item.sh's lock (LOCKED_BY_JQ);
+#   - the open pull requests' titles of the repository .factory/plugin.pin names (the plugin's own, whose branches
+#     carry no item): a title naming "backlog #0-N" is item 0-N in progress (TITLE_ITEMS_JQ).
+# It writes nothing: no file, no ref (no fetch: run `git fetch` first for the newest), no state of the autopilot.
+#
+# A group is the queue's Group column; a row with none is a group of its own. A group is open while a row of it is not
+# done; n counts open groups. Four states, and unknown when GitHub does not answer, are worked out here and stored
+# nowhere:
+#   done          in BACKLOG-DONE.md's table
+#   in progress   a branch or pull request names it (said which)
+#   can start     a ready item: next-item.sh's own rule (WHY_JQ); a human-only one: Open, its dependencies done, not
+#                 in progress
+#   waits         anything else, with why
+# GitHub not answering makes every row that no local branch holds "unknown", never "can start" (fail closed). The
+# queue and the backlog are first checked by check-queue.sh, as next-item.sh checks them before why(): when it refuses
+# them, the autopilot starts nothing, so neither does this view: it prints check-queue.sh's errors, each naming its row
+# or item, and exits 1 (#0-403 AC8; review round 1 of factory#55: a copy of part of its checks here had already fallen
+# behind it, and showed "can start" for a ready item the autopilot refuses). Two rows in progress or able to start
+# whose Touches name one file are a warning (#0-403 AC11): two sessions would write it at once. Only the queue's rows
+# are compared: work outside it (a High bug, a follow-up) on a /0-N- branch is not.
+# ============================================================
+set -uo pipefail
+
+die() { echo "autopilot-backlog: $1" >&2; exit 1; }
+[ $# -le 1 ] || { echo "usage: autopilot-backlog [n]" >&2; exit 2; }
+n=${1:-1}
+case "$n" in ''|*[!0-9]*|0*) echo "usage: autopilot-backlog [n]: n is how many open groups to show, a whole number from 1" >&2; exit 2 ;; esac
+
+here=$(cd -P "$(dirname "$0")" && pwd) || die "cannot resolve the directory of autopilot-backlog"
+scripts=$here/../scripts
+command -v jq >/dev/null 2>&1 || die "jq is not installed"
+root=$(git rev-parse --show-toplevel 2>/dev/null) || die "not inside a git clone"
+cd "$root" || die "cannot enter $root"
+# Not _common.sh: it makes .ai/runs/, and this command writes nothing.
+# shellcheck source=../scripts/_backlog.sh
+. "$scripts/_backlog.sh"
+# shellcheck source=../scripts/_protected.sh
+. "$scripts/_protected.sh"
+# shellcheck source=../scripts/_config.sh
+. "$scripts/_config.sh"
+
+head=$(git symbolic-ref --quiet refs/remotes/origin/HEAD 2>/dev/null) \
+    || die "no refs/remotes/origin/HEAD: run git remote set-head origin <the base branch>"
+base=$(git rev-parse --verify --quiet "$head^{commit}") || die "$head names no commit"
+when=$(git log -1 --format=%cd --date=format:'%Y-%m-%d %H:%M' "$base")
+
+why=$(config_load "$base" 2>&1 >/dev/null) || die "the configuration on $head is not usable: $(tr '\n' ';' <<<"$why")"
+config_load "$base" 2>/dev/null
+item_re=$({ protected_paths protected "$base" && protected_paths build-config "$base"; } | paths_regex free) \
+    || die "cannot read the lists of .ai/rules/protected-paths.md on $head"
+backlog=$(git show "$base:BACKLOG.md" 2>/dev/null | backlog_json "$item_re") || die "cannot read BACKLOG.md on $head"
+done_ids=$(git show "$base:BACKLOG-DONE.md" 2>/dev/null | done_json) || die "cannot read BACKLOG-DONE.md on $head"
+queue_text=$(git show "$base:.ai/plan/queue.md" 2>/dev/null) || die "no .ai/plan/queue.md on $head: no approved queue to show"
+queue=$(queue_json <<<"$queue_text") || die "cannot read .ai/plan/queue.md on $head"
+# check-queue.sh writes nothing either (it does not source _common.sh).
+check=$("$scripts/check-queue.sh" --ref "$base" 2>/dev/null)
+if [ "$(jq -r '.valid' <<<"$check" 2>/dev/null)" != true ]; then
+    echo "autopilot-backlog: check-queue.sh refuses the queue or the backlog on $head, so the autopilot starts nothing:" >&2
+    jq -r '(.errors // [] | if length == 0 then ["check-queue.sh gave no answer"] else . end)[]' <<<"$check" 2>/dev/null \
+        | sed 's/^/  /' >&2 || echo "  check-queue.sh gave no answer" >&2
+    exit 1
+fi
+# The paths every item writes, left out of the comparison of files (#0-403 AC10): the backlog's own files, the pin and
+# the pinned copy as a whole (autopilot-vendor rewrites plugins/autopilot/ for every change of the plugin; a file in it,
+# named as one, is still compared).
+shared=$(jq -c '.queue.files + ["BACKLOG-DONE.md", ".factory/plugin.pin", "plugins/autopilot"]' <<<"$AUTOPILOT_CONFIG")
+
+# Work in progress. One answer GitHub does not give makes it unknown, for every row no local branch holds.
+unknown=false
+heads=$(gh pr list --state open --json headRefName --limit 300 --jq '.[].headRefName' 2>/dev/null) || { unknown=true; heads=; }
+plugin_repo=
+plugin_prs='[]'
+if pin=$(git show "$base:.factory/plugin.pin" 2>/dev/null); then
+    source=$(sed -n 's/^PLUGIN_SOURCE=//p' <<<"$pin" | head -1)
+    if [[ "$source" =~ ^https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)$ ]]; then
+        plugin_repo=${BASH_REMATCH[1]%.git}
+        lines=$(gh pr list --repo "$plugin_repo" --state open --json number,title --limit 300 \
+                    --jq '.[] | "\(.number)\t\(.title)"' 2>/dev/null) || { unknown=true; lines=; }
+        plugin_prs=$(jq -R -s 'split("\n") | map(select(length > 0) | split("\t") | {number: .[0], title: (.[1:] | join("\t"))})' <<<"$lines")
+    fi
+fi
+local_branches=$(git for-each-ref --format='%(refname:short)' refs/heads/)
+locks=$(printf '%s\n%s\n' "$heads" "$local_branches" | sed '/^$/d' | jq -R . | jq -s .)
+
+# shellcheck disable=SC2016 # jq's variables, not the shell's
+view=$(printf '%s' "$backlog" | jq -r --argjson 'done' "$done_ids" --argjson q "$queue" --argjson locks "$locks" \
+      --argjson prs "$plugin_prs" --arg repo "$plugin_repo" --argjson unknown "$unknown" --argjson n "$n" \
+      --argjson shared "$shared" --argjson prefixOf "$BRANCH_PREFIX_OF" \
+      --arg base "$base" --arg head "$head" --arg when "$when" '
+  . as $items
+  | ($items | map({key: .id, value: .}) | from_entries) as $byId
+  | '"$LOCKED_BY_JQ"'
+    '"$WHY_JQ"'
+    '"$TITLE_ITEMS_JQ"'
+    def prLock($id): [$prs[] | select(any(.title | titleItems[]; . == $id))] | first // null;
+    def state($id):
+      ($byId[$id]) as $it
+      | if isDone($id) then {s: "done"}
+        elif lockedBy($id) != null then {s: "in progress", note: "branch \(lockedBy($id))"}
+        elif prLock($id) != null then {s: "in progress", note: "\($repo)#\(prLock($id).number)"}
+        elif $unknown then {s: "unknown", note: "GitHub did not answer"}
+        elif $it.autopilot == "human-only" then
+          ([$it.dependsOn[] | select(isDone(.) | not) | "#" + .]) as $open
+          | if ($it.status | startswith("Open") | not) then {s: "waits", note: "its status is not Open (\($it.status[0:60]))"}
+            elif ($open | length) > 0 then {s: "waits", note: "waits for \($open | join(", "))"}
+            else {s: "can start", note: "the owner (human-only)"} end
+        else (why($id)) as $w
+          | if $w == null then {s: "can start", note: "the autopilot (ready)"} else {s: "waits", note: $w} end
+        end;
+    def overlaps($a; $b): ($a | rtrimstr("/")) as $x | ($b | rtrimstr("/")) as $y
+      | $x == $y or ($y | startswith($x + "/")) or ($x | startswith($y + "/"));
+    def mark: {"done": "✓", "in progress": "▶", "can start": "○", "waits": "·", "unknown": "?"}[.];
+
+  ($q.rows | map(. + {g: (if .group == "" then "Row \(.row)" else "Group \(.group)" end)} + state(.item))) as $rows
+  | ($rows | reduce .[] as $r ([]; if any(.[]; . == $r.g) then . else . + [$r.g] end)) as $groups
+  | ($groups | map(. as $g | select(any($rows[]; .g == $g and .s != "done")))) as $open
+  | ($open[0:$n]) as $shown
+  # The rows two sessions could be writing at once: every row in progress, and those of the groups shown that can
+  # start (every human-only row with its dependencies done can, so the whole queue would warn of everything).
+  | ($rows | map(select(.s == "in progress" or (.s == "can start" and (.g as $g | $shown | index($g) != null))))
+     | map(. + {files: ([$byId[.item].files // [] | .[] | select(rtrimstr("/") as $f | $shared | index($f) | not)])})) as $busy
+  | ([range(0; $busy | length) as $i | range($i + 1; $busy | length) as $j
+      | ($busy[$i]) as $a | ($busy[$j]) as $b
+      | ([$a.files[] as $x | $b.files[] | select(overlaps($x; .)) | $x] | unique) as $common
+      | select(($common | length) > 0)
+      | "#\($a.item) and #\($b.item) (\($a.s), \($b.s)) both name \($common | join(", "))"]) as $warnings
+  | "Queue at \($base[0:12]) (\($head | ltrimstr("refs/remotes/")), \($when)): \([$rows[] | select(.s == "done")] | length) of \($rows | length) rows done, \($open | length) of \($groups | length) groups open"
+    + (if ($shown | length) == 0 then "\n\nEvery row of the queue is done: run /autopilot:plan-backlog for the next one." else "" end)
+    + ([$shown[] as $g
+        | "\n\n" + $g
+          + ([$rows[] | select(.g == $g)
+              | "\n  \(.s | mark) #\(.item)  \(($byId[.item].title // "(done)")[0:72])\n      \(.s)\(if .note then ": " + .note else "" end)"]
+             | join(""))] | join(""))
+    + (if ($warnings | length) > 0 then "\n\nWarning: the same file in two items at once\n" + ($warnings | map("  " + .) | join("\n")) else "" end)
+    + "\n\n✓ done  ▶ in progress (a branch or pull request names it)  ○ can start  · waits  ? unknown (GitHub did not answer)"
+    + "\nNot seen: a branch whose name holds no /0-N-, a pull request of the plugin'"'"'s repository whose title names no \"backlog #0-N\", and work not pushed in another clone (the autopilot'"'"'s)."
+    + (if $repo == "" then "\nNo .factory/plugin.pin naming a GitHub repository: the plugin'"'"'s pull requests are not read."
+       else "\nA title of \($repo) is matched by its item alone: another product'"'"'s pull request for its own #0-N marks this #0-N in progress too." end)') \
+    || die "cannot work out the view"
+
+printf '%s\n' "$view"

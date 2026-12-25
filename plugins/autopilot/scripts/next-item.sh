@@ -14,7 +14,7 @@
 # Before any choice, check-queue.sh must pass on the base: besides the queue, it refuses every `ready` item whose
 # **Touches:** names a module the configuration does not know or does not balance its parentheses (backlog #0-201), so
 # no path below (manual, follow-up, High bug, queue, priority) starts such an item; one such item stops every run
-# until it is fixed, as an invalid queue does. Not repeated in why() below: one check, run first.
+# until it is fixed, as an invalid queue does. Not repeated in why() (WHY_JQ, _backlog.sh): one check, run first.
 #
 # Order of choice:
 #   1. follow-up: a ready item with `**Follow-up of:** #P` whose parent P is done — work that a finished
@@ -84,23 +84,8 @@ printf '%s' "$backlog" | jq --argjson 'done' "$done_ids" --argjson q "$queue" --
       --arg want "$want" --argjson present "$present" --argjson prefixOf "$BRANCH_PREFIX_OF" '
   . as $items
   | ($items | map({key: .id, value: .}) | from_entries) as $byId
-  | def isDone($id): ($done | index($id)) != null;
-    '"$LOCKED_BY_JQ"'
-    def why($id):
-      ($byId[$id]) as $it
-      | if $it == null then (if isDone($id) then "done" else "not in BACKLOG.md on main" end)
-        elif $it.autopilot != "ready" then "not ready (Autopilot: \(if $it.autopilot == "" then "none" else $it.autopilot end))"
-        elif ($it.status | startswith("Open") | not)
-          then "its status is not Open (Status: \(if $it.status == "" then "none" else $it.status[0:60] end)): start-item.sh starts only an Open item"
-        elif $it.type == "design" then "a design item"
-        elif $it.branchPrefix == null
-          then "its type (Type: \(if $it.type == "" then "none" else $it.type[0:40] end)) has no branch prefix: one of \($prefixOf | keys | join(", ")) (.factory/autopilot.json, branchPrefixes)"
-        elif ($it.protected | length) > 0
-          then "Touches names \($it.protected | join(", ")), a path the autopilot may not write (.ai/rules/protected-paths.md): make it human-only or split it"
-        elif ([$it.dependsOn[] | select(isDone(.) | not)] | length) > 0
-          then "waits for \([$it.dependsOn[] | select(isDone(.) | not) | "#" + .] | join(", "))"
-        elif lockedBy($id) != null then "in progress or blocked (branch \(lockedBy($id)))"
-        else null end;
+  | '"$LOCKED_BY_JQ"'
+    '"$WHY_JQ"'
     def pick($id; $source; $position):
       ($byId[$id]) as $it
       | {ok: true, reasons: [], item: ("#" + $id), source: $source, eligible: true, reason: null,

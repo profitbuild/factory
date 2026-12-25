@@ -1,0 +1,22 @@
+# The items a pull request's title names (incident-platform backlog #0-403 AC6, AC7): the plugin's repository names its
+# branches without the item, so its CONTRIBUTING.md has the title name a product's items as "(<product> backlog #0-N)",
+# one or more of them. autopilot-backlog reads them through TITLE_ITEMS_JQ (scripts/_backlog.sh); test-autopilot-backlog.sh
+# runs every case below through it. Read by the view only: next-item.sh's lock is the branch's name (item-lock-branches.tsv).
+# Format: lines starting with # are comments; every other line is one case, three fields separated by one tab:
+#   <item>	<pull request title>	<named|not>
+0-402	feat(autopilot): one queue (incident-platform backlog #0-402)	named
+0-40	feat(autopilot): one queue (incident-platform backlog #0-402)	not
+0-4	fix: a (product backlog #0-40)	not
+0-40	fix: a (product backlog #0-40)	named
+0-401	fix(autopilot): a hook refuses (incident-platform backlog #0-401, #0-400)	named
+0-400	fix(autopilot): a hook refuses (incident-platform backlog #0-401, #0-400)	named
+0-4	fix(autopilot): a hook refuses (incident-platform backlog #0-401, #0-400)	not
+0-7	docs: the step of #0-7 (no backlog word)	not
+0-7	docs: backlog 0-7 without its hash	not
+0-12	ci: x (incident-platform backlog #0-12)	named
+0-1	ci: x (incident-platform backlog #0-12)	not
+0-335	fix(autopilot): a field is read whole (incident-platform backlog #0-335, #0-201)	named
+0-415	feat(autopilot): x (incident-platform Backlog #0-415)	named
+0-415	feat(autopilot): x (incident-platform BACKLOG #0-415)	named
+0-415	feat(autopilot): x (incident-platform backlog: #0-415)	not
+0-415	feat(autopilot): x (incident-platform backlog item #0-415)	not

@@ -108,3 +108,11 @@ cases and each check on the made-up product, in the same CI.
     session, never the autopilot's, where the web is off: five steps on current sources, ending in the owner's
     decisions. It changes no file, and a page it fetches passes Claude Code's own permission check
     (incident-platform backlog #0-397).
+13. **The queue as it stands.** `plugins/autopilot/bin/autopilot-backlog [n]`, typed by the owner (`!` in a session), no
+    model: the next `n` open groups of `.ai/plan/queue.md` on the base branch as origin has it, with the progress, and each
+    row done, in progress (the branch or pull request), can start (a ready row by the autopilot's own rule, a human-only
+    one when Open with its dependencies done) or waits, with why. In progress is a branch named `/0-N-` here, or a pull
+    request of the pin's repository whose title names `backlog #0-N` (its `CONTRIBUTING.md`); GitHub not answering
+    makes every row no local branch holds unknown, never "can start"; a queue or backlog `scripts/check-queue.sh` refuses
+    is an error with its reasons, since the autopilot then starts nothing. Two queue rows that would write one file of
+    their Touches are a warning (incident-platform backlog #0-403). It writes nothing; `git fetch` first for the newest.
