@@ -103,4 +103,5 @@ out=$(run "$A")
 if [ "$(jq -r .ok <<<"$out")" = true ] && [ "$(jq -c .dropped <<<"$out")" = "[]" ]; then ok "to HEAD itself: nothing dropped"
 else fail "to HEAD itself: got $out"; fi
 
-[ "$failures" -eq 0 ] && echo "rewind-branch: all passed" || { echo "rewind-branch: $failures failed"; exit 1; }
+if [ "$failures" -gt 0 ]; then echo "rewind-branch: $failures failed"; exit 1; fi
+echo "rewind-branch: all passed"
