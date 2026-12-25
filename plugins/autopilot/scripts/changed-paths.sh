@@ -48,6 +48,7 @@ why=$(profile_load "$ref" 2>&1 >/dev/null) || { jq -n --arg b "${ref:-the workin
 profile_load "$ref" 2>/dev/null
 # The dimensions a profile may name are those its profile.json declares (the contract, .ai/context/migration/plugin.md).
 declared=$(jq -c '.dimensions // []' "$PROFILE_DIR/profile.json" 2>/dev/null) || declared='[]'
+json_list() { printf '%s\n' "$1" | sed '/^$/d' | jq -R . | jq -s .; }
 # The delta's files that are not a new test (backlog #0-415): the workflow's claim-settling round may only add tests,
 # and this says which of its files are not. A file the delta changes or deletes counts, wherever it is (review round 1:
 # an edit of an existing test can weaken the tests the panel relied on, and --no-renames shows a move as a deletion
@@ -72,10 +73,9 @@ if [ -n "$since" ]; then
         fi
         outside=$(printf '%s\n%s\n' "$outside" "$new_outside")
     fi
-    outside_tests=$(printf '%s\n' "$outside" | sed '/^$/d' | jq -R . | jq -s .)
+    outside_tests=$(json_list "$outside")
 fi
 
-json_list() { printf '%s\n' "$1" | sed '/^$/d' | jq -R . | jq -s .; }
 match() { printf '%s\n' "$files" | grep -E "$1" || true; }
 
 # The protected paths come from their one definition, as it is on the base (.ai/rules/protected-paths.md).

@@ -286,6 +286,10 @@ outside "a test moved: its old path counts" "[\"$T/MovedTest.java\"]" \
 outside "a new test resource is not test code" '["notification-service/src/test/resources/junit-platform.properties"]' \
     'notification-service/src/test/resources/junit-platform.properties=junit.jupiter.conditions.deactivate=*'
 outside "a test path's name elsewhere is not a test" '["docs/src/test/java-notes.md"]' 'docs/src/test/java-notes.md=x'
+# The pattern is anchored at a module's root (review round 1, sec-5a1e): src/test/java under a module's main sources is
+# compiled into the production jar.
+outside "src/test/java under main sources is production code" '["notification-service/src/main/java/src/test/java/n/Gate.java"]' \
+    'notification-service/src/main/java/src/test/java/n/Gate.java=class Gate {}'
 out=$(git checkout -q -B feat/0-1-t main && echo z > z.txt && git add z.txt && git -c user.email=t@t -c user.name=t commit -q -m z \
       && plugins/autopilot/scripts/changed-paths.sh main)
 if [ "$(printf '%s' "$out" | jq -c '.deltaOutsideTests')" = 'null' ]; then echo "  ok: no previous commit: null, not an empty list"
