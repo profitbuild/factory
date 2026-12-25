@@ -34,6 +34,8 @@
 #
 # Output: {"ok", "reasons", "item": "#0-N"|null, "source", "eligible", "reason", "touches", "modules",
 #          "followUpOf", "position", "risk", "complexity", "type", "branchPrefix", "skipped": [{"item", "why"}]}
+# skipped's item is one "#0-N", or, for the owner's human-only rows passed over, "#<first> … #<last>": the first and the
+# last in the queue's order, not a span of numbers (backlog #0-414).
 # risk and complexity are read here from the base commit, so the workflow does not depend on the picker's
 # copy of them for the merge decision and the choice of implementer; type and branchPrefix likewise, for the name of
 # the item's branch (backlog #0-195: the workflow puts the prefix in front of the picker's slug).
@@ -113,10 +115,19 @@ printf '%s' "$backlog" | jq --argjson 'done' "$done_ids" --argjson q "$queue" --
         ($q.rows | map(select(.item != "" and (isDone(.item) | not)))) as $left
         | ($left | map(select($byId[.item].autopilot != "human-only")) | first) as $head
         # The human-only rows passed over before the one taken are named in skipped, so that the record of a run
-        # says why it took row 2 (the independent review of #0-402).
+        # says why it took row 2 (the independent review of #0-402), in one entry whatever their number: the first and
+        # the last, and how many (backlog #0-414: one entry each gave about 50 of one sentence,
+        # which backlog-autopilot.js joins into every log line and NOTHING_TO_DO reason). \u0027 and \u2026 are an
+        # apostrophe and an ellipsis: the program is a single-quoted shell string.
         | ($left | until(length == 0 or ($byId[.[0].item].autopilot != "human-only"); .[1:])) as $rest
-        | ($left[0:($left | length) - ($rest | length)]
-           | map({item: ("#" + .item), why: "human-only: the owner works on it, the autopilot passes over its row"})) as $owners
+        | ($left[0:($left | length) - ($rest | length)]) as $passed
+        | (if ($passed | length) == 0 then []
+           else [{item: (if ($passed | length) == 1 then "#" + $passed[0].item
+                         else "#\($passed[0].item) \u2026 #\($passed[-1].item)" end),
+                  why: (if ($passed | length) == 1
+                        then "1 human-only row, the owner\u0027s: the autopilot passes over it"
+                        else "\($passed | length) human-only rows, the owner\u0027s: the autopilot passes over them" end)}]
+           end) as $owners
         | if $head == null then
             {ok: true, reasons: [], item: null, source: "queue", eligible: false,
              reason: (if ($left | length) > 0
