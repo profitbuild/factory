@@ -114,5 +114,5 @@ cases and each check on the made-up product, in the same CI.
     one when Open with its dependencies done) or waits, with why. In progress is a branch named `/0-N-` here, or a pull
     request of the pin's repository whose title names `backlog #0-N` (its `CONTRIBUTING.md`); GitHub not answering
     makes every row no local branch holds unknown, never "can start"; a queue or backlog `scripts/check-queue.sh` refuses
-    is an error with its reasons, since the autopilot then starts nothing. Two rows that would write one file of their
-    Touches are a warning (incident-platform backlog #0-403). It writes nothing; `git fetch` first for the newest.
+    is an error with its reasons, since the autopilot then starts nothing. Two queue rows that would write one file of
+    their Touches are a warning (incident-platform backlog #0-403). It writes nothing; `git fetch` first for the newest.

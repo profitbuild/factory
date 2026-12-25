@@ -37,8 +37,11 @@
 #     files: the paths inside Touches' parentheses, as they are written (backlog #0-403 AC9): a word with a slash, or
 #     a name with an extension (`README.md`), its backticks already gone (field() drops them); a repository named
 #     before its paths (`factory (owner/name: …)`) is not one (AC10). No form is required of Touches and none is
-#     checked: a path written in prose is found, one written another way is missed. Read only by autopilot-backlog,
-#     to warn of two items that would write one file; no gate rests on it.
+#     checked, so the field is only as good as the text: a bare name (`_lib.sh`) meets only the same bare name, never
+#     a path that ends in it, and two items naming two different README.md files meet; a word with a dot (`R2.7`)
+#     passes as a name, and two parts and a colon (`k8s/overlays: …`) read as a repository and are dropped
+#     (the independent review of factory#55). Read only by autopilot-backlog, to warn of two items that would write one
+#     file; no gate rests on it.
 #   done_json      < BACKLOG-DONE.md   → ["0-1", "0-18", …]
 #   readied_items <before> <after>     → ["0-50", …]: the items whose section the change from <before> to <after>
 #                                        (two BACKLOG.md files) made or changed, and that are `ready` or `human-only`
@@ -108,10 +111,12 @@ WHY_JQ='
 # The items a pull request's title names (backlog #0-403 AC6, AC7): the plugin's repository names its branches without
 # the item, so its CONTRIBUTING.md has the title name a product's items, as "(<product> backlog #0-N)" or
 # "(<product> backlog #0-N, #0-M)". Every `#0-N` after the first "backlog #0-" is one, compared whole, so #0-4 is never
-# #0-40. Its cases are plugins/autopilot/tests/fixtures/item-pr-titles.tsv. Read only by autopilot-backlog: next-item.sh's
+# #0-40; "backlog" in any case, since "Backlog" is the slip a title most often has, and no other form ("backlog: #0-N",
+# "backlog item #0-N"): a title not in the form shows no work in progress (the independent review of factory#55). Its
+# cases are plugins/autopilot/tests/fixtures/item-pr-titles.tsv. Read only by autopilot-backlog: next-item.sh's
 # lock stays the branch's name alone (LOCKED_BY_JQ).
 # shellcheck disable=SC2016 # jq's code, not the shell's
-TITLE_ITEMS_JQ='def titleItems: if test("backlog #0-[0-9]") then (sub("^.*?backlog (?=#0-[0-9])"; "") | [scan("#(0-[0-9]+)") | .[0]]) else [] end;'
+TITLE_ITEMS_JQ='def titleItems: if test("backlog #0-[0-9]"; "i") then (sub("^.*?backlog (?=#0-[0-9])"; ""; "i") | [scan("#(0-[0-9]+)") | .[0]]) else [] end;'
 
 # KNOWN_MODULES, the values above, is the configuration's `modules` plus `areas`, set by config_load (backlog #0-344).
 

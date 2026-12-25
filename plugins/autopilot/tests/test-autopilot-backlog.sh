@@ -172,7 +172,7 @@ if [ "$code" -eq 2 ]; then ok "two arguments are refused"; else fail "two argume
 echo "backlog_json's files (AC9, AC10)"
 files=$(cd "$CLONE" && bash -c '. plugins/autopilot/scripts/_backlog.sh; . plugins/autopilot/scripts/_config.sh; config_load >/dev/null 2>&1
     printf "### 0-1. x\n\n**Touches:** ci (\`owner/name\`: new \`a/b.sh\`, e.g. \`README.md\` 2.1), docs (\`docs/\`; \`xy.md\`: a section)\n" | backlog_json "nothing" | jq -c ".[0].files"')
-if [ "$files" = '["README.md","a/b.sh","docs/","xy.md"]' ]; then ok "the paths in parentheses, as written, a repository's name and prose left out"
+if [ "$files" = '["README.md","a/b.sh","docs/","xy.md"]' ]; then ok "the paths in parentheses, as written, a repository's name and words without a dot or slash left out"
 else fail "files: $files"; fi
 
 echo "the title rule against its cases (AC7)"

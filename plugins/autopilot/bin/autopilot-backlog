@@ -29,7 +29,8 @@
 # them, the autopilot starts nothing, so neither does this view: it prints check-queue.sh's errors, each naming its row
 # or item, and exits 1 (#0-403 AC8; review round 1 of factory#55: a copy of part of its checks here had already fallen
 # behind it, and showed "can start" for a ready item the autopilot refuses). Two rows in progress or able to start
-# whose Touches name one file are a warning (#0-403 AC11): two sessions would write it at once.
+# whose Touches name one file are a warning (#0-403 AC11): two sessions would write it at once. Only the queue's rows
+# are compared: work outside it (a High bug, a follow-up) on a /0-N- branch is not.
 # ============================================================
 set -uo pipefail
 
