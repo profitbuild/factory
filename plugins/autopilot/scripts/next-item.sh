@@ -34,6 +34,8 @@
 #
 # Output: {"ok", "reasons", "item": "#0-N"|null, "source", "eligible", "reason", "touches", "modules",
 #          "followUpOf", "position", "risk", "complexity", "type", "branchPrefix", "skipped": [{"item", "why"}]}
+# skipped's item is one "#0-N", or, for the owner's human-only rows passed over, "#<first> … #<last>": the first and the
+# last in the queue's order, not a span of numbers (backlog #0-414).
 # risk and complexity are read here from the base commit, so the workflow does not depend on the picker's
 # copy of them for the merge decision and the choice of implementer; type and branchPrefix likewise, for the name of
 # the item's branch (backlog #0-195: the workflow puts the prefix in front of the picker's slug).
