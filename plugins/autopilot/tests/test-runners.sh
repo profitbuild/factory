@@ -69,12 +69,13 @@ printf '#!/bin/sh\necho $$ >"%s"\necho "hanging"\nsleep 30\n' "$WORK/hang.pid" >
 rm -f "$WORK/hang.pid"
 bash -c '. "$1"; run_files X git -- "$2" "$3"' _ "$here/_run.sh" "$WORK/test-hang.sh" "$WORK/test-a.sh" >"$WORK/stopped" 2>&1 &
 runner=$!
-for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$WORK/hang.pid" ] && grep -q ran "$WORK/stopped" 2>/dev/null && break; sleep 0.3; done
+# Until the hanging file has started (the runner prints nothing before the end), then a moment for the other to end.
+for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$WORK/hang.pid" ] && break; sleep 0.3; done
 sleep 0.5; kill -TERM "$runner"; wait "$runner"; rc=$?
 hang=$(cat "$WORK/hang.pid" 2>/dev/null)
-if [ "$rc" -ne 0 ] && grep -q 'test-hang.sh: had not ended when the run was stopped' "$WORK/stopped" \
+if [ "$rc" -eq 143 ] && grep -q 'test-hang.sh: had not ended when the run was stopped' "$WORK/stopped" \
     && grep -q '^hanging' "$WORK/stopped" && grep -q 'ran test-a.sh' "$WORK/stopped" && sleep 0.5 && ! kill -0 "$hang" 2>/dev/null
-then echo "  ok: stopped: the hanging file named and stopped, every output printed"
+then echo "  ok: stopped by a TERM: exit 143, the hanging file named and stopped, every output printed"
 else echo "::error::stopped: exit $rc, hang $hang alive: $(kill -0 "$hang" 2>/dev/null && echo yes || echo no): $(tr '\n' '|' <"$WORK/stopped")"; failures=$((failures+1)); kill "$hang" 2>/dev/null; fi
 
 echo "checks/run.sh: a check has a file of cases"

@@ -195,6 +195,7 @@ test('hooks.json: each command runs a script of the plugin that exists, through 
     for (const { hook } of entries) {
       assert.equal(hook.type, 'command');
       assert.equal(hook.onFailure, 'block', 'a hook that cannot start refuses the call');
+      assert.equal(hook.timeout, 30, 'a timeout of its own, not Claude Code\'s 10 minutes (incident-platform backlog #0-416)');
       const script = /^node "\$\{CLAUDE_PLUGIN_ROOT\}\/(hooks\/[a-z-]+\.mjs)"$/.exec(hook.command);
       assert.ok(script, `node "\${CLAUDE_PLUGIN_ROOT}/hooks/<name>.mjs", nothing else: ${hook.command}`);
       assert.ok((await stat(`${ROOT}${script[1]}`)).isFile(), script[1]);

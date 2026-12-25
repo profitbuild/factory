@@ -82,6 +82,12 @@ fresh; jqi "$HJ" 'del(.hooks.PreToolUse[0].hooks[0].onFailure)'
 expect 1 "an entry without onFailure" 'hooks.json: hooks.PreToolUse[0].hooks[0] has no "onFailure": "block"'
 fresh; jqi "$HJ" '.hooks.PreToolUse[0].hooks[1].onFailure = "warn"'
 expect 1 "onFailure other than block" 'hooks.PreToolUse[0].hooks[1] has no "onFailure": "block" ("warn")'
+fresh; jqi "$HJ" 'del(.hooks.PreToolUse[0].hooks[0].timeout)'
+expect 1 "an entry without a timeout" 'hooks.PreToolUse[0].hooks[0] has no "timeout" of 1 to 120 seconds (nil)'
+fresh; jqi "$HJ" '.hooks.PreToolUse[0].hooks[0].timeout = 600'
+expect 1 "a timeout above the bound" 'has no "timeout" of 1 to 120 seconds (600)'
+fresh; jqi "$HJ" '.hooks.PreToolUse[0].hooks[0].timeout = "30"'
+expect 1 "a timeout that is no number" 'has no "timeout" of 1 to 120 seconds ("30")'
 fresh; jqi "$HJ" '.hooks.PreToolUse[0].hooks[0].async = true'
 expect 1 "an entry in the background" 'sets async'
 fresh; jqi "$HJ" '.hooks.PreToolUse[0].hooks[0].type = "prompt"'
@@ -97,7 +103,7 @@ expect 1 "a hook that does not exist" 'plugins/autopilot/hooks/guard-nothing.sh 
 fresh; chmod -x "$root/plugins/autopilot/hooks/guard-git-push.sh"
 expect 1 "a hook that is not executable" 'guard-git-push.sh is not executable'
 fresh; cp -p "$root/plugins/autopilot/hooks/guard-tests.sh" "$root/plugins/autopilot/hooks/new-guard.sh"
-jqi "$HJ" '.hooks.PreToolUse[0].hooks += [{type: "command", command: "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/new-guard.sh", onFailure: "block"}]'
+jqi "$HJ" '.hooks.PreToolUse[0].hooks += [{type: "command", command: "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/new-guard.sh", onFailure: "block", timeout: 30}]'
 expect 1 "a hook without a row in FAILS_CLOSED" 'new-guard.sh has no row in FAILS_CLOSED'
 # Kept from before #0-346 for what the check still does (review round 1, GEN-08): arguments, shapes, other events.
 fresh; hj_cmd "--agent autopilot:architect --architect" 'sub("architect --architect"; "architect|true --architect")'
