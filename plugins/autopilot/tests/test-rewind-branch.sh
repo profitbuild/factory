@@ -75,6 +75,12 @@ refused "a lock whose base is not here"      "is not a commit this clone holds" 
 lock "run-1 short $BR"
 refused "a lock whose base is not a sha"     "is not a commit this clone holds" "$A"
 lock "run-1 $BASE $BR"
+# A git that fails on the lower bound's question refuses too (review round 2: under `!` an error read as "not an
+# ancestor"): a git on PATH that answers 128 for that one call and runs the real one for every other.
+REAL_GIT=$(command -v git); mkdir -p "$WORK/bin"
+printf '#!/usr/bin/env bash\n[ "$*" = "merge-base --is-ancestor %s %s" ] && exit 128\nexec "%s" "$@"\n' "$A" "$BASE" "$REAL_GIT" > "$WORK/bin/git"
+chmod +x "$WORK/bin/git"
+PATH="$WORK/bin:$PATH" refused "git fails on the lower bound" "cannot tell whether" "$A"
 
 # origin holds the branch past the commit: the rewind would need a force-push.
 git push -q origin "$BR"

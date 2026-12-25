@@ -39,7 +39,11 @@ git merge-base --is-ancestor "$target" "$head" || refuse "$target is not an ance
 if ! [[ $base =~ ^[0-9a-f]{40}$ ]] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
     refuse "the lock's base (${base:0:40}) is not a commit this clone holds"
 fi
-! git merge-base --is-ancestor "$target" "$base" || refuse "$target holds no commit of the run: it is the run's base $base or older"
+# Exit 1 is "not an ancestor", the one answer that lets the rewind on; 0 refuses, and so does any error (review round
+# 2: under `!` an error read as "not an ancestor").
+git merge-base --is-ancestor "$target" "$base"; rc=$?
+[ "$rc" -ne 0 ] || refuse "$target holds no commit of the run: it is the run's base $base or older"
+[ "$rc" -eq 1 ] || refuse "cannot tell whether $target is older than the run's base $base (git merge-base exit $rc)"
 
 remote=$(git ls-remote --heads origin "refs/heads/$branch" 2>/dev/null) || refuse "origin did not answer for $branch"
 pushed=$(awk 'NR == 1 { print $1 }' <<<"$remote")

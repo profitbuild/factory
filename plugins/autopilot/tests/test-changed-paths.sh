@@ -294,6 +294,9 @@ out=$(git checkout -q -B feat/0-1-t main && echo z > z.txt && git add z.txt && g
       && plugins/autopilot/scripts/changed-paths.sh main)
 if [ "$(printf '%s' "$out" | jq -c '.deltaOutsideTests')" = 'null' ]; then echo "  ok: no previous commit: null, not an empty list"
 else echo "::error::no previous commit: deltaOutsideTests $(printf '%s' "$out" | jq -c '.deltaOutsideTests'), expected null"; failures=$((failures+1)); fi
+out=$(plugins/autopilot/scripts/changed-paths.sh main "$(printf 'e%.0s' $(seq 40))")
+if printf '%s' "$out" | jq -e '.error | test("cannot diff since")' >/dev/null 2>&1; then echo "  ok: a delta git cannot diff is an error, not an empty delta"
+else echo "::error::an undiffable delta: expected an error, got $(printf '%s' "$out" | head -c 200)"; failures=$((failures+1)); fi
 # The plugin's own profile decides, and fails closed without a pattern or with one grep cannot read.
 P=plugins/autopilot/profiles/spring-boot/profile.json
 for broken in 'del(.testPaths)' '.testPaths = "("'; do

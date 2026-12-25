@@ -37,9 +37,13 @@ base=${1:-$(base_ref)}
 since=${2:-}
 mb=$(git merge-base "$base" HEAD 2>/dev/null) || { jq -n --arg b "$base" '{error:("no merge base with " + $b)}'; exit 1; }
 files=$(git diff --no-renames --name-only "$mb"...HEAD)
-delta='[]'
+# One diff of the delta, for both "delta" and "deltaOutsideTests", and one way to handle its failure (review round 2 of
+# backlog #0-415: the same range was diffed twice, and the first, without a check, read a failure as no change).
+delta='[]' status=''
 if [ -n "$since" ]; then
-    delta=$(git diff --no-renames --name-only "$since"..HEAD | jq -R . | jq -s .)
+    status=$(git diff --no-renames --name-status "$since"..HEAD) \
+        || { jq -n --arg s "$since" '{error:("cannot diff since " + $s)}'; exit 1; }
+    delta=$(awk -F'\t' '{ print $2 }' <<<"$status" | jq -R . | jq -s .)
 fi
 
 # The product's configuration and profile, from the base (fail closed).
@@ -60,8 +64,6 @@ json_list() { printf '%s\n' "$1" | sed '/^$/d' | jq -R . | jq -s .; }
 outside_tests=null
 if [ -n "$since" ]; then
     test_re=$(jq -r '.testPaths // empty' "$PROFILE_DIR/profile.json" 2>/dev/null) || test_re=""
-    status=$(git diff --no-renames --name-status "$since"..HEAD) \
-        || { jq -n --arg s "$since" '{error:("cannot diff since " + $s)}'; exit 1; }
     added=$(awk -F'\t' '$1 == "A" { print $2 }' <<<"$status")
     outside=$(awk -F'\t' '$1 != "A" { print $2 }' <<<"$status")
     if [ -n "$added" ]; then
