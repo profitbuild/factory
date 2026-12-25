@@ -16,7 +16,9 @@
 # /autopilot:review only (run-tests.sh --working-tree), where the change under review may be the configuration itself; refused
 # while an autopilot run holds the lock, as run-tests.sh refuses it, and while a /autopilot:seed-bugs run is recorded (a run reads
 # them from its base commit).
-# With since-sha, "delta" lists what changed since that commit (for review rounds 2+).
+# With since-sha, "delta" lists what changed since that commit (for review rounds 2+), and "deltaOutsideTests" those
+# of its files that are not a new test: a file the delta changes or deletes, or adds outside the profile's
+# `testPaths` (the claim-settling round, backlog #0-415); without since-sha it is null, never an empty list.
 # ============================================================
 set -uo pipefail
 . "$(dirname "$0")/_common.sh"
@@ -35,9 +37,14 @@ base=${1:-$(base_ref)}
 since=${2:-}
 mb=$(git merge-base "$base" HEAD 2>/dev/null) || { jq -n --arg b "$base" '{error:("no merge base with " + $b)}'; exit 1; }
 files=$(git diff --no-renames --name-only "$mb"...HEAD)
-delta='[]'
+json_list() { printf '%s\n' "$1" | sed '/^$/d' | jq -R . | jq -s .; }
+# One diff of the delta, for both "delta" and "deltaOutsideTests", and one way to handle its failure (review round 2 of
+# backlog #0-415: the same range was diffed twice, and the first, without a check, read a failure as no change).
+delta='[]' status=''
 if [ -n "$since" ]; then
-    delta=$(git diff --no-renames --name-only "$since"..HEAD | jq -R . | jq -s .)
+    status=$(git diff --no-renames --name-status "$since"..HEAD) \
+        || { jq -n --arg s "$since" '{error:("cannot diff since " + $s)}'; exit 1; }
+    delta=$(json_list "$(awk -F'\t' '{ print $2 }' <<<"$status")")
 fi
 
 # The product's configuration and profile, from the base (fail closed).
@@ -46,8 +53,31 @@ why=$(profile_load "$ref" 2>&1 >/dev/null) || { jq -n --arg b "${ref:-the workin
 profile_load "$ref" 2>/dev/null
 # The dimensions a profile may name are those its profile.json declares (the contract, .ai/context/migration/plugin.md).
 declared=$(jq -c '.dimensions // []' "$PROFILE_DIR/profile.json" 2>/dev/null) || declared='[]'
+# The delta's files that are not a new test (backlog #0-415): the workflow's claim-settling round may only add tests,
+# and this says which of its files are not. A file the delta changes or deletes counts, wherever it is (review round 1:
+# an edit of an existing test can weaken the tests the panel relied on, and --no-renames shows a move as a deletion
+# and an addition), and so does one it adds outside `testPaths`. From the plugin's own profile, read beside these
+# scripts like the rest (a branch that changes it touches a protected path, so this answer says needsHuman and the
+# workflow stops before it counts); a profile with no `testPaths` (its schema requires one), or one grep cannot read,
+# counts every file of the delta as outside (fail closed: a wrong "only tests" is the error that costs). Null without
+# a previous commit, so that no caller reads a missing delta as one of tests only (review round 1, arc-b2c4).
+outside_tests=null
+if [ -n "$since" ]; then
+    test_re=$(jq -r '.testPaths // empty' "$PROFILE_DIR/profile.json" 2>/dev/null) || test_re=""
+    added=$(awk -F'\t' '$1 == "A" { print $2 }' <<<"$status")
+    outside=$(awk -F'\t' '$1 != "A" { print $2 }' <<<"$status")
+    if [ -n "$added" ]; then
+        new_outside=$added
+        if [ -n "$test_re" ]; then
+            # grep -v: 0 some lines left, 1 none (every file is a test), 2 a pattern it cannot read (all count as outside).
+            new_outside=$(grep -Ev -- "$test_re" <<<"$added" 2>/dev/null); rc=$?
+            [ "$rc" -le 1 ] || new_outside=$added
+        fi
+        outside=$(printf '%s\n%s\n' "$outside" "$new_outside")
+    fi
+    outside_tests=$(json_list "$outside")
+fi
 
-json_list() { printf '%s\n' "$1" | sed '/^$/d' | jq -R . | jq -s .; }
 match() { printf '%s\n' "$files" | grep -E "$1" || true; }
 
 # The protected paths come from their one definition, as it is on the base (.ai/rules/protected-paths.md).
@@ -97,9 +127,9 @@ ready_flag=$(git diff "$mb"...HEAD -- BACKLOG.md | grep -E '^\+' | grep -vE '^\+
 jq -n --argjson files "$(json_list "$files")" --argjson protected "$(json_list "$protected")" \
       --argjson docs "$(json_list "$docs")" --arg readyFlag "$ready_flag" \
       --argjson buildConfig "$(json_list "$build_config")" --argjson claudeMd "$claude_md" \
-      --argjson delta "$delta" --arg base "$base" --arg mb "$mb" --arg head "$(git rev-parse HEAD)" \
+      --argjson delta "$delta" --argjson outsideTests "$outside_tests" --arg base "$base" --arg mb "$mb" --arg head "$(git rev-parse HEAD)" \
       --argjson areas "$(json_list "$areas")" --argjson ruleFiles "$(json_list "$rule_files")" --argjson p "$profile" '
-{ base:$base, mergeBase:$mb, head:$head, files:$files, delta:$delta, modules:$p.modules,
+{ base:$base, mergeBase:$mb, head:$head, files:$files, delta:$delta, deltaOutsideTests:$outsideTests, modules:$p.modules,
   areas:$areas, ruleFiles:$ruleFiles,
   protectedTouched:$protected,
   allModules:$p.allModules,

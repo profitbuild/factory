@@ -30,11 +30,17 @@ SEED_BRANCH_RE='^review/[0-9a-f]{8}$'
 # shellcheck disable=SC2034 # read by start-item.sh and resume-item.sh, which source this file, not here
 ITEM_BRANCH_RE='^[a-z]+/(0-[0-9]+)-[A-Za-z0-9._-]+$'
 
+# lock_field <n>: the n-th word of the lock's first line, `<run id> <base sha> [<branch>]` (preflight.sh writes the first
+# two, state.sh branch the third), or nothing without a lock: the one reader of its format for every script that
+# sources this file, state.sh among them (backlog #0-415, review rounds 1 and 2; plugins/autopilot/hooks/_lib.sh holds
+# the hooks' own, which do not source it).
+lock_field() { [ -f "$RUNS_DIR/LOCK" ] && awk -v n="$1" 'NR == 1 { print $n }' "$RUNS_DIR/LOCK" 2>/dev/null; }
+
 # Same rule as plugins/autopilot/hooks/_lib.sh: during a run, the commit recorded in .ai/runs/LOCK.
 base_ref() {
     local sha
     if [ -f "$RUNS_DIR/LOCK" ]; then
-        sha=$(awk '{print $2}' "$RUNS_DIR/LOCK" 2>/dev/null)
+        sha=$(lock_field 2)
         case "$sha" in [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]*) echo "$sha"; return ;; esac
     fi
     if [ -n "${FACTORY_BASE_REF:-}" ]; then echo "$FACTORY_BASE_REF"; return; fi

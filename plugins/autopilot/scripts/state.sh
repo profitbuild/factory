@@ -40,7 +40,7 @@ case "${1:-get}" in
         esac
         # Release the lock even if the state cannot be updated; never replace the state with a failed write. With a run
         # id, only that run's lock (backlog #0-251); the state is recorded either way.
-        if [ -z "$owner" ] || [ "$(awk 'NR == 1 { print $1 }' "$RUNS_DIR/LOCK" 2>/dev/null)" = "$owner" ]; then
+        if [ -z "$owner" ] || [ "$(lock_field 1)" = "$owner" ]; then
             rm -f "$RUNS_DIR/LOCK"
         fi
         { jq --arg i "$item" --arg p "$pr" --arg s "$stage" --arg t "$now" "$filter" "$STATE_FILE" > "$tmp" && mv "$tmp" "$STATE_FILE"; } \
@@ -50,21 +50,21 @@ case "${1:-get}" in
         if [ $# -lt 2 ]; then rm -f "$RUNS_DIR/LOCK"; echo '{"unlocked":true}'; exit 0; fi
         want=$2 lock="$RUNS_DIR/LOCK"
         [ -f "$lock" ] || { echo '{"unlocked":false,"reason":"no run holds the lock"}'; exit 0; }
-        run=$(awk 'NR == 1 { print $1 }' "$lock" 2>/dev/null)
+        run=$(lock_field 1)
         if [ -n "$run" ] && [ "$run" = "$want" ]; then rm -f "$lock"; echo '{"unlocked":true}'
         else jq -n --arg r "${run:-?}" '{unlocked: false, reason: ("the lock is held by run " + $r)}'; fi ;;
     touch)
         want=${2:-} lock="$RUNS_DIR/LOCK"
         [ -n "$want" ] || { echo '{"touched":false,"reason":"usage: state.sh touch <run id>"}'; exit 0; }
         [ -f "$lock" ] || { echo '{"touched":false,"reason":"no lock"}'; exit 0; }
-        run=$(awk 'NR == 1 { print $1 }' "$lock" 2>/dev/null)
+        run=$(lock_field 1)
         if [ -n "$run" ] && [ "$run" = "$want" ]; then
             if touch "$lock"; then echo '{"touched":true}'; else echo '{"touched":false,"reason":"cannot touch the lock"}'; fi
         else jq -n --arg r "${run:-?}" '{touched: false, reason: ("the lock is held by run " + $r)}'; fi ;;
     lock)
         lock="$RUNS_DIR/LOCK"
         [ -f "$lock" ] || { echo '{"locked":false}'; exit 0; }
-        run=$(awk 'NR == 1 { print $1 }' "$lock" 2>/dev/null) branch=$(awk 'NR == 1 { print $3 }' "$lock" 2>/dev/null)
+        run=$(lock_field 1) branch=$(lock_field 3)
         mtime=$(stat -c %Y "$lock" 2>/dev/null || stat -f %m "$lock" 2>/dev/null) \
             || { jq -n --arg r "${run:-?}" '{locked: true, runId: $r, error: "cannot read the time of the lock"}'; exit 0; }
         jq -n --arg r "${run:-?}" --arg b "${branch:-}" --argjson m $(( ( $(date +%s) - mtime ) / 60 )) \
@@ -79,7 +79,8 @@ case "${1:-get}" in
         [[ $name =~ ^[a-z]+/[A-Za-z0-9._-]+$ ]] || fail "not a feature branch name: ${name:0:80}"
         case "$name" in */main) fail "not a feature branch name: $name" ;; esac
         [ -f "$lock" ] || fail "no run holds the lock"
-        read -r run sha recorded rest < "$lock" || fail "cannot read the lock"
+        [ -r "$lock" ] || fail "cannot read the lock"
+        run=$(lock_field 1) sha=$(lock_field 2) recorded=$(lock_field 3) rest=$(lock_field 4)
         [ -n "${run:-}" ] && [ -n "${sha:-}" ] || fail "the lock holds no run and base commit"
         [ -z "${recorded:-}${rest:-}" ] || fail "this run already recorded its branch (${recorded:-?})"
         printf '%s %s %s\n' "$run" "$sha" "$name" > "$lock" || fail "cannot write the lock"

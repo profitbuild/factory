@@ -9,7 +9,8 @@
     "name",
     "description",
     "scripts",
-    "dimensions"
+    "dimensions",
+    "testPaths"
   ],
   "properties": {
     "name": {
@@ -58,6 +59,11 @@
         "type": "string"
       },
       "description": "The review dimensions the paths script may name beyond the panel's five; each must be one the workflow runs a reviewer for (PANEL_ON_DEMAND in plugins/autopilot/workflows/backlog-autopilot.js)."
+    },
+    "testPaths": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The paths of the profile's test code, as one POSIX extended regular expression matched against a changed file's path from the repository's root (grep -E): code only, not the test resources that decide which tests run; anchored at a module's root, since a directory of that name under a module's main sources is compiled into what ships. The claim-settling round of the workflow may only add files it matches (backlog #0-415): changed-paths.sh, given a previous commit, lists every other file of the delta, changed, deleted or added elsewhere, as deltaOutsideTests. A branch that changes it changes the plugin, a protected path, which stops the run before the pattern counts. Required: a profile without it would let that round change anything."
     },
     "stackWords": {
       "type": "array",

@@ -2187,7 +2187,7 @@ test('backlog-autopilot: the four schemas once typed by required keys are closed
   const S = await schemasNamed(['PREFLIGHT', 'TESTS', 'PATHS', 'NEXT'])
   for (const [name, schema] of Object.entries(S)) assert.equal(schema.additionalProperties, false, `${name} is closed`)
   const sha = 'a'.repeat(40)
-  const paths = { base: sha, mergeBase: sha, head: 'b'.repeat(40), files: ['a.java'], delta: [], modules: ['incident-service'],
+  const paths = { base: sha, mergeBase: sha, head: 'b'.repeat(40), files: ['a.java'], delta: [], deltaOutsideTests: [], modules: ['incident-service'],
     areas: ['incident-service'], ruleFiles: ['general'], protectedTouched: [], allModules: false, dimensions: [],
     humanReasons: [], details: { migrations: [], deletedTests: [], disabledTestsAdded: 0 }, docsTouched: false,
     readyFlagAdded: false, buildConfigChanged: [], claudeMdOutsideBlocks: false, needsHuman: false }
@@ -2197,7 +2197,7 @@ test('backlog-autopilot: the four schemas once typed by required keys are closed
     { ok: false, reasons: ['audit due'], baseRef: '', baseSha: '', runId: '', today: '2026-11-12', state: {} }],
     TESTS: [{ status: 'pass', exitCode: 0, modules: 'oncall-service', log: 'l', head: sha, artifact: 'a.json', summary: ['BUILD SUCCESS'] },
       { status: 'stop', exitCode: -1, modules: '', log: '', head: '', artifact: null, summary: ['invalid round: x'] }],
-    PATHS: [paths, { error: 'no merge base with origin/main' }],
+    PATHS: [paths, { ...paths, deltaOutsideTests: null }, { ...paths, deltaOutsideTests: ['src/main/A.java'] }, { error: 'no merge base with origin/main' }],
     NEXT: [{ ok: true, reasons: [], item: '#0-25', source: 'queue', eligible: true, reason: null, touches: 'oncall-service',
       modules: ['oncall-service'], followUpOf: null, position: 1, risk: 'low', complexity: 'low', type: 'bug', branchPrefix: 'fix', skipped: [] },
     { ok: true, reasons: [], item: null, source: 'queue', eligible: false, reason: 'queue done', skipped: [{ item: '#0-4', why: 'not ready' }] },
@@ -2209,7 +2209,7 @@ test('backlog-autopilot: the four schemas once typed by required keys are closed
   const answered = {
     PREFLIGHT: [{ output: '{"ok":true}' }, { ok: 'true' }],
     TESTS: [{ status: 'passed' }, { output: '{"status":"pass"}' }],
-    PATHS: [{ ...paths, needsHuman: 'false' }, { ...paths, verdict: 'fine' }],
+    PATHS: [{ ...paths, needsHuman: 'false' }, { ...paths, verdict: 'fine' }, { ...paths, deltaOutsideTests: 'none' }],
     NEXT: [{ output: '{"ok":true}' }, { ok: true, item: 25 }],
   }
   for (const [name, answers] of Object.entries(answered)) {
