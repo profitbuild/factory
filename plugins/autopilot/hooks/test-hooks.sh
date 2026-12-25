@@ -1509,10 +1509,12 @@ expect 2 "the bound counts bytes: over it"                env LC_ALL=C.UTF-8 "$P
 many_paths=$(for _ in $(seq 1100); do printf ' a/b'; done); many_parts=$(for _ in $(seq 400); do printf ' ; git rm x'; done)
 for shape in "git rm${many_paths:0:4090}" "git rm x${many_parts:0:4088}"; do
     start=$SECONDS
-    (cd "$WORK/repo" && printf '%s' "$(bash_call "$shape")" | "$P" >/dev/null 2>&1)
+    (cd "$WORK/repo" && printf '%s' "$(bash_call "$shape")" | "$P" >/dev/null 2>&1); rc=$?
     took=$((SECONDS - start)); bytes=$(LC_ALL=C; echo ${#shape})
-    if [ "$bytes" -le 4096 ] && [ "$took" -lt 30 ]; then echo "  ok: a costly shape of $bytes bytes ends in $took s, within the entry's 30 s"
-    else echo "::error::a costly shape of $bytes bytes took $took s, not within the entry's 30 s"; failures=$((failures+1)); fi
+    # Allowed (exit 0): both shapes are harmless, so only a guard that read the whole command lets it through, and the
+    # time is that of the full walk, not of a guard that stopped early (review round 3 of #0-416, security).
+    if [ "$rc" -eq 0 ] && [ "$bytes" -le 4096 ] && [ "$took" -lt 30 ]; then echo "  ok: a costly shape of $bytes bytes is read whole and allowed in $took s, within the entry's 30 s"
+    else echo "::error::a costly shape of $bytes bytes: exit $rc in $took s, not allowed within the entry's 30 s"; failures=$((failures+1)); fi
 done
 # profile-hook.sh's loop over its list gets the same `|| block`, with no case here: on bash 5 the list, a few names, goes
 # over a pipe, and on bash 3.2 the hook's earlier here-strings fail first and refuse the call (tried 2026-12-14).
