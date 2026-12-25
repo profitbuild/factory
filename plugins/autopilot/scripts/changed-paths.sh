@@ -37,13 +37,14 @@ base=${1:-$(base_ref)}
 since=${2:-}
 mb=$(git merge-base "$base" HEAD 2>/dev/null) || { jq -n --arg b "$base" '{error:("no merge base with " + $b)}'; exit 1; }
 files=$(git diff --no-renames --name-only "$mb"...HEAD)
+json_list() { printf '%s\n' "$1" | sed '/^$/d' | jq -R . | jq -s .; }
 # One diff of the delta, for both "delta" and "deltaOutsideTests", and one way to handle its failure (review round 2 of
 # backlog #0-415: the same range was diffed twice, and the first, without a check, read a failure as no change).
 delta='[]' status=''
 if [ -n "$since" ]; then
     status=$(git diff --no-renames --name-status "$since"..HEAD) \
         || { jq -n --arg s "$since" '{error:("cannot diff since " + $s)}'; exit 1; }
-    delta=$(awk -F'\t' '{ print $2 }' <<<"$status" | jq -R . | jq -s .)
+    delta=$(json_list "$(awk -F'\t' '{ print $2 }' <<<"$status")")
 fi
 
 # The product's configuration and profile, from the base (fail closed).
@@ -52,7 +53,6 @@ why=$(profile_load "$ref" 2>&1 >/dev/null) || { jq -n --arg b "${ref:-the workin
 profile_load "$ref" 2>/dev/null
 # The dimensions a profile may name are those its profile.json declares (the contract, .ai/context/migration/plugin.md).
 declared=$(jq -c '.dimensions // []' "$PROFILE_DIR/profile.json" 2>/dev/null) || declared='[]'
-json_list() { printf '%s\n' "$1" | sed '/^$/d' | jq -R . | jq -s .; }
 # The delta's files that are not a new test (backlog #0-415): the workflow's claim-settling round may only add tests,
 # and this says which of its files are not. A file the delta changes or deletes counts, wherever it is (review round 1:
 # an edit of an existing test can weaken the tests the panel relied on, and --no-renames shows a move as a deletion

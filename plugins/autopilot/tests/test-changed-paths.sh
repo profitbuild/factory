@@ -297,6 +297,11 @@ else echo "::error::no previous commit: deltaOutsideTests $(printf '%s' "$out" |
 out=$(plugins/autopilot/scripts/changed-paths.sh main "$(printf 'e%.0s' $(seq 40))")
 if printf '%s' "$out" | jq -e '.error | test("cannot diff since")' >/dev/null 2>&1; then echo "  ok: a delta git cannot diff is an error, not an empty delta"
 else echo "::error::an undiffable delta: expected an error, got $(printf '%s' "$out" | head -c 200)"; failures=$((failures+1)); fi
+# An empty delta (since = HEAD) is an empty list in both fields, not one nameless file (review round 3: the delta's
+# one diff gave [""] through a here-string of nothing).
+out=$(plugins/autopilot/scripts/changed-paths.sh main "$(git rev-parse HEAD)")
+if [ "$(printf '%s' "$out" | jq -c '[.delta, .deltaOutsideTests]')" = '[[],[]]' ]; then echo "  ok: an empty delta: [] in both fields"
+else echo "::error::an empty delta: got $(printf '%s' "$out" | jq -c '[.delta, .deltaOutsideTests]'), expected [[],[]]"; failures=$((failures+1)); fi
 # The plugin's own profile decides, and fails closed without a pattern or with one grep cannot read.
 P=plugins/autopilot/profiles/spring-boot/profile.json
 for broken in 'del(.testPaths)' '.testPaths = "("'; do
