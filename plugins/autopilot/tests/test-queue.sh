@@ -421,6 +421,25 @@ backlog proposed; human_item 40 design '—' 'factory (plugins/autopilot/scripts
 printf '\n### 0-43. Item 43\n\n**Type:** bug · **Priority:** Low · **Status:** Open\n**Autopilot:** ready · **Risk:** low · **Complexity:** low · **Depends on:** #0-40\n**Touches:** incident-service\n' >> BACKLOG.md
 gqueue 4a:0-40 5:0-3; base=$(commit human-first)
 expect_jq "a human-only row is passed over: the next row starts" "$($NI "$base")" '.ok and .item == "#0-3" and .source == "queue" and .position == 2 and .skipped[0].item == "#0-40" and (.skipped[0].why | test("human-only"))'
+# The owner's rows passed over are one entry, whatever their number (incident-platform backlog #0-414 AC1, AC2).
+human_item 44 design '—' 'factory (plugins/autopilot/scripts)'; human_item 45 design '—' 'factory (plugins/autopilot/scripts)'
+queue 0-3; base=$(commit no-owner-rows)
+expect_jq "no human-only row before the row taken: no entry for them" "$($NI "$base")" '.ok and .item == "#0-3" and .skipped == []'
+gqueue 4a:0-40 4a:0-44 5:0-3; base=$(commit two-owner-rows)
+expect_jq "two human-only rows passed over: one entry, first and last, their count" "$($NI "$base")" \
+    '.ok and .item == "#0-3" and (.skipped | length) == 1 and .skipped[0].item == "#0-40 … #0-44" and (.skipped[0].why | startswith("2 human-only rows, the owner'"'"'s"))'
+gqueue 4a:0-40 4a:0-44 4a:0-45 5:0-3; base=$(commit three-owner-rows)
+expect_jq "three human-only rows passed over: one entry" "$($NI "$base")" \
+    '.ok and .item == "#0-3" and (.skipped | length) == 1 and .skipped[0].item == "#0-40 … #0-45" and (.skipped[0].why | startswith("3 human-only rows"))'
+queue 0-40 0-3; base=$(commit one-owner-row)
+expect_jq "one human-only row passed over: its own id, the count of one" "$($NI "$base")" \
+    '.ok and .item == "#0-3" and .skipped == [{item: "#0-40", why: "1 human-only row, the owner'"'"'s: the autopilot passes over it"}]'
+queue 0-40 0-44 0-45 0-43 0-3; base=$(commit owners-before-a-waiting-head)
+expect_jq "three owner's rows before a head that cannot start: one entry for them, the head its own" "$($NI "$base")" \
+    '.ok and .item == null and (.skipped | length) == 2 and .skipped[0].item == "#0-40 … #0-45" and .skipped[1].item == "#0-43" and (.skipped[1].why | test("waits for #0-40"))'
+queue 0-40 0-44; base=$(commit only-owner-rows)
+expect_jq "only the owner's rows left: the reason as before, one entry for them" "$($NI "$base")" \
+    '.ok and .item == null and (.reason | test("the 2 not done are human-only")) and .skipped == [{item: "#0-40 … #0-44", why: "2 human-only rows, the owner'"'"'s: the autopilot passes over them"}]'
 queue 0-40 0-43 0-3; base=$(commit human-dependant)
 expect_jq "a row that needs a human-only item waits, and stops the queue" "$($NI "$base")" \
     '.ok and .item == null and (.reason | test("#0-43 \\(row 2\\), cannot start: waits for #0-40")) and .skipped[0].item == "#0-40" and .skipped[1].item == "#0-43"'
