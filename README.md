@@ -41,6 +41,7 @@ Decided in [incident-platform](https://github.com/profitbuild/incident-platform)
 | `schemas/answers/`, `schemas/findings.schema.json`, `claude-code/` | The agents' answers, a fix-review run's findings, the task container's managed settings and what an agent call must show ("Agent calls" below; incident-platform backlog #0-301) |
 | `schemas/adapter.schema.json`, `schemas/gate.schema.json` | A product's `.factory/adapter.json` and its gate's answer (incident-platform ADR-0060 D6), checked by `dispatcher/src/schema/validate.mjs`, a validator of Node's built-ins that refuses any keyword it does not check |
 | `CONTRIBUTING.md` | How a change is made, from the change to the merge, and who writes what: what stays after ADR-0055's migration, and what holds until a named stage |
+| `docs/security-findings.md` | The log of what has been found about the factory's own security: each finding's context, situation, evidence, assessment and decision, never removed (incident-platform backlog #0-417). Read it before changing a guard, a scope or what an agent can reach |
 | `.claude/settings.json` | The denies of a Claude Code session started here; `dispatcher/test/session-denies.test.mjs` keeps them |
 
 ## The plugin

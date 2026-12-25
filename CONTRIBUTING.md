@@ -77,6 +77,15 @@ tells that an item is in progress here by this form of the title alone (incident
 `TITLE_ITEMS_JQ` in `plugins/autopilot/scripts/_backlog.sh`). A title without it is work the product's owner does not
 see.
 
+### Security findings
+
+**Permanent.** A finding about the factory's own security (its guards, what an agent can reach, what a run can leak,
+how a security feature is built) is written into [`docs/security-findings.md`](docs/security-findings.md) in the pull
+request that finds or fixes it, by the owner's sessions, in the form that file's top states (incident-platform backlog
+#0-417). This repository is public: a finding that would let someone get past a control goes in only with its fix or
+after it; until then it lives in its backlog item, with no recipe. An entry is never removed, only marked fixed or
+superseded.
+
 ### Copies of incident-platform's controls
 
 **Until stage T**, when a template replaces them. These are copies of incident-platform's:
