@@ -434,6 +434,9 @@ expect_jq "three human-only rows passed over: one entry" "$($NI "$base")" \
 queue 0-40 0-3; base=$(commit one-owner-row)
 expect_jq "one human-only row passed over: its own id, the count of one" "$($NI "$base")" \
     '.ok and .item == "#0-3" and .skipped == [{item: "#0-40", why: "1 human-only row, the owner'"'"'s: the autopilot passes over it"}]'
+gqueue 4a:0-40 5:0-3 6:0-44; base=$(commit an-owner-row-after-the-head)
+expect_jq "an owner's row after the row taken is not counted: only those before it" "$($NI "$base")" \
+    '.ok and .item == "#0-3" and .skipped == [{item: "#0-40", why: "1 human-only row, the owner'"'"'s: the autopilot passes over it"}]'
 queue 0-40 0-44 0-45 0-43 0-3; base=$(commit owners-before-a-waiting-head)
 expect_jq "three owner's rows before a head that cannot start: one entry for them, the head its own" "$($NI "$base")" \
     '.ok and .item == null and (.skipped | length) == 2 and .skipped[0].item == "#0-40 … #0-45" and .skipped[1].item == "#0-43" and (.skipped[1].why | test("waits for #0-40"))'
@@ -463,6 +466,12 @@ expect_jq "a High bug with an open PR is passed over" "$($NI "$base")" '.ok and 
 printf 'fix/0-20-twenty\nfix/0-21-twenty-one\n' > "$WORK/open-prs"
 expect_jq "no High bug can start: the queue goes on, each named" "$($NI "$base")" \
     '.ok and .item == "#0-3" and .source == "queue" and .position == 1 and ([.skipped[].item] | sort) == ["#0-20", "#0-21", "#0-22"]'
+# The owner's rows and the High bugs passed over in one answer: one entry for the rows, first, then each bug its own
+# (incident-platform backlog #0-414 AC2).
+human_item 40 design '—' 'factory (plugins/autopilot/scripts)'; human_item 44 design '—' 'factory (plugins/autopilot/scripts)'
+gqueue 4a:0-40 4a:0-44 5:0-3; base=$(commit lane-and-owner-rows)
+expect_jq "the owner's rows and the High bugs passed over: one entry for the rows, each bug its own" "$($NI "$base")" \
+    '.ok and .item == "#0-3" and (.skipped | length) == 4 and .skipped[0].item == "#0-40 … #0-44" and ([.skipped[1:][].item] | sort) == ["#0-20", "#0-21", "#0-22"]'
 : > "$WORK/open-prs"
 rm .ai/plan/queue.md; base=$(commit lane-noqueue)
 expect_jq "no queue: a High bug before another High item" "$($NI "$base")" '.ok and .item == "#0-20" and .source == "high-bug"'
