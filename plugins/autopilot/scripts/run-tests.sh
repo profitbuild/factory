@@ -7,7 +7,7 @@
 #   fixable — the build or a test failed: the implementer gets the summary and fixes it
 #   stop    — the environment failed (no Docker, a dependency could not be downloaded): a human looks
 # Usage: run-tests.sh [--working-tree] [--clean] <item-id> <round> [base-ref]
-# --clean: the profile's build starts from nothing it built before (its build script's `clean` argument), for the first
+# --clean: every configured module is built, from nothing built before (its build script's `clean` argument), for the first
 # gate after the workflow took the branch back (rewind-branch.sh, backlog #0-415): a build that does not clean keeps the
 # dropped round's output, and a resource it added would still reach this gate's tests (measured on the build of a
 # product of this plugin: the classes of a removed source are deleted, a removed resource stays in the build's output).
@@ -149,6 +149,9 @@ if [ "$working_tree" = true ]; then
     [ "$(printf '%s' "$local_paths" | jq -r '.allModules')" = true ] && all=true
     mods=$(printf '%s\n%s\n' "$(printf '%s' "$mods" | tr ',' '\n')" "$local_mods" | sed '/^$/d' | sort -u | paste -sd, -)
 fi
+# --clean builds every configured module (review round 1 of #0-415 part b1, architecture): the dropped round may have
+# left output in a module the rest of the branch does not touch, which a clean of the branch's modules alone would keep.
+[ -n "$clean" ] && all=true
 [ "$all" = true ] && mods=$(config_get '.modules | join(",")')
 if [ -z "$mods" ]; then
     write_artifact "" '{}' '{}' "" "no module changed: nothing to build"

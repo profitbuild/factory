@@ -253,7 +253,8 @@ git checkout -q main && git -c user.email=t@t -c user.name=t revert --no-edit HE
 echo "changed-paths: the delta's files that are not a new test (incident-platform backlog #0-415)"
 # outside <name> <want: a JSON list, sorted> <spec>...: a branch with a first commit, then a second one, the delta;
 # changed-paths.sh asked with the first as the previous commit. A spec is path=content (written in the delta),
-# pre:path=content (written in the first commit), rm:path (deleted in the delta) or ln:path=target (a symlink added).
+# pre:path=content (written in the first commit), rm:path (deleted in the delta), ln:path=target (a symlink added) or
+# gl:path (a gitlink, a nested repository's commit, added).
 outside() {
     local name=$1 want=$2 since out got spec; shift 2
     git checkout -q -B feat/0-1-t main
@@ -266,10 +267,14 @@ outside() {
             pre:*) ;;
             rm:*) git rm -q "${spec#rm:}" ;;
             ln:*) spec=${spec#ln:}; mkdir -p "$(dirname "${spec%%=*}")"; ln -s "${spec#*=}" "${spec%%=*}" ;;
+            gl:*) ;;
             *) mkdir -p "$(dirname "${spec%%=*}")"; printf '%s\n' "${spec#*=}" > "${spec%%=*}" ;;
         esac
     done
-    git add -A && git -c user.email=t@t -c user.name=t commit -q -m delta
+    git add -A
+    # A gitlink goes in after `git add -A`, which would drop it: it has no directory on disk.
+    for spec in "$@"; do case "$spec" in gl:*) git update-index --add --cacheinfo "160000,$since,${spec#gl:}" ;; esac; done
+    git -c user.email=t@t -c user.name=t commit -q -m delta
     out=$(plugins/autopilot/scripts/changed-paths.sh main "$since")
     got=$(printf '%s' "$out" | jq -c '.deltaOutsideTests | sort' 2>/dev/null)
     if [ "$got" = "$want" ]; then echo "  ok: $name"
@@ -286,6 +291,8 @@ outside "a test moved: its old path counts" "[\"$T/MovedTest.java\"]" \
     "pre:$T/MovedTest.java=class MovedTest { int a; int b; int c; }" "rm:$T/MovedTest.java" "$T/sub/MovedTest.java=class MovedTest { int a; int b; int c; }"
 outside "a symlink under testPaths is not a new test (it compiles what it points to)" "[\"$T/LinkTest.java\"]" \
     "$T/RealTest.java=class RealTest {}" "ln:$T/LinkTest.java=../../../../../main/java/n/A.java"
+outside "a gitlink under testPaths is not a new test (its files are in no diff)" "[\"$T/nested\"]" \
+    "$T/RealTest.java=class RealTest {}" "gl:$T/nested"
 outside "a new test resource is not test code" '["notification-service/src/test/resources/junit-platform.properties"]' \
     'notification-service/src/test/resources/junit-platform.properties=junit.jupiter.conditions.deactivate=*'
 outside "a test path's name elsewhere is not a test" '["docs/src/test/java-notes.md"]' 'docs/src/test/java-notes.md=x'

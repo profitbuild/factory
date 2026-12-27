@@ -178,13 +178,21 @@ else fail "the environment reached Maven: $LAST_OPTS"; fi
 # --clean (backlog #0-415): the profile's build starts with clean; without it, it does not.
 : > "$WORK/mvn-calls"
 LAST=$(MVN_CALLS=$WORK/mvn-calls MVN_MODE=ok FACTORY_BASE_REF=main plugins/autopilot/scripts/run-tests.sh --clean 0-1 1-12); keep "$LAST"
-if jq -e '.status == "pass"' <<<"$LAST" >/dev/null && grep -q ' clean verify ' "$WORK/mvn-calls"; then ok "--clean: Maven runs clean verify"
-else fail "--clean: expected a pass with clean verify, got $LAST and calls: $(cat "$WORK/mvn-calls")"; fi
+all_mods=$(jq -r '.modules | join(",")' .factory/autopilot.json)
+if jq -e '.status == "pass"' <<<"$LAST" >/dev/null && grep -q " clean verify -pl $all_mods " "$WORK/mvn-calls"; then
+    ok "--clean: Maven runs clean verify over every configured module, not only the branch's"
+else fail "--clean: expected a pass with clean verify -pl $all_mods, got $LAST and calls: $(cat "$WORK/mvn-calls")"; fi
 : > "$WORK/mvn-calls"
 LAST=$(MVN_CALLS=$WORK/mvn-calls MVN_MODE=ok FACTORY_BASE_REF=main plugins/autopilot/scripts/run-tests.sh 0-1 1-13); keep "$LAST"
 if jq -e '.status == "pass"' <<<"$LAST" >/dev/null && grep -q ' verify ' "$WORK/mvn-calls" && ! grep -q ' clean '  "$WORK/mvn-calls"; then ok "without --clean: verify alone"
 else fail "without --clean: expected verify alone, got calls: $(cat "$WORK/mvn-calls")"; fi
-expect "--clean with --working-tree, in either order" '.status == "pass"' ok --clean --working-tree manual 3
+expect "--clean before --working-tree" '.status == "pass"' ok --clean --working-tree manual 3
+expect "--clean after --working-tree" '.status == "pass"' ok --working-tree --clean manual 4
+# The profile's build refuses a fifth word other than clean (stop), so a caller's typo never builds without cleaning.
+out=$(AUTOPILOT_CONFIG=$(cat .factory/autopilot.json) bash plugins/autopilot/profiles/spring-boot/build.sh notification-service "$WORK/b.log" "$WORK/b.tree" "$WORK/b.marker" clear)
+if jq -e '.status == "stop" and (.summary[0] | test("fifth argument may only be clean"))' <<<"$out" >/dev/null; then
+    ok "build.sh: a fifth argument other than clean stops"
+else fail "build.sh with a fifth argument 'clear': expected stop, got $out"; fi
 expect "no Docker: stop for a human, not fixable (the profile's MAVEN_ENV_ERRORS, lib.sh)" '.status == "stop" and .artifact == null' nodocker 0-1 1-11
 expect "a green build whose reports hold failures (testFailureIgnore) passes" '.status == "pass"' ignored 0-1 1-9
 artifact "the artifact reports the failures from the reports, not the exit code" '.totals == {tests:7, failures:1, errors:1, skipped:1}'
