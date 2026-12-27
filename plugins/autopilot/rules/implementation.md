@@ -62,6 +62,11 @@ the code, not after the review.
   (an item that needs one is not autopilot work, `ready.md` point 3); if it is needed, stop and say so.
 - Never skip the tests (the build's skip flags, which the product's profile names), use `--no-verify`, or disable a
   check in a verification run (a hook refuses these in autopilot sessions).
+- A commit is one command of its own: `git commit`, `-m` with its text in double quotes (once more for a body), then
+  `--trailer`, as your definition's command list shows it. No `"`, `\`, `$` or backtick inside the quotes, and no `-F`, `-a`,
+  `--amend` or `&&`: a hook refuses any other form. The whole command stays within 4,096 bytes, the longest the
+  hooks read. Other hooks read the message as part of the command, so when one refuses a commit for something its
+  message only names (a push, a secret file, a protected path), reword the message.
 - Commit locally on the item's branch with Conventional Commits and the scope the product's `CLAUDE.md` "Conventions"
   names. Never push and never
   open a PR — publishing is the shipper's job, outside the fix loop.

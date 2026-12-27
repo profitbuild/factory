@@ -26,6 +26,61 @@ leak, and how its security features are built (incident-platform backlog #0-417)
 
 ---
 
+## SF-2026-02: an agent could commit past the pre-commit secret scan
+
+- **Date:** 2026-12-13 (found), 2026-12-27 (fixed).
+- **State:** fixed by incident-platform backlog #0-396 (its AC5, from #0-363), in the pull request that adds this entry;
+  a product has the fix once its pin moves to it.
+
+### Context
+Found while how an agent writes `git commit` was being designed (incident-platform backlog #0-396), by running the forms
+git accepts through the guard.
+
+### Situation
+- The devcontainer's pre-commit hook scans every commit for secrets. `plugins/autopilot/hooks/guard-tests.sh` was to keep
+  an agent of the autopilot from skipping it.
+- The guard was a list of what to refuse: the text `--no-verify`, and a `-n` of its own. Git takes `-n` inside a cluster
+  of short options and any unique abbreviation of a long one, and the allow rule `Bash(git commit *)` lets them run.
+- So an agent, by itself under a failing check or led by text it did not write, could commit a secret unscanned.
+
+### Evidence
+- **Measured on 2026-12-27**, git 2.54 (macOS), in a scratch repository whose pre-commit hook always refuses:
+
+  | Command | Hook | Commit made | `guard-tests.sh` |
+  |---|---|---|---|
+  | `git commit -m "x" --trailer "A: b"` | ran | no | let through |
+  | `git commit -anm x` | skipped | yes | let through |
+  | `git commit -nm x` | skipped | yes | let through |
+  | `git commit --no-veri -m x` | skipped | yes | let through |
+  | `git -c core.hooksPath=/dev/null commit -m x` | skipped | yes | let through |
+
+- The last one matches no allow rule of the autopilot's session, so `dontAsk` refuses it; the others match one.
+- On git 2.43, the devcontainer's, `-anm` and `--no-veri` skip the hook too (measured on 2026-12-13).
+
+### Assessment
+- **Medium.** The first of three scans could be skipped; a secret then stayed in the clone's own history.
+- **What held:** `guard-git-push.sh` scans the commits before the one push an agent may make, and CI scans the pull
+  request again. No secret is known to have been committed this way.
+
+### Fix (2026-12-27)
+- **A closed form in place of a list.** `hooks/guard-commit.sh` replaces `guard-tests.sh`: a commit is
+  `git commit -m "…"`, more `-m`, then `--trailer "…"`, matched whole, and any other command in which the
+  guard sees a `git commit` is refused (`commit_unsafe` in `hooks/_lib.sh`). An option or a spelling of one that nobody
+  thought of is refused with the rest.
+- **The architect's commit uses the same function**; its own pattern is gone.
+- **Not seen by it,** and held by the session's allow rules alone, none of which matches one, so `dontAsk` refuses it
+  (found by the fix's independent review; reasoned from the rules, not run in a live session):
+  - the word `commit` put together by bash (an expansion, a brace, `$'..'`), or a glob for it behind git's options; of
+    these `$'..'` has a second layer, `guard-protected-bash.sh`, which refuses that quoting in every command;
+  - a script given to a shell that is not the command's first word (behind an assignment or an unlisted program);
+  - a commit that another git command runs (`git rebase -x`, `git submodule foreach`), an alias, `git commit-tree`.
+- **Weaker there than before:** `guard-tests.sh` refused the text `--no-verify` in any command, so it caught such a hidden
+  commit when it was written with that option in full, though not with `-n` in a cluster. The text match was not kept: it
+  is the list this fix replaces, and it refused plain searches for the option's name.
+- `hooks/test-hooks.sh` has the spellings above and the ones that hide the commit (a chain, a wrapper, an assignment, a
+  path, quotes inside a word), and each committing agent's own commit. `rules/review/factory.md` FAC-S07 names the git
+  configuration that runs a repository's content.
+
 ## SF-2026-01: one long command stalls a guard until its timeout; first reported, wrongly, as a bypass
 
 - **Date:** 2026-12-21.

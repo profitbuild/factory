@@ -168,7 +168,7 @@ COMMAND_MAX_BYTES=4096
 command_too_long() {
     local LC_ALL=C
     [ "${#1}" -gt "$COMMAND_MAX_BYTES" ] || return 1
-    echo "the command is ${#1} bytes, longer than the $COMMAND_MAX_BYTES the guards read (backlog #0-416): write long text to a file and pass the file (git commit -F <file>, gh pr create --body-file <file>)"
+    echo "the command is ${#1} bytes, longer than the $COMMAND_MAX_BYTES the guards read (backlog #0-416): write long text to a file and pass the file (gh pr create --body-file <file>); a commit message has to be shorter"
 }
 
 # shell_words <command> — splits a command into words the way bash would, one per line, quotes and
@@ -234,7 +234,7 @@ shell_words() {
     printf '%s' "$out"
 }
 
-# The command checks below (git_grep_unsafe, gh_label_unsafe) answer in three ways: exit 0 and no output — the
+# The command checks below (git_grep_unsafe, commit_unsafe, gh_label_unsafe) answer in three ways: exit 0 and no output — the
 # command may run; exit 0 and a reason — refused; any other exit status — the check itself failed, and the caller
 # refuses (`why=$(check "$cmd") || block …`).
 # Fixed (backlog #0-130): a caller used to look only at the output, and a check run in `$(…)` reports a failure
@@ -388,6 +388,64 @@ git_grep_unsafe() {
         esac
         :   # a pass ends in status 0, whatever the branch above, so the status below is only the here-string's
     done <<<"$words" || return 2   # a here-string bash could not write
+    return 0
+}
+
+# COMMIT_FORM — the one form of `git commit` an agent may run, as a refusal shows it.
+COMMIT_FORM='git commit -m "<subject>" [-m "<body>"]... [--trailer "<key>: <value>"]...'
+
+# commit_unsafe <command> [<ERE of a trailer>] — prints why a command that runs `git commit` is refused, or nothing when
+# it may run or is no commit; three answers, as above. Backlog #0-396: the command is COMMIT_FORM, matched whole, or it
+# is refused, so no option of git's is read and no spelling of `--no-verify` (`-anm x`, `--no-veri`) has to be known. The
+# double quotes may hold anything but `"`, `\`, `$` and a backtick, so bash changes nothing inside them, a newline
+# included: a message of several lines, or one with a line that begins with `--`, is still one word. The second
+# argument narrows the trailers (readonly-bash.sh --architect); it matches inside the quotes, so it names none of those.
+# Whether another command is a commit is decided on its words (shell_words), so the word alone passes
+# (`git log --grep commit`, a pull request's title). What cannot be split (a chain, an expansion, lines), and what
+# a wrapper runs (is_wrapper), is judged by its text: `git` and, after it, `commit`, each a word of its own.
+# Refused though they commit nothing: a chain or an expansion that names both (`git log --grep commit | head`), and the
+# word commit after git's own options or after any glob (`git --no-pager log --grep commit`, `ls *.md commit`).
+# Not seen, and let through (the independent review of #0-396): the word commit put together by bash (`git comm${z}it`,
+# `git comm{it,}`, `git $'comm\x69t'`), a glob for it behind git's options (`git -C . comm?t`), a script given to a shell
+# that is not the first word (`A=1 sh -c "git commit -n"`, `stdbuf sh -c …`), a commit that another git command runs
+# (`git rebase -x`, `git submodule foreach`), an alias, and `git commit-tree`. The session's allow rules alone hold these:
+# none matches one of them, so `dontAsk` refuses it (`$'..'` and `$".."` are refused by redirect_unsafe too). An allow rule that would match one needs this check to read it first.
+commit_unsafe() {
+    local cmd=$1 text='[^"\$`]+' plain words w first why rc git=0 nl=$'\n' tab=$'\t'
+    local trailer=${2:-$text} form="write the commit as one command of its own, $COMMIT_FORM, with no \", \\, \$ or backtick inside the quotes"
+    matches "$cmd" "^git commit( -m \"$text\")+( --trailer \"$trailer\")*\$" && return 0
+    [ $? -eq 1 ] || return 2
+    # As bash joins it: a line continuation, quotes and backslashes removed, any other newline a separator.
+    plain=$(printf '%s' "${cmd//\\$nl/}" | tr -d "'\"\\\\" | tr '\n' ' ') || return 2
+    # Neither the word commit nor a glob that bash may expand into it (`git comm?t`): not a commit, and no slow walk.
+    matches "$plain" '(^|[^[:alnum:]_-])commit([^[:alnum:]_-]|$)|(^|[^[:alnum:]_-])git[[:space:]]+[^[:space:]]*[*?[]' \
+        || { [ $? -eq 1 ] && return 0; return 2; }
+    words=$(shell_words "$cmd"); rc=$?
+    [ "$rc" -eq 0 ] || [ "$rc" -eq 3 ] || return 2
+    first=${words%%"$nl"*}; first=${first##*/}
+    if [ "$rc" -eq 3 ] || is_wrapper "$first"; then
+        matches "$plain" '(^|[^[:alnum:]_-])git[^[:alnum:]_-](.*[^[:alnum:]_-])?commit([^[:alnum:]_-]|$)' \
+            || { [ $? -eq 1 ] && return 0; return 2; }
+        if [ "$rc" -eq 3 ]; then why=$words; else why="run by $first"; fi
+        echo "git commit in a command no check can read ($why): $form"; return 0
+    fi
+    local -a list=()
+    while IFS= read -r w; do list+=("$w"); done <<<"$words" || return 2   # a here-string bash could not write (backlog #0-400)
+    if [ "$first" = git ]; then
+        case "${list[1]:-}" in
+            commit) echo "not the one form of git commit an agent may run: $form"; return 0 ;;
+            "$tab"*) echo "a glob where git's subcommand goes (${list[1]#?}): write the subcommand"; return 0 ;;
+            -*) ;;   # git's own options first: read on, for a commit behind them
+            *) return 0 ;;
+        esac
+    fi
+    # git behind something (an assignment, a path, a program, a glob), or its options before the subcommand.
+    for w in ${list[@]+"${list[@]}"}; do
+        case "$w" in
+            git|*/git|"$tab"*) git=1 ;;
+            commit) [ "$git" = 0 ] || { echo "git commit with something before it or before its subcommand: $form"; return 0; } ;;
+        esac
+    done
     return 0
 }
 

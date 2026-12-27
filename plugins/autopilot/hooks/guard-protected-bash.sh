@@ -71,7 +71,7 @@ case "$cmd" in *$'\r'*) block "a carriage return in the command: write one comma
 case "$cmd" in
     *$'\n'*)
         why=$(shell_words "$cmd"); rc=$?
-        [ "$rc" -eq 0 ] || block "a command over more than one line that is not one command with its newlines inside quotes${why:+ ($why)}: write one command on one line; a message of several lines goes in quotes or in a file (git commit -F <file>)" ;;
+        [ "$rc" -eq 0 ] || block "a command over more than one line that is not one command with its newlines inside quotes${why:+ ($why)}: write one command on one line; a commit message of several lines goes inside the double quotes of git commit -m \"<message>\"" ;;
 esac
 # A check that fails (exit status not 0) refuses: its empty output does not mean "may run" (backlog #0-130).
 why=$(git_grep_unsafe "$cmd") || block "the git grep check failed, so the command is refused${why:+: $why}"

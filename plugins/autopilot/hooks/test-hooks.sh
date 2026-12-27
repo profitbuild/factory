@@ -114,12 +114,52 @@ warn=$(cd "$WORK/repo" && file_call Edit svc/src/main/resources/db/migration/V1_
 case "$warn" in *"base refs/heads/no-such-base not found"*) echo "  ok: the missing base is named" ;;
     *) echo "::error::a base that does not exist: no warning naming it (got '$warn')"; failures=$((failures+1)) ;; esac
 
-T="$HOOKS/guard-tests.sh"
-echo "guard-tests (the core's: git's own skips)"
-expect 2 "commit --no-verify"            "$T" -- "$(bash_call 'git commit --no-verify -m x')"
-expect 2 "commit -n"                     "$T" -- "$(bash_call 'git commit -n -m x')"
-expect 0 "commit with message"           "$T" -- "$(bash_call 'git commit -m "fix(incident-service): x"')"
-expect 0 "Maven's skip is not the core's" "$T" -- "$(bash_call './mvnw verify -DskipTests')"
+C="$HOOKS/guard-commit.sh"
+echo "guard-commit (backlog #0-396: one closed form of git commit, so no spelling skips the pre-commit hook)"
+# Each committing agent's commit, as its definition's command list gives it.
+expect 0 "the implementer's commit"      "$C" -- "$(bash_call 'git commit -m "fix(orders-service): the subject" -m "Why, naming backlog #0-25." --trailer "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"')"
+expect 0 "the shipper's commit"          "$C" -- "$(bash_call 'git commit -m "chore(autopilot): close backlog #0-25" --trailer "Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"')"
+expect 0 "the architect's commit"        "$C" -- "$(bash_call 'git commit -m "docs(autopilot): plan backlog 0-25" --trailer "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"')"
+expect 0 "a message with no trailer"     "$C" -- "$(bash_call 'git commit -m "fix(incident-service): x"')"
+expect 0 "two trailers"                  "$C" -- "$(bash_call 'git commit -m "x" --trailer "Backlog: #0-25" --trailer "Co-Authored-By: C <noreply@anthropic.com>"')"
+expect 0 "a message line that begins with --" "$C" -- "$(bash_call $'git commit -m "x" -m "Why: y\n--no-verify\n- a point"')"
+expect 0 "shell characters inside the message" "$C" -- "$(bash_call "git commit -m \"it's a | b; c && d > e (f) #0-1 *\"")"
+# Refused: every other spelling. Those that skip the pre-commit hook, then those that hide the commit or its options.
+for c in 'git commit --no-verify -m x' 'git commit -n -m x' 'git commit -n -m "x"' 'git commit -anm x' 'git commit -nm x' \
+         'git commit --no-veri -m x' 'git commit --no-v -m "x"' 'git commit -m "x" --no-verify' 'git commit -m "x" -n' \
+         $'git commit -m "a\nb" --no-verify' $'git commit -m "a\nb" -n' 'git commit -m "x""y" -n' 'git commit -m "x"-n' \
+         'git commit -m "x" --trailer "a: b" -n' 'git commit -m "x" --trailer "a: b" -m "y"' \
+         'git status && git commit -qnm x' 'git add x && git commit -m "x"' 'git commit -m "x" && git status' \
+         'git status; git commit -nm x' 'git status | git commit -nm x' '(git commit -nm x)' $'ls\ngit commit -nm x' \
+         'timeout 9 git commit -anm x' 'env git commit -m "x"' '/usr/bin/env git commit -m "x"' 'A=1 git commit -m "x"' \
+         'sh -c "git commit -nm x"' 'stdbuf -o0 git commit -nm x' '/usr/bin/git commit -m "x"' \
+         'git -c core.hooksPath=/dev/null commit -m "x"' 'git -C . commit -m "x"' 'git --no-pager commit -nm x' \
+         'git "com"mit -nm x' 'git com\mit -nm x' $'git \\\ncommit -nm x' $'g\\\nit commit -nm x' 'git {commit,-nm,x}' \
+         'git comm?t -nm x' '/usr/bin/gi[t] commit -nm x' '$(echo git) commit -nm x' \
+         'git commit' 'git commit -m x' "git commit -m 'x'" 'git commit -m ""' 'git  commit -m "x"' 'git commit -F f' \
+         'git commit --file=f' 'git commit -C HEAD' 'git commit --amend -m "x"' 'git commit -a -m "x"' 'git commit -m "x" a.txt' \
+         'git commit -m "costs $5"' 'git commit -m "a `b`"' 'git commit -m "a \"b\""' 'git commit -m "x" > f' 'git commit -m "x" # -n'; do
+    expect 2 "refused: ${c//$'\n'/\\n}"   "$C" -- "$(bash_call "$c")"
+done
+# Not a commit: the word alone runs nothing.
+for c in 'git log --grep commit -5' 'git log --grep="git commit"' 'git show HEAD -- commit' 'git diff HEAD -- docs/commit' \
+         'git grep -n -e "git commit" -- docs' 'gh pr create --title "fix: the git commit form" --body-file f' 'ls commit' \
+         'git add src/*.java' 'git log --format=%H | head -1' './mvnw verify -DskipTests'; do
+    expect 0 "let through: $c"           "$C" -- "$(bash_call "$c")"
+done
+# The refusal gives the form, so the agent's next call is right (a refused call costs a turn, #0-207).
+err=$(cd "$WORK/repo" && bash_call 'git commit -anm x' | "$C" 2>&1 >/dev/null)
+case "$err" in *'git commit -m "<subject>"'*'--trailer "<key>: <value>"'*) echo "  ok: the refusal gives the form" ;;
+    *) echo "::error::the refusal does not give the form: $err"; failures=$((failures+1)) ;; esac
+# At the longest command the guards read (#0-416): the form, and a commit outside it, which shell_words walks.
+long_form=$(printf 'git commit -m "%s"' "$(head -c 4080 /dev/zero | tr '\0' a)")
+expect 0 "the form at the bound of 4096 bytes"   "$C" -- "$(bash_call "$long_form")"
+start=$SECONDS
+expect 2 "a commit outside it, as long"          "$C" -- "$(bash_call "git commit -n${long_form:13:4081}")"
+if [ $((SECONDS - start)) -lt 30 ]; then echo "  ok: ... in $((SECONDS - start)) s, within the entry's 30 s"
+else echo "::error::a commit of 4096 bytes took $((SECONDS - start)) s"; failures=$((failures+1)); fi
+# What guard-tests.sh, which this guard replaces, also refused: a push that skips its hooks is guard-git-push.sh's.
+expect 2 "push --no-verify is guard-git-push's"  "$HOOKS/guard-git-push.sh" -- "$(bash_call 'git push --no-verify -u origin fix/0-1-x')"
 G="$PHOOKS/guard-maven.sh"
 echo "guard-maven (the spring-boot profile's, backlog #0-346 AC5)"
 expect 0 "plain verify"                  "$G" -- "$(bash_call './mvnw -B verify -pl incident-service -am')"
@@ -645,7 +685,7 @@ expect 0 "a > in a quoted message"                         "$P" -- "$(bash_call 
 expect 2 "ANSI-C quoting hides --output (sec-3a71)"        "$P" -- "$(bash_call "git diff HEAD HEAD \$'--output=plu\\x67ins/autopilot/hooks/guard-protected-bash.sh'")"
 expect 2 "ANSI-C quoting hides a redirect (sec-3a71)"      "$P" -- "$(bash_call "git log -1 --format=\$'exit 0 #\\'' > plu''gins/autopilot/hooks/guard-git-push.sh")"
 expect 2 "locale quoting"                                  "$P" -- "$(bash_call 'git log -1 $"x"')"
-expect 2 ">& to a name that begins with a digit (sec-5d0c)" "$P" -- "$(bash_call "git log -1 >&1/../plu''gins/autopilot/hooks/guard-tests.sh")"
+expect 2 ">& to a name that begins with a digit (sec-5d0c)" "$P" -- "$(bash_call "git log -1 >&1/../plu''gins/autopilot/hooks/guard-commit.sh")"
 expect 2 ">& to a name that begins with -"                 "$P" -- "$(bash_call 'ls >&-x')"
 expect 0 ">&2 and 2>&-"                                    "$P" -- "$(bash_call 'ls x >&2 2>&-')"
 expect 2 "--pathspec-from-file abbreviated (sec-8e42)"     "$P" -- "$(bash_call 'git rm -q --pathspec-fr=.ai/work/0-x/p.txt')"
@@ -862,6 +902,11 @@ expect 2 "reviewer --no-index"            "$R" -- "$(bash_call 'git diff --no-in
 expect 0 "architect stages an ADR"        "$R" --architect -- "$(bash_call 'git add .ai/decisions/0023-x.md .ai/work/0-25/progress.md')"
 expect 2 "architect stages code"          "$R" --architect -- "$(bash_call 'git add svc/src/main/java/A.java')"
 expect 0 "architect commits"              "$R" --architect -- "$(bash_call 'git commit -m "docs(autopilot): plan backlog 0-25"')"
+expect 0 "architect commits with a body (backlog #0-396)" "$R" --architect -- "$(bash_call 'git commit -m "docs(autopilot): plan backlog 0-25" -m "Why: x"')"
+expect 0 "architect commits a body of several lines"  "$R" --architect -- "$(bash_call $'git commit -m "docs: x" -m "Why: a & b\n\n- c" --trailer "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"')"
+expect 2 "architect commit, --no-verify after a message of lines" "$R" --architect -- "$(bash_call $'git commit -m "a\nb" --no-verify')"
+expect 2 "architect commit -anm"          "$R" --architect -- "$(bash_call 'git commit -anm x')"
+expect 0 "architect reads the history of the word commit" "$R" --architect -- "$(bash_call 'git log --grep commit -5')"
 expect 2 "architect amends"               "$R" --architect -- "$(bash_call 'git commit --amend -m x')"
 # backlog #0-203: the architect's commit carries the attribution trailer in one exact form, nothing else passes.
 TRAILER='--trailer "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"'
@@ -1061,7 +1106,7 @@ expect 2 "no grep: a write into a protected path"     env PATH="$STUBS/grep:$PAT
 expect 2 "no grep: a secret file"                     env PATH="$STUBS/grep:$PATH" "$P" -- "$(bash_call 'cat docker/.env')"
 expect 2 "no grep: a write to mvnw"                   env PATH="$STUBS/grep:$PATH" "$P" -- "$(bash_call 'cp x mvnw')"
 expect 2 "no grep: a skipped test"                    env PATH="$STUBS/grep:$PATH" "$PHOOKS/guard-maven.sh" -- "$(bash_call './mvnw verify -DskipTests')"
-expect 2 "no grep: a commit skipping its hooks"       env PATH="$STUBS/grep:$PATH" "$HOOKS/guard-tests.sh" -- "$(bash_call 'git commit -n -m x')"
+expect 2 "no grep: a commit skipping its hooks"       env PATH="$STUBS/grep:$PATH" "$HOOKS/guard-commit.sh" -- "$(bash_call 'git commit -n -m x')"
 expect 2 "no grep: a push with no lock"               env PATH="$STUBS/grep:$PATH" "$HOOKS/guard-git-push.sh" -- "$(bash_call 'git push -u origin fix/0-1-x')"
 expect 2 "no grep: a factory script run by another agent" env PATH="$STUBS/grep:$PATH" "$FS" -- "$(ops_call implementer 'plugins/autopilot/scripts/state.sh unlock')"
 expect 0 "no grep: a git read naming a factory script" env PATH="$STUBS/grep:$PATH" "$FS" -- "$(ops_call implementer 'git diff HEAD -- plugins/autopilot/scripts/state.sh')"
@@ -1434,7 +1479,7 @@ OWNER=(env -u FACTORY_SESSION)
 expect 0 "owner's session: guard-protected-bash lets a write to .claude/ through" "${OWNER[@]}" "$P" -- "$(pm_call default 'echo x > .claude/x')"
 expect 2 "the same call in dontAsk mode, no marker: refused"                    "${OWNER[@]}" "$P" -- "$(pm_call dontAsk 'echo x > .claude/x')"
 expect 2 "the same call with the marker, default mode: refused"                 "$P" -- "$(pm_call default 'echo x > .claude/x')"
-expect 0 "owner's session: guard-tests lets a commit -n through"                 "${OWNER[@]}" "$HOOKS/guard-tests.sh" -- "$(pm_call default 'git commit -n -m x')"
+expect 0 "owner's session: guard-commit lets a commit -n through"                 "${OWNER[@]}" "$HOOKS/guard-commit.sh" -- "$(pm_call default 'git commit -n -m x')"
 expect 0 "owner's session: guard-git-push lets a push of main through"         "${OWNER[@]}" "$HOOKS/guard-git-push.sh" -- "$(pm_call default 'git push origin main')"
 expect 2 "owner's session: an agent's own guard still applies (readonly-bash)"  "${OWNER[@]}" "$HOOKS/readonly-bash.sh" --agent review-general -- \
     "$(jq -cn '{agent_type: "review-general", permission_mode: "default", tool_name: "Bash", tool_input: {command: "rm -rf x"}}')"
@@ -1575,7 +1620,7 @@ if [ "$live_rc" -eq 1 ]; then echo "  ok: ... even a few seconds ahead"; else ec
 
 FAILS_CLOSED=(
     "profile-hook.sh|Edit|$(file_call Edit svc/src/main/java/A.java)"
-    "guard-tests.sh||$(bash_call './mvnw test -pl incident-service')"
+    "guard-commit.sh||$(bash_call './mvnw test -pl incident-service')"
     "plugin-probe.sh||$(bash_call 'git status')"
     "guard-protected-bash.sh||$(bash_call 'git status')"
     "readonly-bash.sh||$(bash_call 'git status')"
@@ -1645,9 +1690,9 @@ done
 # The guarded load also refuses when the helper is unreadable, not only missing (a trap cannot see that one: `.`
 # fails, the hook goes on and ends in exit 0). Skipped as root, who reads the file anyway.
 if [ "$(id -u)" != 0 ]; then
-    mkdir -p "$WORK/fc-unreadable"; cp "$HOOKS/_lib.sh" "$HOOKS/guard-tests.sh" "$WORK/fc-unreadable/"
+    mkdir -p "$WORK/fc-unreadable"; cp "$HOOKS/_lib.sh" "$HOOKS/guard-commit.sh" "$WORK/fc-unreadable/"
     chmod 000 "$WORK/fc-unreadable/_lib.sh"
-    expect 2 "guard-tests.sh: _lib.sh unreadable"    "$WORK/fc-unreadable/guard-tests.sh" -- "$(bash_call './mvnw test -pl incident-service')"
+    expect 2 "guard-commit.sh: _lib.sh unreadable"    "$WORK/fc-unreadable/guard-commit.sh" -- "$(bash_call './mvnw test -pl incident-service')"
     chmod 644 "$WORK/fc-unreadable/_lib.sh"
 else
     echo "  skip: _lib.sh unreadable (running as root)"
