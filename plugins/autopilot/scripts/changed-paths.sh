@@ -75,6 +75,12 @@ if [ -n "$since" ]; then
         fi
         outside=$(printf '%s\n%s\n' "$outside" "$new_outside")
     fi
+    # A symlink the delta adds is never a new test, wherever it is (review of #0-415 part a's pin, security): one under
+    # testPaths makes the build compile the file it points to. Its mode is 120000 in git's raw diff.
+    links=$(git diff --no-renames --raw "$since"..HEAD) \
+        || { jq -n --arg s "$since" '{error:("cannot diff since " + $s)}'; exit 1; }
+    links=$(awk -F'\t' '$1 ~ / 120000 [0-9a-f]+ [0-9a-f]+ A$/ { print $2 }' <<<"$links")
+    outside=$(printf '%s\n%s\n' "$outside" "$links" | sed '/^$/d' | sort -u)
     outside_tests=$(json_list "$outside")
 fi
 

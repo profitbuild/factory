@@ -6,7 +6,11 @@
 #   pass    — the profile's build succeeded for the affected modules (its tests and coverage check)
 #   fixable — the build or a test failed: the implementer gets the summary and fixes it
 #   stop    — the environment failed (no Docker, a dependency could not be downloaded): a human looks
-# Usage: run-tests.sh [--working-tree] <item-id> <round> [base-ref]
+# Usage: run-tests.sh [--working-tree] [--clean] <item-id> <round> [base-ref]
+# --clean: the profile's build starts from nothing it built before (its build script's `clean` argument), for the first
+# gate after the workflow took the branch back (rewind-branch.sh, backlog #0-415): a build that does not clean keeps the
+# dropped round's output, and a resource it added would still reach this gate's tests (measured on the build of a
+# product of this plugin: the classes of a removed source are deleted, a removed resource stays in the build's output).
 # Affected modules: the profile's answer (changed-paths.sh, `modules` and `allModules`). What is built and how, and what
 # its reports say, is the configured profile's build script (plugins/autopilot/profiles/<profile>/, backlog #0-345): this
 # script decides whether to build, keeps the
@@ -42,8 +46,14 @@ set -uo pipefail
 . "$(dirname "$0")/_common.sh"
 . "$FACTORY_SCRIPTS_DIR/_config.sh"
 
-working_tree=false
-if [ "${1:-}" = --working-tree ]; then working_tree=true; shift; fi
+working_tree=false clean=""
+while :; do
+    case "${1:-}" in
+        --working-tree) working_tree=true; shift ;;
+        --clean) clean=clean; shift ;;
+        *) break ;;
+    esac
+done
 item=${1:?item id}; round=${2:?round}; base=${3:-$(base_ref)}
 safe_item=$(printf '%s' "$item" | tr -c 'A-Za-z0-9._-' '-')
 # The round names files the gate removes and writes (rm -f below): letters, digits and dashes only.
@@ -147,7 +157,8 @@ if [ -z "$mods" ]; then
 fi
 
 marker="$dir/.gate-start-r$round"
-built=$(profile_run build "$mods" "$log" "$tree" "$marker")
+# shellcheck disable=SC2086 # $clean is empty or the one word clean: unquoted, an empty one is no argument
+built=$(profile_run build "$mods" "$log" "$tree" "$marker" $clean)
 if ! printf '%s' "$built" | jq -e '(.status|IN("pass","fixable","stop")) and (.exitCode|type == "number") and (.status != "pass" or .exitCode == 0)
         and (.summary|type == "array") and (.tests|type == "object") and (.coverage|type == "object")' >/dev/null 2>&1; then
     stop "$head" "the profile's build gave no answer of its own: $(printf '%s' "$built" | head -c 300)"

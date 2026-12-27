@@ -253,7 +253,7 @@ git checkout -q main && git -c user.email=t@t -c user.name=t revert --no-edit HE
 echo "changed-paths: the delta's files that are not a new test (incident-platform backlog #0-415)"
 # outside <name> <want: a JSON list, sorted> <spec>...: a branch with a first commit, then a second one, the delta;
 # changed-paths.sh asked with the first as the previous commit. A spec is path=content (written in the delta),
-# pre:path=content (written in the first commit) or rm:path (deleted in the delta).
+# pre:path=content (written in the first commit), rm:path (deleted in the delta) or ln:path=target (a symlink added).
 outside() {
     local name=$1 want=$2 since out got spec; shift 2
     git checkout -q -B feat/0-1-t main
@@ -265,6 +265,7 @@ outside() {
         case "$spec" in
             pre:*) ;;
             rm:*) git rm -q "${spec#rm:}" ;;
+            ln:*) spec=${spec#ln:}; mkdir -p "$(dirname "${spec%%=*}")"; ln -s "${spec#*=}" "${spec%%=*}" ;;
             *) mkdir -p "$(dirname "${spec%%=*}")"; printf '%s\n' "${spec#*=}" > "${spec%%=*}" ;;
         esac
     done
@@ -283,6 +284,8 @@ outside "an existing test deleted" "[\"$T/GoneTest.java\"]" "pre:$T/GoneTest.jav
 # A move is a deletion and an addition (--no-renames): the deletion counts, so a moved test is never "only new tests".
 outside "a test moved: its old path counts" "[\"$T/MovedTest.java\"]" \
     "pre:$T/MovedTest.java=class MovedTest { int a; int b; int c; }" "rm:$T/MovedTest.java" "$T/sub/MovedTest.java=class MovedTest { int a; int b; int c; }"
+outside "a symlink under testPaths is not a new test (it compiles what it points to)" "[\"$T/LinkTest.java\"]" \
+    "$T/RealTest.java=class RealTest {}" "ln:$T/LinkTest.java=../../../../../main/java/n/A.java"
 outside "a new test resource is not test code" '["notification-service/src/test/resources/junit-platform.properties"]' \
     'notification-service/src/test/resources/junit-platform.properties=junit.jupiter.conditions.deactivate=*'
 outside "a test path's name elsewhere is not a test" '["docs/src/test/java-notes.md"]' 'docs/src/test/java-notes.md=x'

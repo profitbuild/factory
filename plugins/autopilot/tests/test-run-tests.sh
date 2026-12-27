@@ -42,6 +42,7 @@ cp "$SRC/.ai/rules/protected-paths.md" "$WORK/repo/.ai/rules/"
 # what it writes); `dependency:tree` writes -DoutputFile.
 cat > "$WORK/repo/mvnw" <<'STUB'
 #!/usr/bin/env bash
+[ -n "${MVN_CALLS:-}" ] && echo "$*" >> "$MVN_CALLS"
 goal="" mods="" out=""
 for a in "$@"; do
     case "$a" in
@@ -174,6 +175,16 @@ LAST_OPTS=$(MAVEN_OPTS=-DskipTests JAVA_TOOL_OPTIONS=-Dx MVN_MODE=ok FACTORY_BAS
 keep "$LAST_OPTS"
 if jq -e '.status == "pass"' <<<"$LAST_OPTS" >/dev/null; then ok "MAVEN_OPTS and JAVA_TOOL_OPTIONS do not reach Maven (factory_mvn, #0-181)"
 else fail "the environment reached Maven: $LAST_OPTS"; fi
+# --clean (backlog #0-415): the profile's build starts with clean; without it, it does not.
+: > "$WORK/mvn-calls"
+LAST=$(MVN_CALLS=$WORK/mvn-calls MVN_MODE=ok FACTORY_BASE_REF=main plugins/autopilot/scripts/run-tests.sh --clean 0-1 1-12); keep "$LAST"
+if jq -e '.status == "pass"' <<<"$LAST" >/dev/null && grep -q ' clean verify ' "$WORK/mvn-calls"; then ok "--clean: Maven runs clean verify"
+else fail "--clean: expected a pass with clean verify, got $LAST and calls: $(cat "$WORK/mvn-calls")"; fi
+: > "$WORK/mvn-calls"
+LAST=$(MVN_CALLS=$WORK/mvn-calls MVN_MODE=ok FACTORY_BASE_REF=main plugins/autopilot/scripts/run-tests.sh 0-1 1-13); keep "$LAST"
+if jq -e '.status == "pass"' <<<"$LAST" >/dev/null && grep -q ' verify ' "$WORK/mvn-calls" && ! grep -q ' clean '  "$WORK/mvn-calls"; then ok "without --clean: verify alone"
+else fail "without --clean: expected verify alone, got calls: $(cat "$WORK/mvn-calls")"; fi
+expect "--clean with --working-tree, in either order" '.status == "pass"' ok --clean --working-tree manual 3
 expect "no Docker: stop for a human, not fixable (the profile's MAVEN_ENV_ERRORS, lib.sh)" '.status == "stop" and .artifact == null' nodocker 0-1 1-11
 expect "a green build whose reports hold failures (testFailureIgnore) passes" '.status == "pass"' ignored 0-1 1-9
 artifact "the artifact reports the failures from the reports, not the exit code" '.totals == {tests:7, failures:1, errors:1, skipped:1}'

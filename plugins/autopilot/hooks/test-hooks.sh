@@ -1338,6 +1338,11 @@ expect 2 "migration: an autopilot lock comes first"   "$M" -- "$(seeder Edit "$M
 got=$(cd "$WORK/repo" && FACTORY_BASE_REF=refs/heads/seedmain "$BASH" -c '. "$1"/_lib.sh; base_ref' _ "$HOOKS")
 if [ "$got" = refs/heads/seedmain ]; then echo "  ok: base_ref is not the seed base"
 else echo "::error::base_ref on the seed branch answered $got, not refs/heads/seedmain"; failures=$((failures+1)); fi
+# A lock of more than one line (written past the guards, #0-116): the base is its first line's, as the scripts read it.
+got=$(cd "$WORK/repo" && printf 'R1 %s\nR2 %s\n' "$(git rev-parse HEAD)" "$(printf 'e%.0s' $(seq 40))" > .ai/runs/LOCK \
+      && "$BASH" -c '. "$1"/_lib.sh; base_ref' _ "$HOOKS"; rm -f .ai/runs/LOCK)
+if [ "$got" = "$(cd "$WORK/repo" && git rev-parse HEAD)" ]; then echo "  ok: base_ref reads the lock's first line only"
+else echo "::error::base_ref of a two-line lock answered '$got', not the first line's sha"; failures=$((failures+1)); fi
 # A record naming commits this repository does not hold (security review round 1): no write, and main's base, not the
 # migration guard's "base not found" exception.
 (cd "$WORK/repo" && cp .ai/runs/SEED "$WORK/seed.good" && echo "$SEED_BR $(printf 'a%.0s' $(seq 40)) $(printf 'b%.0s' $(seq 40))" > .ai/runs/SEED)

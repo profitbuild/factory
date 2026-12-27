@@ -833,7 +833,10 @@ base_ref() {
     root=$(git rev-parse --show-toplevel 2>/dev/null) || root=.
     lock="$root/.ai/runs/LOCK"
     if [ -f "$lock" ]; then
-        sha=$(awk '{print $2}' "$lock" 2>/dev/null)
+        # The first line only, as the scripts' lock_field reads it (review of #0-415 part a's pin, security): every
+        # line would make a two-line value of a lock written past the guards (#0-116), which failed closed but read
+        # the lock differently from the scripts.
+        sha=$(awk 'NR == 1 { print $2 }' "$lock" 2>/dev/null)
         case "$sha" in [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]*) echo "$sha"; return ;; esac
     fi
     if [ -n "${FACTORY_BASE_REF:-}" ]; then echo "$FACTORY_BASE_REF"; return; fi
