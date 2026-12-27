@@ -39,12 +39,13 @@ mb=$(git merge-base "$base" HEAD 2>/dev/null) || { jq -n --arg b "$base" '{error
 files=$(git diff --no-renames --name-only "$mb"...HEAD)
 json_list() { printf '%s\n' "$1" | sed '/^$/d' | jq -R . | jq -s .; }
 # One diff of the delta, for both "delta" and "deltaOutsideTests", and one way to handle its failure (review round 2 of
-# backlog #0-415: the same range was diffed twice, and the first, without a check, read a failure as no change).
-delta='[]' status=''
+# backlog #0-415: the same range was diffed twice, and the first, without a check, read a failure as no change). Raw,
+# so each line holds the new mode beside the status and the path: `:<old mode> <new mode> <old> <new> <status>\t<path>`.
+delta='[]' raw=''
 if [ -n "$since" ]; then
-    status=$(git diff --no-renames --name-status "$since"..HEAD) \
+    raw=$(git diff --no-renames --raw "$since"..HEAD) \
         || { jq -n --arg s "$since" '{error:("cannot diff since " + $s)}'; exit 1; }
-    delta=$(json_list "$(awk -F'\t' '{ print $2 }' <<<"$status")")
+    delta=$(json_list "$(awk -F'\t' '{ print $2 }' <<<"$raw")")
 fi
 
 # The product's configuration and profile, from the base (fail closed).
@@ -64,8 +65,13 @@ declared=$(jq -c '.dimensions // []' "$PROFILE_DIR/profile.json" 2>/dev/null) ||
 outside_tests=null
 if [ -n "$since" ]; then
     test_re=$(jq -r '.testPaths // empty' "$PROFILE_DIR/profile.json" 2>/dev/null) || test_re=""
-    added=$(awk -F'\t' '$1 == "A" { print $2 }' <<<"$status")
-    outside=$(awk -F'\t' '$1 != "A" { print $2 }' <<<"$status")
+    # Only a regular file the delta adds can be a new test (review round 1 of part b1, security): a symlink makes the
+    # build compile what it points to, a gitlink (a nested repository) files no diff shows; any mode but 100644 or
+    # 100755, and any status but A, counts as outside, wherever the file is: one comparison, not a list of bans.
+    # shellcheck disable=SC2016 # an awk condition: its $1 is awk's first field, not the shell's
+    new_file='$1 ~ /^:[0-7]+ 100(644|755) [0-9a-f]+ [0-9a-f]+ A$/'
+    added=$(awk -F'\t' "$new_file { print \$2 }" <<<"$raw")
+    outside=$(awk -F'\t' "!($new_file) { print \$2 }" <<<"$raw")
     if [ -n "$added" ]; then
         new_outside=$added
         if [ -n "$test_re" ]; then

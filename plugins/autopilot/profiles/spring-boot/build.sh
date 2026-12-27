@@ -6,7 +6,8 @@
 #   pass    — ./mvnw verify succeeded for the modules (tests + JaCoCo check), the reports read, dependency:tree written
 #   fixable — the build or a test failed: the implementer gets the summary and fixes it
 #   stop    — the environment failed (no Docker, a dependency could not be downloaded), or a report could not be read
-#   build.sh <modules, comma-separated> <log> <dependency-tree file> <marker file>
+#   build.sh <modules, comma-separated> <log> <dependency-tree file> <marker file> [clean]
+# clean: `clean verify`, nothing of an earlier build kept (run-tests.sh --clean, backlog #0-415).
 # `-am` builds what they depend on. Never add -DskipTests here: this is the gate.
 # Moved from run-tests.sh with the rest of what is Maven's (the spring-boot profile, ADR-0070); the counts and
 # coverage rules below are unchanged (backlog #0-160).
@@ -14,12 +15,14 @@
 set -uo pipefail
 . "$(dirname "$0")/lib.sh"
 
-mods=${1:?modules} log=${2:?log} tree=${3:?tree file} marker=${4:?marker}
+mods=${1:?modules} log=${2:?log} tree=${3:?tree file} marker=${4:?marker} clean=${5:-}
+case "$clean" in ''|clean) ;; *) echo '{"status":"stop","exitCode":-1,"summary":["build.sh: the fifth argument may only be clean"],"tests":{},"coverage":{}}'; exit 0 ;; esac
 
 # Reports older than the marker are from an earlier build (verify does not clean) and are never counted.
 rm -f "$marker"; touch "$marker"
 sleep 1    # file times have a one-second resolution on some filesystems: a report written in the same second would not be newer
-factory_mvn verify -pl "$mods" -am > "$log" 2>&1
+# shellcheck disable=SC2086 # $clean is empty or the one word clean: unquoted, an empty one is no argument
+factory_mvn $clean verify -pl "$mods" -am > "$log" 2>&1
 rc=$?
 
 if [ "$rc" -eq 0 ]; then
