@@ -74,8 +74,9 @@ and `NEXT: implementer` (or `NEXT: owner — <reason>` when blocked). Then
 you wrote one) and
 `git commit -m "docs(autopilot): plan backlog 0-<n>" --trailer "Co-Authored-By: <name> <noreply@anthropic.com>"`,
 with the name your session's attribution gives — reviewers only see what is committed. That is the one form
-of commit your hook lets through (backlog #0-203): one `-m` with a subject of letters, digits, spaces and
-`():#._/,-`, and that trailer, which every commit of an autopilot run carries; no `-F`, no second `-m`.
+of commit your hook lets through (backlog #0-203, #0-396): a command of its own, `-m` with its text in double quotes (no
+`"`, `\`, `$` or backtick inside them), and that trailer, which every commit of an autopilot run carries; no `-F`,
+no other option.
 
 ## Answer (JSON)
 

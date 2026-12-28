@@ -10,8 +10,8 @@
 #   readonly-bash.sh --gh-read  ... plus `gh pr list/view/diff`, `gh issue list/view`, `gh run list/view` (auditors)
 #   readonly-bash.sh --picker   ... plus one `gh pr list` form and `ls .ai/work/0-<n>` (through no symlink), nothing that
 #                               writes: the autopilot's picker, which reads PR titles an outsider can write (backlog #0-215)
-#   readonly-bash.sh --architect ... plus `git add` of .ai/decisions/ and .ai/work/ paths, and `git commit` in one
-#                               form: -m "<subject>", optionally --trailer "Co-Authored-By: <name> <noreply@anthropic.com>"
+#   readonly-bash.sh --architect ... plus `git add` of .ai/decisions/ and .ai/work/ paths, and `git commit` in the one
+#                               form of every agent (commit_unsafe), its trailers "Co-Authored-By: <name> <noreply@anthropic.com>" only
 #   readonly-bash.sh --agent <names> [mode]   the same, at session level, for those agents' calls only (#0-164)
 #
 # One command per call: no pipes, chaining, redirects or substitutions. Fails closed.
@@ -42,7 +42,7 @@ HINT="Read a file with the Read tool. Search with git grep -n -e <pattern> -e <o
 case "$mode" in
     --gh-read)   HINT="$HINT Also allowed here: gh pr list/view/diff, gh issue list/view, gh run list/view." ;;
     --picker)    HINT="$HINT Also allowed here: gh pr list --state open --json number,title,headRefName,isDraft --limit 300 (that form only) and ls .ai/work/0-<n>; nothing that switches, creates or commits a branch: the workflow does that (start-item.sh, resume-item.sh)." ;;
-    --architect) HINT="$HINT Also allowed here: git add of .ai/decisions/ and .ai/work/ paths, and git commit -m \"<subject>\" --trailer \"Co-Authored-By: <name> <noreply@anthropic.com>\"." ;;
+    --architect) HINT="$HINT Also allowed here: git add of .ai/decisions/ and .ai/work/ paths, and git commit -m \"<subject>\" [-m \"<body>\"] --trailer \"Co-Authored-By: <name> <noreply@anthropic.com>\"." ;;
     '') ;;
     # Fails closed on a mode it does not know (FAC-S04): `--k8s` is gone (backlog #0-182), and a hooks.json entry
     # that still passes it, or a typo, must not leave its agent with no guard of its own.
@@ -54,19 +54,21 @@ cmd=$(json_get "$input" '.tool_input.command'); rc=$?
 json_checked "$rc" "this agent's Bash guard"
 [ -n "$cmd" ] || exit 0
 
-# The architect's commit, in one form only (backlog #0-203): a subject of plain characters and, optionally, the
-# attribution trailer every factory commit carries. Matched as a whole command before the metacharacter check below,
-# as the trailer's address holds `<` and `>`: inside the double quotes of this exact shape they are text, and nothing
-# else of the command can hold one. Fixed: the metacharacter check refused the trailer, so the architect's commits
-# were the factory's only ones without it (run 20261102-113931, #0-199; 671a53eb, #0-197). Every other form is
-# refused, `-F`/`--file` among them: with a free path the architect could put the content of any file it can read
-# into a commit message, which the shipper then pushes.
-ARCHITECT_COMMIT='^git commit -m "[A-Za-z0-9 ():#._/,-]+"( --trailer "Co-Authored-By: [A-Za-z0-9.]+( [A-Za-z0-9.]+)* <noreply@anthropic[.]com>")?$'
+# The architect's commit, in the one form of every agent (commit_unsafe, backlog #0-396), its trailers held to the
+# attribution every factory commit carries. Judged before the metacharacter check below, as the trailer's address holds
+# `<` and `>`: inside the double quotes of that form they are text, and nothing else of the command can hold one. Fixed
+# (backlog #0-203): the metacharacter check refused the trailer, so the architect's commits were the factory's only ones
+# without it. Every other form is refused, `-F`/`--file` among them: with a free path the architect could put the content
+# of any file it can read into a commit message, which the shipper then pushes.
+# Until #0-396 this had a pattern of its own, one subject of plain characters and one trailer: it kept shell characters
+# out of a subject, which the quotes of the shared form make plain text, and it had no room for a body.
+ARCHITECT_TRAILER='Co-Authored-By: [A-Za-z0-9.]+( [A-Za-z0-9.]+)* <noreply@anthropic[.]com>'
 if [ "$mode" = --architect ]; then
     case "$cmd" in
-        'git commit'*)
-            [[ $cmd =~ $ARCHITECT_COMMIT ]] && exit 0
-            block "the architect commits in one form only: git commit -m \"<subject>\" --trailer \"Co-Authored-By: <name> <noreply@anthropic.com>\" (no -F, --file, -a, --amend, --no-verify or other options; the subject in letters, digits, spaces and ():#._/,-). $HINT" ;;
+        'git commit '*)
+            why=$(commit_unsafe "$cmd" "$ARCHITECT_TRAILER") || block "the commit check failed, so the command is refused${why:+: $why}. $HINT"
+            [ -z "$why" ] && exit 0
+            block "$why; the architect's only trailer is \"Co-Authored-By: <name> <noreply@anthropic.com>\". $HINT" ;;
     esac
 fi
 

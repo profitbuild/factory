@@ -121,6 +121,20 @@ of 1 to 120 s (backlog #0-416), not `async`, a
   let one of those commands through. (`repository-settings.rb check` compares GitHub's own settings, not these
   denies.)
 
+- **FAC-S07 Git configuration that runs what the repository holds.** Some of git's configuration makes a plain git
+  command run a program, or read more configuration: `core.hooksPath` and `core.fsmonitor`, `include.path` and
+  `includeIf.*.path`, a filter driver (`filter.<name>.clean`, `smudge`, `process`), a diff or merge driver
+  (`diff.<name>.command`, `diff.<name>.textconv`, `diff.external`, `merge.<name>.driver`), an alias that starts with `!`.
+  Set to a path the branch can write, or to a driver whose program is one, it runs a branch's code in the session of
+  whoever runs `git status`, or replaces the pre-commit scan with the branch's own hook (#0-363). No script, image,
+  settings file or instruction of the factory sets one to a path in the working tree: a hook is installed where a
+  checkout does not change it, as a file of `.git/hooks` or in a directory only root writes that the system's
+  `core.hooksPath` names (a devcontainer's image). The autopilot's session is denied `git config`, and `git -c … commit`
+  and `GIT_CONFIG_*` before a commit are refused by `commit_unsafe` (`_lib.sh`). Backed by: `test-hooks.sh` (the forms of a commit
+  outside the closed one). Check: every `git config`, `git -c`, `GIT_CONFIG_*` and gitconfig file the diff adds or changes, the
+  key it sets and who can write what it points to; a `.gitattributes` line that names a `filter=`, `diff=` or `merge=`
+  driver, and where that driver is configured.
+
 ## 2. Architecture (`review-architecture`)
 
 - **FAC-A01 One list per control.** A control's list (protected paths, the WebFetch allow-list, the pinned

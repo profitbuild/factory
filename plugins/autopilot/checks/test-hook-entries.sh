@@ -92,17 +92,17 @@ fresh; jqi "$HJ" '.hooks.PreToolUse[0].hooks[0].async = true'
 expect 1 "an entry in the background" 'sets async'
 fresh; jqi "$HJ" '.hooks.PreToolUse[0].hooks[0].type = "prompt"'
 expect 1 "a prompt hook" 'is a "prompt" hook'
-fresh; hj_cmd "guard-tests.sh" 'sub("^\"\\$\\{CLAUDE_PLUGIN_ROOT\\}\"/hooks"; "\"$CLAUDE_PROJECT_DIR\"/plugins/autopilot/hooks")'
+fresh; hj_cmd "guard-commit.sh" 'sub("^\"\\$\\{CLAUDE_PLUGIN_ROOT\\}\"/hooks"; "\"$CLAUDE_PROJECT_DIR\"/plugins/autopilot/hooks")'
 expect 1 "a hook named by the project's path, not the plugin's" 'is not "${CLAUDE_PLUGIN_ROOT}"/hooks/<name>.sh with plain arguments'
-fresh; hj_cmd "guard-tests.sh" '. + " || true"'
+fresh; hj_cmd "guard-commit.sh" '. + " || true"'
 expect 1 "shell syntax after a hook" 'with plain arguments'
 fresh; hj_cmd "--agent autopilot:architect --architect" 'sub("architect --architect"; "architect;true --architect")'
 expect 1 "a ; in an --agent list (commas are allowed, shell syntax is not)" 'with plain arguments'
-fresh; hj_cmd "guard-tests.sh" 'sub("guard-tests"; "guard-nothing")'
+fresh; hj_cmd "guard-commit.sh" 'sub("guard-commit"; "guard-nothing")'
 expect 1 "a hook that does not exist" 'plugins/autopilot/hooks/guard-nothing.sh does not exist'
 fresh; chmod -x "$root/plugins/autopilot/hooks/guard-git-push.sh"
 expect 1 "a hook that is not executable" 'guard-git-push.sh is not executable'
-fresh; cp -p "$root/plugins/autopilot/hooks/guard-tests.sh" "$root/plugins/autopilot/hooks/new-guard.sh"
+fresh; cp -p "$root/plugins/autopilot/hooks/guard-commit.sh" "$root/plugins/autopilot/hooks/new-guard.sh"
 jqi "$HJ" '.hooks.PreToolUse[0].hooks += [{type: "command", command: "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/new-guard.sh", onFailure: "block", timeout: 30}]'
 expect 1 "a hook without a row in FAILS_CLOSED" 'new-guard.sh has no row in FAILS_CLOSED'
 # Kept from before #0-346 for what the check still does (review round 1, GEN-08): arguments, shapes, other events.
@@ -116,7 +116,7 @@ fresh; hj_cmd "--agent autopilot:planner .ai/plan/ BACKLOG.md" 'sub(" .ai/plan/ 
 expect 0 "a * inside single quotes is a plain argument"
 fresh; jqi "$HJ" '.hooks = []'
 expect 1 "hooks that are not a map of events" '`hooks` is not a map of events'
-fresh; jqi "$HJ" '.hooks.PostToolUse = [{matcher: "Bash", hooks: [{type: "command", command: "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/guard-tests.sh"}]}]'
+fresh; jqi "$HJ" '.hooks.PostToolUse = [{matcher: "Bash", hooks: [{type: "command", command: "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/guard-commit.sh"}]}]'
 expect 1 "an entry of another event is checked too" 'hooks.json: hooks.PostToolUse[0].hooks[0] has no "onFailure": "block"'
 fresh; ruby -rjson -e 'f = ARGV[0]; h = JSON.parse(File.read(f)); puts JSON.generate(h)' "$root/$HJ" > "$root/$HJ.tmp" && mv "$root/$HJ.tmp" "$root/$HJ"
 expect 0 "hooks.json on one line (flow style) that is right passes"
@@ -289,7 +289,7 @@ fresh; cp "$root/$AG/picker.md" "$root/$AG/picker-copy.md"
 expect 1 "two definitions of one agent" 'are both the agent autopilot:picker'
 
 echo "the required guards, one case each (backlog #0-164 AC4)"
-for cmd in plugin-probe.sh guard-tests.sh guard-protected-bash.sh guard-git-push.sh guard-factory-scripts.sh \
+for cmd in plugin-probe.sh guard-commit.sh guard-protected-bash.sh guard-git-push.sh guard-factory-scripts.sh \
            isolation-probe.sh guard-write-in-repo.sh; do
     fresh; hj_drop "/hooks/$cmd"
     expect 1 "hooks.json without $cmd" "does not run $cmd on "
@@ -300,8 +300,8 @@ for kind in Bash Edit; do
 done
 fresh; hj_cmd "/hooks/profile-hook.sh Edit" 'sub(" Edit$"; " Bash")'
 expect 1 "profile-hook.sh with the other kind on the Edit matcher" 'does not run profile-hook.sh Edit on '
-fresh; hj_cmd "/guard-tests.sh" '. + " --lenient"'
-expect 1 "a required guard with other arguments" 'does not run guard-tests.sh on Bash'
+fresh; hj_cmd "/guard-commit.sh" '. + " --lenient"'
+expect 1 "a required guard with other arguments" 'does not run guard-commit.sh on Bash'
 fresh; jqi "$HJ" '(.hooks.PreToolUse[] | select(.matcher | test("Edit")) | .matcher) |= "Edit|Write"'
 expect 1 "a required guard moved to a narrower matcher" 'does not run guard-write-in-repo.sh on Edit|Write|MultiEdit|NotebookEdit'
 

@@ -5,9 +5,9 @@
 # an extension class path). An unattended agent under a failing test is tempted to make it pass by not running it;
 # this hook removes the option (rule GEN-08, plugins/autopilot/rules/implementation.md).
 #
-# The spring-boot profile's half of the core's guard-tests.sh (backlog #0-346 AC5, step 4a.2b: Maven and Surefire are
+# The spring-boot profile's half of what was the core's guard-tests.sh (backlog #0-346 AC5, step 4a.2b: Maven and Surefire are
 # the stack's), run by plugins/autopilot/hooks/profile-hook.sh Bash, as profile.json's `hooks` names it. The core keeps
-# the stack-neutral patterns (`--no-verify`, `git commit -n`). It returns in the owner's session: CLAUDE.md's own
+# the stack-neutral half, git's own hooks (guard-commit.sh, backlog #0-396). It returns in the owner's session: CLAUDE.md's own
 # full-build command uses -DskipTests, which is fine when the owner runs it and verification follows.
 # Fails closed: without jq or python3 every Bash call is refused.
 # ============================================================

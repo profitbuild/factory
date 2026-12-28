@@ -71,7 +71,7 @@ PLUGIN = File.join(ROOT, 'plugins', 'autopilot')
 HOOKS_DIR = File.join(PLUGIN, 'hooks')
 HOOKS_JSON = File.join(HOOKS_DIR, 'hooks.json')
 # The arguments take no shell syntax (`;`, `|`, `&`, `$`, backticks, parentheses, redirections, double quotes, a
-# newline): `guard-tests.sh || true` is a hook that never fails, and `x.sh; other` runs a second command. A `*`
+# newline): `guard-commit.sh || true` is a hook that never fails, and `x.sh; other` runs a second command. A `*`
 # only inside single quotes: unquoted, the shell expands it against the session's directory when the hook runs,
 # so `write-scope.sh .ai/*` would hand the hook a list of files rather than its scope (review round 2). A `:` for the
 # plugin's agents, `--agent autopilot:<agent>` (backlog #0-347): no shell syntax.
@@ -89,7 +89,7 @@ REQUIRED = [
   ['plugin-probe.sh', %w[Bash], []],
   ['profile-hook.sh', %w[Bash], %w[Bash]],
   ['profile-hook.sh', %w[Edit Write MultiEdit NotebookEdit], %w[Edit]],
-  ['guard-tests.sh', %w[Bash], []],
+  ['guard-commit.sh', %w[Bash], []],
   ['guard-protected-bash.sh', %w[Bash], []],
   ['guard-git-push.sh', %w[Bash], []],
   ['guard-factory-scripts.sh', %w[Bash], []],
@@ -107,7 +107,7 @@ WRITE_GUARDS = %w[write-scope.sh].freeze
 WRITE_TOOLS = %w[Edit Write MultiEdit NotebookEdit].freeze
 UNGUARDED = {
   'autopilot:implementer' => 'writes the item\'s code and tests anywhere but the protected paths; settings.autopilot.json\'s denies, ' \
-                   'guard-write-in-repo.sh, guard-protected-bash.sh, guard-tests.sh and the profile\'s hooks (profile-hook.sh) bound it',
+                   'guard-write-in-repo.sh, guard-protected-bash.sh, guard-commit.sh and the profile\'s hooks (profile-hook.sh) bound it',
   'autopilot:implementer-light' => 'the implementer on a lighter model, bounded the same way',
   'autopilot:shipper' => 'pushes the run\'s branch and opens its pull request; bounded like the implementer, and guard-git-push.sh ' \
                '(the run\'s own branch only)'
