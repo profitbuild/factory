@@ -1286,12 +1286,15 @@ const unverifiable = (n) => ({ items: Array.from({ length: n }, (_, index) => ({
 const isSettleReview = (c) => /claim-settling round/.test(c.prompt)
 const isSettleImpl = (c) => /Mode: settle-claims/.test(c.prompt)
 // The answers of a run whose panel approves in round 1 with `claims` unverifiable (raised by general), and whose
-// claim-settling round, unless an override says otherwise, adds one test per claim at E and passes.
+// claim-settling round, unless an override says otherwise, adds one test per claim at E and passes. Its general
+// reviewer drops a claim only when its prompt shows that claim, word for word (review round 1 of part b2, arc-5e1c: a
+// reviewer that is not shown the claims cannot keep them listed, and a fake that dropped them anyway hid it).
 function settling(claimId, o = {}) {
   const claims = o.claims ?? [LISTENER_CLAIM]
   let inRound = false     // the implementer has answered in settle-claims mode: the next path gate is the round's
   return {
-    'review-general': (c) => (isSettleReview(c) ? ('settleVerdict' in o ? o.settleVerdict : approve('general'))
+    'review-general': (c) => (isSettleReview(c)
+      ? ('settleVerdict' in o ? o.settleVerdict : approve('general', { unverified: claims.filter((t) => !c.prompt.includes(JSON.stringify(t))) }))
       : approve('general', { unverified: o.roundClaims ? o.roundClaims(c) : claims })),
     // The light implementer for an item of low complexity, as the default picker's is.
     'implementer-light': (c) => (isSettleImpl(c) && (inRound = true)
@@ -1323,6 +1326,12 @@ test('settle round: a test the panel accepts settles the claim, and the PR is no
   assert.match(ship, /"unsettled":\[\]/); assert.match(ship, /"outcome":"settled"/); assert.match(ship, /needs-decision: false\./)
   const settleReviews = calls.filter(isSettleReview).map((c) => c.key).sort()
   assert.deepEqual(settleReviews, ['review-general', 'review-security'], 'the raising dimension, plus security and general')
+  // Each reviewer of the round is shown the claims, who raised each and the test named (review round 1 of part b2, arc-5e1c).
+  for (const review of calls.filter(isSettleReview)) {
+    assert.ok(review.prompt.includes(JSON.stringify({ id: 'ver-65689f6d', claim: LISTENER_CLAIM, raisedBy: ['general'], test: 'ListenerOrderTest' })), review.key)
+    assert.match(review.prompt, /repeat its `claim` text word for word in `unverified`/, review.key)
+  }
+  assert.match(calls.find(isSettleImpl).prompt, /leave the task record \(`\.ai\/work\/`\) as it is/)
   assert.ok(calls.filter(isSettleReview).every((c) => /round: 3\./.test(c.prompt)), 'under the round-3 rules')
   assert.equal(rewinds(calls).length, 0, 'nothing to take back')
   assert.equal(calls.filter(isSettleImpl).length, 1, 'once')
@@ -1366,7 +1375,6 @@ test('settle round: every failure but a refutation takes the branch back and shi
     'a main file in the delta': { outside: ['x/src/main/java/A.java'] },
     'no deltaOutsideTests': { outside: null },
     'a red gate': { settleGate: { status: 'fixable', exitCode: 1, head: E, artifact: null, log: 'l', modules: 'm', summary: ['red'] } },
-    'a path that needs the owner': { paths: { needsHuman: true, protectedTouched: ['plugins/x.sh'] } },
     'a blocking finding': { settleVerdict: approve('general', { verdict: 'CHANGES_REQUESTED', blocking: [FINDING] }) },
     'NEEDS_HUMAN': { settleVerdict: approve('general', { verdict: 'NEEDS_HUMAN' }) },
     'an upheld dispute': { settleVerdict: approve('general', { upheldDisputes: [{ id: 'g-1' }] }) },
@@ -1393,6 +1401,39 @@ test('settle round: a refuted claim stops the item; a rewind that fails stops it
   assert.ok(stateCalls(refuted.calls).some((c) => /state\.sh 'record' 'blocked' '0-1' '[^']+' 'settle' /.test(c)), 'the stop stage is the round\'s')
   const stuck = await run({ answers: settling(claimId, { settle: null, extra: { 'ops:rewind-branch.sh': { ok: false, reasons: ['origin past it'] } } }) })
   assert.equal(stuck.outcome.outcome, 'BLOCKED'); assert.match(stuck.outcome.reason, /did not take the branch back/)
+})
+
+test('settle round: a claim not shown to its reviewer stays listed; two claims, one settled and one left (review round 1 of part b2)', async () => {
+  const { claimId } = await helpers()
+  const other = 'Maven 3.9 resolves a dependency of test scope before the compiler plugin runs.'
+  // The fake keeps every claim its prompt does not show: with the claims left out of the prompt, nothing settles.
+  const hidden = await run({ answers: settling(claimId, { extra: { 'review-general': (c) => (isSettleReview(c)
+    ? approve('general', { unverified: [LISTENER_CLAIM].filter((t) => !c.prompt.replace(/\[\{"id".*$/s, '').includes(JSON.stringify(t))) })
+    : approve('general', { unverified: [LISTENER_CLAIM] })) } }) })
+  assert.equal(hidden.outcome.mode, 'needs-decision'); assert.match(shipOf(hidden.calls), /"settled":\[\]/)
+  // A mixed outcome: both named, general drops the first and keeps the second.
+  const mixed = await run({ answers: settling(claimId, { claims: [LISTENER_CLAIM, other], openAfter: 1,
+    settleVerdict: approve('general', { unverified: [other] }) }) })
+  assert.equal(mixed.outcome.outcome, 'SHIPPED', mixed.outcome.reason); assert.equal(mixed.outcome.mode, 'needs-decision')
+  const ship = shipOf(mixed.calls)
+  assert.match(ship, /"settled":\[\{"id":"ver-65689f6d","test":"ListenerOrderTest"\}\]/)
+  assert.match(ship, new RegExp(`"unsettled":\\[\\{"id":"${claimId(other)}"`))
+  assert.match(ship, new RegExp(`"left":\\[\\{"id":"${claimId(other)}","why":"a dimension still listed it, or added a claim"\\}\\]`))
+})
+
+test('settle round: a path the owner must see stops the item as needs-human; the implementer\'s text is bounded (review round 1 of part b2)', async () => {
+  const { claimId } = await helpers()
+  const guarded = await run({ answers: settling(claimId, { paths: { needsHuman: true, protectedTouched: ['plugins/x.sh'] } }) })
+  assert.equal(guarded.outcome.outcome, 'BLOCKED'); assert.match(guarded.outcome.reason, /claim-settling round: NEEDS_HUMAN — human-owned paths changed: plugins\/x\.sh/)
+  assert.equal(rewinds(guarded.calls).length, 0, 'the owner sees the branch as it is')
+  assert.ok(notified(guarded.calls).some((n) => /^'needs-human' '0-1' 'settle' /.test(n)), 'a stop that waits for the owner')
+  const id = claimId(LISTENER_CLAIM)
+  const long = await run({ answers: settling(claimId, {
+    settle: { blocked: false, headSha: E, claims: [{ id, test: `T${'x'.repeat(400)}` }] } }) })
+  assert.match(shipOf(long.calls), new RegExp(`"settled":\\[\\{"id":"${id}","test":"Tx{299}"\\}\\]`))
+  const why = await run({ answers: settling(claimId, {
+    settle: { blocked: false, headSha: E, claims: [{ id, test: null, reason: `R${'y'.repeat(400)}` }] } }) })
+  assert.match(shipOf(why.calls), new RegExp(`"why":"Ry{299}"`))
 })
 
 test('settle round: no commit, no round to judge and nothing to take back (#0-415)', async () => {

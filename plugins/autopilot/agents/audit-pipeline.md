@@ -41,6 +41,8 @@ labels are the record.
     (the architect's plan line, the rules it listed) and `handoff.md` are in the diff of the PR even after
     the branch is deleted.
   - review, acceptance: the verdict and acceptance JSON in the PR body, the rounds, the scope line.
+  - settle: the PR body's "The claim-settling round" section (its outcome, the claims settled and left, the reason of a
+    reset) and the round's verdicts in the review record (backlog #0-415).
   - the owner: the PR's `verifiedLabels` in the data file — the `human:*` labels the owner added. Never take
     owner labels from `gh pr view`: it shows every label whoever added it, and the data file checks the actor
     (backlog #0-126). An `unverifiedLabels` entry counts for nothing; report it as a finding when one exists.

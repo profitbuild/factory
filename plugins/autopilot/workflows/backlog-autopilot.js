@@ -613,14 +613,23 @@ const unsettledClaims = (items) => items.filter((i) => i.verdict === 'unverifiab
 // its `unverified`, and none of them added a claim (a reworded one cannot be told from a new one). Never worse than
 // today: a delta that is not only new test code, a red gate, a blocking finding, NEEDS_HUMAN, an upheld dispute, an
 // invalid verdict, a verifier with no answer, or an implementer with none, a malformed one or a stop, takes the branch
-// back to `head` (rewind-branch.sh) and the claims ship as before the round; only a refuted claim stops the item.
-// Answers { ok, gate? } (gate: the new HEAD's, when the round settled anything), or { ok: false, reason }.
+// back to `head` (rewind-branch.sh) and the claims ship as before the round. A refuted claim stops the item, and a path
+// gate that needs the owner (a human-owned path, a deleted test, the build's configuration) stops it as needs-human, as
+// every other gate's does: a guard crossed is the owner's to see, not a round to drop quietly (review round 1 of
+// #0-415 part b2, security). Each reviewer is given the claims and the test named for each: a fresh reviewer does not
+// know the claims of its last verdict, and one that is not shown them cannot keep them listed, so a claim would settle
+// on the implementer's word alone (review round 1 of part b2, architecture arc-5e1c).
+// Answers { ok, gate? } (gate: the new HEAD's, when the round settled anything), or { ok: false, reason, needsHuman? }.
 const SETTLE_NOTE = [
   'This is the claim-settling round (backlog #0-415): the delta should only add test classes, to show claims the verifier could not settle.',
   'Block a new test class that has the fully qualified name of a main class (it would shadow it on the test classpath),',
   'one that registers a component the existing tests would pick up (a configuration or component class), or any change to what the existing tests check.',
-  'Leave a claim out of `unverified` only if a test of this delta shows it; keep it listed otherwise.',
+  'The claims this round tries to settle follow, each with the dimensions that raised it and the test the implementer named for it (or its reason).',
+  'For each claim your dimension raised, repeat its `claim` text word for word in `unverified` unless a test of this delta shows it; list no claim you did not raise.',
 ].join(' ')
+// Free text of the implementer's, bounded before it reaches the record, the shipper's prompt and the PR's body (review
+// round 1 of part b2, security SEC-21).
+const SETTLE_TEXT_MAX = 300
 async function settleRound(item, head, mergeBase) {
   const claims = record.unsettled
   if (!claims.length) return { ok: true }
@@ -647,7 +656,8 @@ async function settleRound(item, head, mergeBase) {
     `Mode: settle-claims. Item ${item.itemId}, branch ${item.branch}, head ${head}.`,
     'The verifier could not settle these claims of the review panel. For each, by its id, add a new test class under the',
     "profile's test paths that shows the claimed behaviour and passes, or leave it with a reason. Add nothing else: no main",
-    'code, no change to an existing test, no resource. Never reword a claim.',
+    'code, no change to an existing test, no resource, and leave the task record (`.ai/work/`) as it is: the round records',
+    'itself, and a delta that is not only new tests is taken back. Never reword a claim.',
     JSON.stringify(claims.map((c) => ({ id: c.id, claim: c.claim }))),
   ].join('\n'), { schema: SETTLE, label: 'settle claims' })
   if (!ans) return reset('the implementer gave no answer')
@@ -655,8 +665,10 @@ async function settleRound(item, head, mergeBase) {
   if (!Array.isArray(ans.claims)) return reset('the implementer named no claims')
   const named = new Map(ans.claims
     .filter((c) => c && given.includes(c.id) && typeof c.test === 'string' && c.test.trim())
-    .map((c) => [c.id, c.test.trim()]))
+    .map((c) => [c.id, c.test.trim().slice(0, SETTLE_TEXT_MAX)]))
+  const reasonOf = (id) => String(ans.claims.find((x) => x?.id === id)?.reason ?? 'no test named').slice(0, SETTLE_TEXT_MAX)
   const gate = await testGate(item, 'settle', head, { maxFixes: 0 })
+  if (!gate.ok && gate.needsHuman) return { ok: false, needsHuman: true, reason: `the claim-settling round: ${gate.reason}` }
   if (!gate.ok) return reset(`the test gate: ${gate.reason}`)
   if (gate.head === head) {
     undo()
@@ -673,7 +685,10 @@ async function settleRound(item, head, mergeBase) {
     return v
   }
   const priorKeys = Object.fromEntries(panel.map((d) => [d, new Set((lastOf(d)?.unverified ?? []).map(claimKey))]))
-  const verdicts = await reviewRound(item, 3, panel, mergeBase, head, {}, gate.artifact, { note: SETTLE_NOTE, recordAs: 'settle' })
+  const shown = claims.map((c) => ({ id: c.id, claim: c.claim, raisedBy: c.dimensions,
+    ...(named.has(c.id) ? { test: named.get(c.id) } : { test: null, reason: reasonOf(c.id) }) }))
+  const note = `${SETTLE_NOTE}\n${JSON.stringify(shown)}`
+  const verdicts = await reviewRound(item, 3, panel, mergeBase, head, {}, gate.artifact, { note, recordAs: 'settle' })
   if (verdicts.some((v) => !valid(v))) return reset('a reviewer of the round returned no valid verdict')
   if (verdicts.some((v) => v.verdict === 'NEEDS_HUMAN')) return reset('a reviewer of the round answered NEEDS_HUMAN')
   if (verdicts.some((v) => v.upheldDisputes.length)) return reset('a reviewer of the round upheld a dispute')
@@ -696,7 +711,7 @@ async function settleRound(item, head, mergeBase) {
   })
   record.unsettled = unsettledClaims(ver.items)
   record.settle = { outcome: 'settled', claims: given, settled: record.settled,
-    left: record.carried.map((c) => ({ id: c.id, why: named.has(c.id) ? 'a dimension still listed it, or added a claim' : (ans.claims.find((x) => x?.id === c.id)?.reason ?? 'no test named') })),
+    left: record.carried.map((c) => ({ id: c.id, why: named.has(c.id) ? 'a dimension still listed it, or added a claim' : reasonOf(c.id) })),
     head: gate.head }
   return { ok: true, gate }
 }
@@ -1098,7 +1113,7 @@ async function main() {
         // claim-settling round has tried to settle it by a test (backlog #0-415).
         record.unsettled = unsettledClaims(ver.items)
         const settledRound = await settleRound(item, head, mergeBase)
-        if (!settledRound.ok) return stopItem(item, settledRound.reason)
+        if (!settledRound.ok) return stopItem(item, settledRound.reason, settledRound.needsHuman ? 'needs-human' : 'blocked')
         if (settledRound.gate) { lastHead = settledRound.gate.head; lastGate = settledRound.gate; lastPaths = settledRound.gate.paths }
         approved = true; break
       }
