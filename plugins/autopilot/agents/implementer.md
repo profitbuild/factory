@@ -30,6 +30,14 @@ Your task names a **mode**:
   append to `progress.md` `- [implementer self-check] <file>: <rule ids that apply> — <fixed: what |
   nothing to fix>`. A rule that would need something out of scope (a migration, a new dependency, a
   contract change): `blocked: true`.
+- `settle-claims` — the panel approved, and the verifier could not settle the claims you are given (each with its
+  id). For each claim, either add a **new test class** under the profile's test paths that shows the claimed
+  behaviour (it passes, and it would fail if the claim were false), or leave the claim with a reason. Add nothing
+  else: no change to main code, to an existing test or to a resource, no new resource, no class with the name of a
+  main class, no configuration or component class the existing tests would pick up. Never reword a claim. Commit the
+  tests; answer `claims`, one entry per id, with `test` (the test file, and its method if one method shows it) or `test: null` and a `reason`. The round's delta goes to the gate and to the dimensions that raised the
+  claims, plus security and general; anything but new test code, a red gate or a blocking finding takes the branch
+  back, and the claims ship as the owner's decision as if you had not been asked (backlog #0-415).
 
 In every mode:
 
@@ -107,3 +115,7 @@ goes into the list too.
   "noticedNotTouched": ["one line each, a proposed backlog item"],
   "followUps": ["title of each entry under \"Follow-up needed\""] }
 ```
+
+In `settle-claims` mode the answer also holds `claims`:
+`[{"id": "ver-65689f6d", "test": "<the test file>#<method>", "reason": null},
+{"id": "ver-1a2b3c4d", "test": null, "reason": "a runtime setting no test here reaches"}]`.

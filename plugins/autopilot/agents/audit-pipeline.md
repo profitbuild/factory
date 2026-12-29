@@ -57,7 +57,7 @@ labels are the record.
 ## For every case
 
 1. **Introduced at**: the earliest stage whose output already contained the problem (`ready`, `queue`, `pick`,
-   `plan`, `implement`, `review`, `acceptance`, `ship`), with the artifact that shows it — and **why**: the actor
+   `plan`, `implement`, `review`, `settle`, `acceptance`, `ship`), with the artifact that shows it — and **why**: the actor
    that put it in and one cause class from `audit.md` ("no rule", "rule pushed toward it", "rule not applied",
    "judgment", "no data"). For `ready`, separate the ready-checker from the owner: what the checker drafted (its
    report, as far as the `/autopilot:ready` PR's "Ready check" records it, and the item's history) against what the owner

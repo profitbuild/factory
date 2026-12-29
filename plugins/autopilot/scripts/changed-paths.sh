@@ -17,8 +17,9 @@
 # while an autopilot run holds the lock, as run-tests.sh refuses it, and while a /autopilot:seed-bugs run is recorded (a run reads
 # them from its base commit).
 # With since-sha, "delta" lists what changed since that commit (for review rounds 2+), and "deltaOutsideTests" those
-# of its files that are not a new test: a file the delta changes or deletes, or adds outside the profile's
-# `testPaths` (the claim-settling round, backlog #0-415); without since-sha it is null, never an empty list.
+# of its files that are not a new test: a file the delta changes or deletes, adds outside the profile's `testPaths`, or
+# adds as anything but a regular file (a symlink, a gitlink) (the claim-settling round, backlog #0-415); without
+# since-sha it is null, never an empty list.
 # ============================================================
 set -uo pipefail
 . "$(dirname "$0")/_common.sh"

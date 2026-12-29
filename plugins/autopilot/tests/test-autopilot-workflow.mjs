@@ -122,6 +122,8 @@ const DEFAULTS = {
     const m = prompt.match(/state\.sh 'branch' '([^']+)'/); return m ? { branch: m[1] } : {}
   },
   'ops:notify.sh': {}, 'ops:return-to-main.sh': {}, 'ops:local-review.sh': {},
+  // rewind-branch.sh <sha> answers the head it went back to (backlog #0-415, the claim-settling round).
+  'ops:rewind-branch.sh': ({ prompt }) => ({ ok: true, head: prompt.match(/rewind-branch\.sh '([0-9a-f]{40})'/)[1], dropped: [] }),
   // start-item.sh <base> <item> <branch> <run id> answers the branch it created (backlog #0-209).
   'ops:start-item.sh': ({ prompt }) => {
     const m = prompt.match(/start-item\.sh '[0-9a-f]{40}' '(0-\d+)' '([^']+)'/)
@@ -1273,6 +1275,196 @@ test('a claim the final round after an acceptance fix settles leaves the decisio
   assert.equal(calls.filter((c) => c.key === 'verifier').length, 2, 'the claim was checked again on the fixed head')
   const ship = calls.find((c) => c.key === 'shipper').prompt
   assert.match(ship, /"unsettled":\[\]/); assert.match(ship, /needs-decision: false\./)
+})
+
+// ---------------------------------------------------------------- the claim-settling round (backlog #0-415)
+
+const E = SHA('e')
+// AC5's claim, word for word as PR #767 quotes it: its id must be ver-65689f6d.
+const LISTENER_CLAIM = 'In Spring Boot 3.x, ApplicationEnvironmentPreparedEvent reaches ApplicationListeners after ConfigDataEnvironmentPostProcessor has loaded application.yml into the environment. EnvironmentPostProcessorApplicationListener runs at Ordered.HIGHEST_PRECEDENCE + 10, before LoggingApplicationListener.DEFAULT_ORDER + 2.'
+const unverifiable = (n) => ({ items: Array.from({ length: n }, (_, index) => ({ index, verdict: 'unverifiable', source: null, quote: null, why: 'no allowed source' })) })
+const isSettleReview = (c) => /claim-settling round/.test(c.prompt)
+const isSettleImpl = (c) => /Mode: settle-claims/.test(c.prompt)
+// The answers of a run whose panel approves in round 1 with `claims` unverifiable (raised by general), and whose
+// claim-settling round, unless an override says otherwise, adds one test per claim at E and passes.
+function settling(claimId, o = {}) {
+  const claims = o.claims ?? [LISTENER_CLAIM]
+  let inRound = false     // the implementer has answered in settle-claims mode: the next path gate is the round's
+  return {
+    'review-general': (c) => (isSettleReview(c) ? ('settleVerdict' in o ? o.settleVerdict : approve('general'))
+      : approve('general', { unverified: o.roundClaims ? o.roundClaims(c) : claims })),
+    // The light implementer for an item of low complexity, as the default picker's is.
+    'implementer-light': (c) => (isSettleImpl(c) && (inRound = true)
+      ? (o.settle !== undefined ? o.settle : { blocked: false, headSha: E, claims: claims.map((t) => ({ id: claimId(t), test: 'ListenerOrderTest' })) })
+      : DEFAULTS['implementer-light']),
+    'ops:changed-paths.sh': (c) => (inRound && c.prompt.includes(`'${HEAD}'`) && !(inRound = false)
+      ? { ...DEFAULTS['ops:changed-paths.sh'], head: o.settleHead ?? E, delta: ['x/src/test/java/T.java'],
+          deltaOutsideTests: o.outside !== undefined ? o.outside : [], ...(o.paths ?? {}) }
+      : DEFAULTS['ops:changed-paths.sh']),
+    'ops:run-tests.sh': (c) => (/'settle-0'/.test(c.prompt)
+      ? (o.settleGate ?? { ...DEFAULTS['ops:run-tests.sh'], head: o.settleHead ?? E, artifact: '.ai/runs/0-1/gate-rsettle-0.json' })
+      : DEFAULTS['ops:run-tests.sh']),
+    verifier: (c) => (c.n === 1 ? unverifiable(claims.length) : (o.verifier2 !== undefined ? o.verifier2 : unverifiable(o.openAfter ?? claims.length))),
+    // A rewind ends the round before its path gate, if it had not reached it.
+    'ops:rewind-branch.sh': (c) => { inRound = false; return DEFAULTS['ops:rewind-branch.sh'](c) },
+    ...(o.extra ?? {}),
+  }
+}
+const shipOf = (calls) => calls.find((c) => c.key === 'shipper').prompt
+const rewinds = (calls) => calls.filter((c) => c.key === 'ops:rewind-branch.sh')
+
+test('settle round: a test the panel accepts settles the claim, and the PR is no decision (#0-415 AC1, AC5)', async () => {
+  const { claimId } = await helpers()
+  assert.equal(claimId(LISTENER_CLAIM), 'ver-65689f6d', "AC5: PR #767's claim, replayed word for word")
+  const { outcome, calls } = await run({ answers: settling(claimId) })
+  assert.equal(outcome.outcome, 'SHIPPED'); assert.notEqual(outcome.mode, 'needs-decision')
+  const ship = shipOf(calls)
+  assert.match(ship, /"settled":\[\{"id":"ver-65689f6d","test":"ListenerOrderTest"\}\]/)
+  assert.match(ship, /"unsettled":\[\]/); assert.match(ship, /"outcome":"settled"/); assert.match(ship, /needs-decision: false\./)
+  const settleReviews = calls.filter(isSettleReview).map((c) => c.key).sort()
+  assert.deepEqual(settleReviews, ['review-general', 'review-security'], 'the raising dimension, plus security and general')
+  assert.ok(calls.filter(isSettleReview).every((c) => /round: 3\./.test(c.prompt)), 'under the round-3 rules')
+  assert.equal(rewinds(calls).length, 0, 'nothing to take back')
+  assert.equal(calls.filter(isSettleImpl).length, 1, 'once')
+  const gate = calls.find((c) => c.key === 'ops:run-tests.sh' && /'settle-0'/.test(c.prompt))
+  assert.ok(gate, 'the round has a gate of its own'); assert.doesNotMatch(gate.prompt, /--clean/)
+  assert.ok(!calls.some((c) => c.key === 'ops:run-tests.sh' && /'settle-1'/.test(c.prompt)), 'no fix-tests attempt in the round')
+})
+
+test('settle round: AC6, a claim about the change\'s own behaviour, settled by a test (#0-415 AC6)', async () => {
+  // PR #761 records ver-4d6982f5 (the backlog names it ver-e9fab8e2, Secret Scan's) only in its own words: this is them.
+  const own = "When a class's own @TestPropertySource sets a key that @AuthTestKeys also sets, the class's direct entry wins."
+  const { claimId } = await helpers()
+  const { outcome, calls } = await run({ answers: settling(claimId, { claims: [own] }) })
+  assert.equal(outcome.outcome, 'SHIPPED'); assert.notEqual(outcome.mode, 'needs-decision')
+  assert.match(shipOf(calls), new RegExp(`"settled":\\[\\{"id":"${claimId(own)}"`))
+})
+
+test('settle round: a claim is settled only with a test named and every raising dimension dropping it, adding none (#0-415 AC2)', async () => {
+  const { claimId } = await helpers()
+  const still = await run({ answers: settling(claimId, { settleVerdict: approve('general', { unverified: [LISTENER_CLAIM] }) }) })
+  assert.equal(still.outcome.mode, 'needs-decision', 'a test named, the dimension still lists it')
+  assert.match(shipOf(still.calls), /"settled":\[\]/); assert.match(shipOf(still.calls), /"unsettled":\[\{"id":"ver-65689f6d"/)
+  const untested = await run({ answers: settling(claimId, {
+    settle: { blocked: false, headSha: E, claims: [{ id: claimId(LISTENER_CLAIM), test: null, reason: 'no test can show it' }] } }) })
+  assert.equal(untested.outcome.mode, 'needs-decision', 'dropped by the dimension, no test named')
+  assert.match(shipOf(untested.calls), /"why":"no test can show it"/)
+  const reworded = await run({ answers: settling(claimId, { openAfter: 2,
+    settleVerdict: approve('general', { unverified: ['Spring Boot 3 delivers ApplicationEnvironmentPreparedEvent after the config is loaded'] }) }) })
+  assert.equal(reworded.outcome.mode, 'needs-decision', 'a dimension that adds a claim settles none of its old ones')
+  const ship = shipOf(reworded.calls)
+  assert.match(ship, /"settled":\[\]/); assert.match(ship, /"claim":"In Spring Boot 3\.x/); assert.match(ship, /"claim":"Spring Boot 3 delivers/)
+})
+
+test('settle round: every failure but a refutation takes the branch back and ships the claims as before (#0-415 AC3)', async () => {
+  const { claimId } = await helpers()
+  const id = claimId(LISTENER_CLAIM)
+  const cases = {
+    'no answer': { settle: null },
+    'a stop': { settle: { blocked: true, reason: 'cannot', headSha: HEAD } },
+    'no claims': { settle: { blocked: false, headSha: E } },
+    'a main file in the delta': { outside: ['x/src/main/java/A.java'] },
+    'no deltaOutsideTests': { outside: null },
+    'a red gate': { settleGate: { status: 'fixable', exitCode: 1, head: E, artifact: null, log: 'l', modules: 'm', summary: ['red'] } },
+    'a path that needs the owner': { paths: { needsHuman: true, protectedTouched: ['plugins/x.sh'] } },
+    'a blocking finding': { settleVerdict: approve('general', { verdict: 'CHANGES_REQUESTED', blocking: [FINDING] }) },
+    'NEEDS_HUMAN': { settleVerdict: approve('general', { verdict: 'NEEDS_HUMAN' }) },
+    'an upheld dispute': { settleVerdict: approve('general', { upheldDisputes: [{ id: 'g-1' }] }) },
+    'an invalid verdict': { settleVerdict: null },
+    'a verifier with no answer': { settleVerdict: approve('general', { unverified: [LISTENER_CLAIM] }), verifier2: null },
+  }
+  for (const [name, o] of Object.entries(cases)) {
+    const { outcome, calls } = await run({ answers: settling(claimId, o) })
+    assert.equal(outcome.outcome, 'SHIPPED', name); assert.equal(outcome.mode, 'needs-decision', name)
+    assert.equal(rewinds(calls).length, 1, `${name}: one rewind`)
+    assert.match(rewinds(calls)[0].prompt, new RegExp(`rewind-branch\\.sh '${HEAD}'`), `${name}: back to the head the panel approved`)
+    const ship = shipOf(calls)
+    assert.match(ship, /"outcome":"reset"/, name); assert.match(ship, new RegExp(`"unsettled":\\[\\{"id":"${id}"`), name)
+    assert.doesNotMatch(ship, /"round":"settle"/, `${name}: the round's verdicts do not count after the reset`)
+    assert.match(ship, /"settled":\[\],"carried":\[\]/, `${name}: no test of the round counts after the reset`)
+  }
+})
+
+test('settle round: a refuted claim stops the item; a rewind that fails stops it too (#0-415 AC3)', async () => {
+  const { claimId } = await helpers()
+  const refuted = await run({ answers: settling(claimId, { settleVerdict: approve('general', { unverified: [LISTENER_CLAIM] }),
+    verifier2: { items: [{ index: 0, verdict: 'refuted', source: 'https://repo1.maven.org/maven2/x', quote: 'no', why: 'w' }] } }) })
+  assert.equal(refuted.outcome.outcome, 'BLOCKED'); assert.match(refuted.outcome.reason, /refuted a claim in the claim-settling round/)
+  assert.ok(stateCalls(refuted.calls).some((c) => /state\.sh 'record' 'blocked' '0-1' '[^']+' 'settle' /.test(c)), 'the stop stage is the round\'s')
+  const stuck = await run({ answers: settling(claimId, { settle: null, extra: { 'ops:rewind-branch.sh': { ok: false, reasons: ['origin past it'] } } }) })
+  assert.equal(stuck.outcome.outcome, 'BLOCKED'); assert.match(stuck.outcome.reason, /did not take the branch back/)
+})
+
+test('settle round: no commit, no round to judge and nothing to take back (#0-415)', async () => {
+  const { claimId } = await helpers()
+  const { outcome, calls } = await run({ answers: settling(claimId, { settleHead: HEAD }) })
+  assert.equal(outcome.mode, 'needs-decision'); assert.equal(rewinds(calls).length, 0)
+  assert.ok(!calls.some(isSettleReview), 'no review of an empty delta')
+  assert.match(shipOf(calls), /"outcome":"none"/)
+})
+
+test('settle round: after an approval in round 3, never after an acceptance fix (#0-415 AC1)', async () => {
+  const { claimId } = await helpers()
+  const late = await run({ answers: { ...settling(claimId), 'review-architecture': (c) => (c.n <= 2
+    ? approve('architecture', { verdict: 'CHANGES_REQUESTED', blocking: [{ ...FINDING, id: `arc-${c.n}` }] }) : approve('architecture')) } })
+  assert.equal(late.outcome.outcome, 'SHIPPED', late.outcome.reason); assert.notEqual(late.outcome.mode, 'needs-decision')
+  assert.equal(late.calls.filter(isSettleImpl).length, 1, 'the round runs after an approval in round 3, outside the limit')
+  const reject = { verdict: 'REJECT', criteria: [{ id: 'AC1', met: false }] }
+  const acc = await run({ answers: settling(claimId, { roundClaims: (c) => (c.n >= 2 ? [LISTENER_CLAIM] : []),
+    extra: { 'acceptance-reviewer': (c) => (c.n === 1 ? reject : DEFAULTS['acceptance-reviewer']),
+      verifier: unverifiable(1) } }) })
+  assert.equal(acc.outcome.mode, 'needs-decision'); assert.equal(acc.calls.filter(isSettleImpl).length, 0, 'no round after an acceptance fix')
+})
+
+test('settle round: after a rewind the next gate builds clean, and a claim the round left stays the decision (#0-415)', async () => {
+  const { claimId } = await helpers()
+  const reject = { verdict: 'REJECT', criteria: [{ id: 'AC1', met: false }] }
+  const accept = { 'acceptance-reviewer': (c) => (c.n === 1 ? reject : DEFAULTS['acceptance-reviewer']) }
+  const reset = await run({ answers: settling(claimId, { settle: null, extra: accept }) })
+  assert.equal(reset.outcome.outcome, 'SHIPPED', reset.outcome.reason); assert.equal(reset.outcome.mode, 'needs-decision')
+  const gates = reset.calls.filter((c) => c.key === 'ops:run-tests.sh')
+  assert.match(gates[gates.length - 1].prompt, /run-tests\.sh '--clean' /, 'the acceptance fix\'s gate, the first after the rewind, cleans')
+  assert.doesNotMatch(gates[0].prompt, /--clean/)
+  // The round left the claim (a test named, still listed); the acceptance fix's review drops it, with no test: it stays.
+  const carried = await run({ answers: settling(claimId, { extra: accept,
+    settleVerdict: approve('general', { unverified: [LISTENER_CLAIM] }) }) })
+  assert.equal(carried.outcome.outcome, 'SHIPPED', carried.outcome.reason); assert.equal(carried.outcome.mode, 'needs-decision')
+  assert.match(shipOf(carried.calls), /"unsettled":\[\{"id":"ver-65689f6d"/)
+  assert.equal(carried.calls.filter((c) => c.key === 'verifier').length, 3, 'checked after the round and after the acceptance fix')
+})
+
+test('settle round: the agent budget holds the longest run the workflow allows, with the round (#0-415 AC7)', async () => {
+  const { claimId } = await helpers()
+  const reject = { verdict: 'REJECT', criteria: [{ id: 'AC1', met: false }] }
+  const budgeted = (calls) => calls.filter((c) => !['factory-ops', 'shipper'].includes(c.type) && c.key !== 'isolation').length
+  // Every stage at its most: a self-check, the on-demand dimensions, two failing builds at every gate before it passes,
+  // three review rounds (two of them failing), an acceptance fix with its own failing builds, and the round.
+  let gateCalls = 0
+  const answers = {
+    ...settling(claimId),
+    'ops:changed-paths.sh': (c) => {
+      const base = settling(claimId)['ops:changed-paths.sh'](c)
+      return { ...base, ruleFiles: ['general', 'migration'], dimensions: ['migration', 'k8s'] }
+    },
+    'ops:run-tests.sh': (c) => {
+      if (/'settle-0'/.test(c.prompt)) return { ...DEFAULTS['ops:run-tests.sh'], head: E }
+      gateCalls += 1
+      return /-[012]' /.test(c.prompt) && !/-2' /.test(c.prompt)
+        ? { status: 'fixable', exitCode: 1, head: HEAD, artifact: null, log: 'l', modules: 'm', summary: ['red'] }
+        : DEFAULTS['ops:run-tests.sh']
+    },
+    'review-architecture': (c) => (c.n <= 2 ? approve('architecture', { verdict: 'CHANGES_REQUESTED', blocking: [{ ...FINDING, id: `arc-${c.n}` }] }) : approve('architecture')),
+    'acceptance-reviewer': (c) => (c.n === 1 ? reject : DEFAULTS['acceptance-reviewer']),
+  }
+  const { outcome, calls } = await run({ answers })
+  const n = budgeted(calls)
+  assert.equal(outcome.outcome, 'SHIPPED', `${outcome.reason ?? ''} after ${n} budgeted calls`)
+  assert.ok(calls.some(isSettleImpl) && calls.some((c) => /Mode: fix-acceptance/.test(c.prompt)), 'the run took every stage')
+  assert.ok(calls.some((c) => /Mode: self-check/.test(c.prompt)), 'with a self-check')
+  assert.equal(calls.filter((c) => /Mode: fix-tests/.test(c.prompt)).length, 8, 'two failing builds at each of the four gates that allow fixes')
+  assert.equal(calls.filter((c) => /Mode: fix-review/.test(c.prompt)).length, 2, 'two fix rounds')
+  // 40 when written: the round adds the implementer, the raising dimensions with security and general, and the verifier.
+  assert.ok(n <= 45, `the longest run takes ${n} budgeted calls, over MAX_AGENT_CALLS (45)`)
 })
 
 test('a refuted claim blocks like a finding, and goes back to the dimension that raised it', async () => {

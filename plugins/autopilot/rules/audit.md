@@ -144,7 +144,7 @@ One case is noise; a pattern across items is a finding. `backlog-estimate-off` i
 criterion of the Touches experiment (`planning.md`).
 
 **Stop stage** — for a BLOCKED item, `.ai/runs/state.json` (`history[]`, in the audit data) records the
-phase that stopped it (`pick`, `plan`, `implement`, `review`, `acceptance`, `ship`) and its draft PR. That
+phase that stopped it (`pick`, `plan`, `implement`, `review`, `settle`, `acceptance`, `ship`) and its draft PR. That
 is where the problem was **detected**; where it was **introduced** is the auditor's finding, read from the
 draft PR, `handoff.md`, the item's text and the `/autopilot:ready` PR that made it ready (its "Ready check" section;
 `git log -L` on the item in `BACKLOG.md` finds it). A wide gap between the two (introduced in `/autopilot:ready`,
@@ -198,6 +198,7 @@ then is that rule, not a case, unless its acceptance reason names another.
 | `plan` | architect | `.ai/work/<item>/progress.md` (the plan line, the rules listed), a Proposed ADR |
 | `implement` | implementer | the diff, `handoff.md`, the self-check, the test gate |
 | `review` | the panel, the verifier | the verdicts and rounds in the PR, its "Unverified claims" |
+| `settle` | the implementer (`settle-claims`), the gate, the raising dimensions with security and general, the verifier (backlog #0-415) | the PR's "The claim-settling round": per claim settled by a test, left and why, or the round taken back and why; the count of claims it settles decides #0-418 |
 | `acceptance` | acceptance-reviewer | the acceptance JSON |
 | `ship` | shipper, the owner's merge | the PR body, labels, what reached `main` |
 
