@@ -118,7 +118,7 @@ C="$HOOKS/guard-commit.sh"
 echo "guard-commit (backlog #0-396: one closed form of git commit, so no spelling skips the pre-commit hook)"
 # Each committing agent's commit, as its definition's command list gives it. The index of $WORK/repo stages nothing, so
 # a commit there is a code commit (backlog #0-396 AC2); TECH stages a path under .ai/ only, as a run's technical commits do.
-TECH="env GIT_INDEX_FILE=$WORK/index-technical"
+TECH=(env "GIT_INDEX_FILE=$WORK/index-technical")
 (cd "$WORK/repo" && mkdir -p .ai/work/0-25 && echo x > .ai/work/0-25/progress.md \
     && GIT_INDEX_FILE=$WORK/index-technical git read-tree HEAD \
     && GIT_INDEX_FILE=$WORK/index-technical git add .ai/work/0-25/progress.md && rm -r .ai) \
@@ -126,9 +126,9 @@ TECH="env GIT_INDEX_FILE=$WORK/index-technical"
 CO='--trailer "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"'
 OK_BODY='-m "Why: the problem and its effect." -m "- what the diff does not show." --trailer "Backlog: #0-25"'
 expect 0 "the implementer's commit"      "$C" -- "$(bash_call "git commit -m \"fix(orders-service): the subject\" $OK_BODY $CO")"
-expect 0 "the shipper's commit"          $TECH "$C" -- "$(bash_call "git commit -m \"chore(autopilot): close backlog #0-25\" --trailer \"Backlog: #0-25\" $CO")"
-expect 0 "the architect's commit"        $TECH "$C" -- "$(bash_call "git commit -m \"docs(autopilot): plan backlog 0-25\" --trailer \"Backlog: #0-25\" $CO")"
-expect 0 "the start commit's form"       $TECH "$C" -- "$(bash_call 'git commit -m "chore(autopilot): start backlog #0-25" -m "Autopilot run 20261102-113931." --trailer "Backlog: #0-25"')"
+expect 0 "the shipper's commit"          "${TECH[@]}" "$C" -- "$(bash_call "git commit -m \"chore(autopilot): close backlog #0-25\" --trailer \"Backlog: #0-25\" $CO")"
+expect 0 "the architect's commit"        "${TECH[@]}" "$C" -- "$(bash_call "git commit -m \"docs(autopilot): plan backlog 0-25\" --trailer \"Backlog: #0-25\" $CO")"
+expect 0 "the start commit's form"       "${TECH[@]}" "$C" -- "$(bash_call 'git commit -m "chore(autopilot): start backlog #0-25" -m "Autopilot run 20261102-113931." --trailer "Backlog: #0-25"')"
 expect 0 "the Why: and its list in one -m" "$C" -- "$(bash_call $'git commit -m "fix: x" -m "Why: y.\n- z" --trailer "Backlog: #0-25"')"
 expect 0 "a message line that begins with --" "$C" -- "$(bash_call $'git commit -m "x" -m "Why: y\n--no-verify\n- a point" --trailer "Backlog: #0-25"')"
 expect 0 "shell characters inside the message" "$C" -- "$(bash_call "git commit -m \"it's a | b; c && d > e (f) #0-1 *\" $OK_BODY")"
@@ -140,7 +140,7 @@ expect 2 "format: (backlog #0-25) ending the subject" "$C" -- "$(bash_call "git 
 expect 2 "format: a subject over 72 bytes" "$C" -- "$(bash_call "git commit -m \"fix: $(printf '%068d' 0)\" $OK_BODY")"
 expect 2 "format: a trailer of #0-204's"  "$C" -- "$(bash_call "git commit -m \"fix: x\" $OK_BODY --trailer \"Factory-Run: 20261102-113931\"")"
 expect 2 "format: a technical form with code staged" "$C" -- "$(bash_call 'git commit -m "chore(autopilot): close backlog #0-25" --trailer "Backlog: #0-25"')"
-expect 2 "format: a technical commit without its item" $TECH "$C" -- "$(bash_call 'git commit -m "docs(autopilot): plan backlog 0-25"')"
+expect 2 "format: a technical commit without its item" "${TECH[@]}" "$C" -- "$(bash_call 'git commit -m "docs(autopilot): plan backlog 0-25"')"
 err=$(cd "$WORK/repo" && bash_call 'git commit -m "fix: x" -m "- z" --trailer "Backlog: #0-25"' | "$C" 2>&1 >/dev/null)
 case "$err" in *'rules/commit-format.md'*'no Why: line'*) echo "  ok: the refusal names the rule and the reason" ;;
     *) echo "::error::the refusal does not name the rule and the reason: $err"; failures=$((failures+1)) ;; esac

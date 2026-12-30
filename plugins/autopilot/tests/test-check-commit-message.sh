@@ -129,22 +129,22 @@ expect 0 "a glob in the text is a word, not files"     $'fix: x\n\nWhy: * * *.\n
 echo "a commit, read from the history"
 stage svc/A.java
 printf '%s' "$GOOD" | git commit -q -F - || exit 1
-"$CHECK" --require-backlog HEAD >"$WORK/out" 2>&1 && ok "a commit in the format" || fail "a commit in the format: $(cat "$WORK/out")"
+if "$CHECK" --require-backlog HEAD >"$WORK/out" 2>&1; then ok "a commit in the format"; else fail "a commit in the format: $(cat "$WORK/out")"; fi
 stage .ai/work/0-25/progress.md
 git commit -q -m 'docs(autopilot): plan backlog 0-25' --trailer 'Backlog: #0-25' || exit 1
-"$CHECK" --require-backlog HEAD >"$WORK/out" 2>&1 && ok "a technical commit, made with --trailer" || fail "a technical commit, made with --trailer: $(cat "$WORK/out")"
+if "$CHECK" --require-backlog HEAD >"$WORK/out" 2>&1; then ok "a technical commit, made with --trailer"; else fail "a technical commit, made with --trailer: $(cat "$WORK/out")"; fi
 stage svc/A.java
 git commit -q -m 'fix: x' -m 'Why: y.' --trailer 'Backlog: #0-25' || exit 1
 "$CHECK" HEAD >"$WORK/out" 2>&1; rc=$?
-[ "$rc" -eq 1 ] && ok "a code commit whose one-line Why: git took into its trailers" || fail "that commit: expected exit 1, got $rc: $(cat "$WORK/out")"
+if [ "$rc" -eq 1 ]; then ok "a code commit whose one-line Why: git took into its trailers"; else fail "that commit: expected exit 1, got $rc: $(cat "$WORK/out")"; fi
 "$CHECK" no-such-commit >/dev/null 2>&1; rc=$?
-[ "$rc" -eq 2 ] && ok "no such commit: exit 2" || fail "no such commit: expected exit 2, got $rc"
+if [ "$rc" -eq 2 ]; then ok "no such commit: exit 2"; else fail "no such commit: expected exit 2, got $rc"; fi
 git switch -q -c side HEAD~1 && stage BACKLOG.md && git commit -q -m side && git switch -q main \
     && git merge -q --no-edit side >/dev/null || exit 1
 "$CHECK" HEAD >/dev/null 2>&1; rc=$?
-[ "$rc" -eq 2 ] && ok "a merge commit: exit 2, not judged" || fail "a merge commit: expected exit 2, got $rc"
+if [ "$rc" -eq 2 ]; then ok "a merge commit: exit 2, not judged"; else fail "a merge commit: expected exit 2, got $rc"; fi
 "$CHECK" --amend </dev/null >/dev/null 2>&1; rc=$?
-[ "$rc" -eq 2 ] && ok "an unknown option: exit 2" || fail "an unknown option: expected exit 2, got $rc"
+if [ "$rc" -eq 2 ]; then ok "an unknown option: exit 2"; else fail "an unknown option: expected exit 2, got $rc"; fi
 
 [ "$failures" -eq 0 ] || { echo "$failures case(s) failed"; exit 1; }
 echo "all passed"
