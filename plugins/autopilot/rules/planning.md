@@ -113,11 +113,14 @@ If you find a dependency the backlog does not record (item B cannot work before 
   the item names, found with Grep.
 
 **Two items that share a file should not be worked on at the same time**, by two sessions or by a session and the
-autopilot: Touches says which, as a forecast. No script compares two items' Touches: it warns of nothing, blocks
-nothing, and never orders the queue. The autopilot passes over a `human-only` row the owner may be working on and takes
-the next one, whatever it touches: where it must keep off the owner's files until that item is done, that is a
-`**Depends on:**`. A `human-only` item's Touches is not checked at all (no autopilot runs on it), and an item of work
-in another repository names that repository there.
+autopilot: Touches says which, as a forecast. One script compares two items' Touches, the owner's view of the queue
+(`plugins/autopilot/bin/autopilot-backlog`, backlog #0-403): it warns when two of the rows in progress, or of the groups
+it shows that can start, name one path; a file Touches names only in words ("the architect's definition") is not
+compared, nor are the queue's own files, the pin and the plugin's copy, which every item changes. It blocks nothing, and
+nothing orders the queue by it. The autopilot passes over a `human-only` row the owner may be working on and takes the
+next one, whatever it touches: where it must keep off the owner's files until that item is done, that is a
+`**Depends on:**`. A `human-only` item's Touches is not checked at all (no autopilot runs on it), and an item of work in
+another repository names that repository there.
 
 **What it is for: a measurement, never a gate.** The same reach is predicted three times, at different
 moments and from different knowledge — the item's Touches (at `/autopilot:ready`, from the item and a search of the
