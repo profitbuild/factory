@@ -101,6 +101,9 @@ cases and each check on the made-up product, in the same CI.
     owner's ship step: name its command in `CLAUDE.md` if the product has one; without one, the owner commits on the
     skill's branch, pushes and opens the pull request, the `## Ready check` section in its body for `/ready`
     (incident-platform backlog #0-372 AC7). The factory's own commits are scoped `autopilot` (`chore(autopilot): start backlog #0-N`).
+    A commit's message has one format, `rules/commit-format.md`: `guard-commit.sh` holds an agent's to it, and the ship
+    step runs `plugins/autopilot/bin/check-commit-message` on the owner's, the message on stdin and the staged paths
+    read from the index (`check-commit-message <commit>` judges one that exists; incident-platform backlog #0-396).
     Before it, `/autopilot:challenge` has a subagent review the change independently: a frozen patch and a fixed brief,
     `skills/challenge/brief.md`, with no summary of the change; its whole report is shown, then the session's summary
     (incident-platform backlog #0-377).

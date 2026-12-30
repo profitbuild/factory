@@ -116,14 +116,38 @@ case "$warn" in *"base refs/heads/no-such-base not found"*) echo "  ok: the miss
 
 C="$HOOKS/guard-commit.sh"
 echo "guard-commit (backlog #0-396: one closed form of git commit, so no spelling skips the pre-commit hook)"
-# Each committing agent's commit, as its definition's command list gives it.
-expect 0 "the implementer's commit"      "$C" -- "$(bash_call 'git commit -m "fix(orders-service): the subject" -m "Why, naming backlog #0-25." --trailer "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"')"
-expect 0 "the shipper's commit"          "$C" -- "$(bash_call 'git commit -m "chore(autopilot): close backlog #0-25" --trailer "Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"')"
-expect 0 "the architect's commit"        "$C" -- "$(bash_call 'git commit -m "docs(autopilot): plan backlog 0-25" --trailer "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"')"
-expect 0 "a message with no trailer"     "$C" -- "$(bash_call 'git commit -m "fix(incident-service): x"')"
-expect 0 "two trailers"                  "$C" -- "$(bash_call 'git commit -m "x" --trailer "Backlog: #0-25" --trailer "Co-Authored-By: C <noreply@anthropic.com>"')"
-expect 0 "a message line that begins with --" "$C" -- "$(bash_call $'git commit -m "x" -m "Why: y\n--no-verify\n- a point"')"
-expect 0 "shell characters inside the message" "$C" -- "$(bash_call "git commit -m \"it's a | b; c && d > e (f) #0-1 *\"")"
+# Each committing agent's commit, as its definition's command list gives it. The index of $WORK/repo stages nothing, so
+# a commit there is a code commit (backlog #0-396 AC2); TECH stages a path under .ai/ only, as a run's technical commits do.
+TECH="env GIT_INDEX_FILE=$WORK/index-technical"
+(cd "$WORK/repo" && mkdir -p .ai/work/0-25 && echo x > .ai/work/0-25/progress.md \
+    && GIT_INDEX_FILE=$WORK/index-technical git read-tree HEAD \
+    && GIT_INDEX_FILE=$WORK/index-technical git add .ai/work/0-25/progress.md && rm -r .ai) \
+    || { echo "::error::cannot stage the technical commit's index"; exit 1; }
+CO='--trailer "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"'
+OK_BODY='-m "Why: the problem and its effect." -m "- what the diff does not show." --trailer "Backlog: #0-25"'
+expect 0 "the implementer's commit"      "$C" -- "$(bash_call "git commit -m \"fix(orders-service): the subject\" $OK_BODY $CO")"
+expect 0 "the shipper's commit"          $TECH "$C" -- "$(bash_call "git commit -m \"chore(autopilot): close backlog #0-25\" --trailer \"Backlog: #0-25\" $CO")"
+expect 0 "the architect's commit"        $TECH "$C" -- "$(bash_call "git commit -m \"docs(autopilot): plan backlog 0-25\" --trailer \"Backlog: #0-25\" $CO")"
+expect 0 "the start commit's form"       $TECH "$C" -- "$(bash_call 'git commit -m "chore(autopilot): start backlog #0-25" -m "Autopilot run 20261102-113931." --trailer "Backlog: #0-25"')"
+expect 0 "the Why: and its list in one -m" "$C" -- "$(bash_call $'git commit -m "fix: x" -m "Why: y.\n- z" --trailer "Backlog: #0-25"')"
+expect 0 "a message line that begins with --" "$C" -- "$(bash_call $'git commit -m "x" -m "Why: y\n--no-verify\n- a point" --trailer "Backlog: #0-25"')"
+expect 0 "shell characters inside the message" "$C" -- "$(bash_call "git commit -m \"it's a | b; c && d > e (f) #0-1 *\" $OK_BODY")"
+# The format (backlog #0-396 AC2): the form is right, the message is not.
+expect 2 "format: no Backlog trailer"    "$C" -- "$(bash_call 'git commit -m "fix: x" -m "Why: y." -m "- z"')"
+expect 2 "format: no Why:"               "$C" -- "$(bash_call 'git commit -m "fix: x" -m "- z" --trailer "Backlog: #0-25"')"
+expect 2 "format: a one-line Why: and no list" "$C" -- "$(bash_call 'git commit -m "fix: x" -m "Why: y." --trailer "Backlog: #0-25"')"
+expect 2 "format: (backlog #0-25) ending the subject" "$C" -- "$(bash_call "git commit -m \"fix: x (backlog #0-25)\" $OK_BODY")"
+expect 2 "format: a subject over 72 bytes" "$C" -- "$(bash_call "git commit -m \"fix: $(printf '%068d' 0)\" $OK_BODY")"
+expect 2 "format: a trailer of #0-204's"  "$C" -- "$(bash_call "git commit -m \"fix: x\" $OK_BODY --trailer \"Factory-Run: 20261102-113931\"")"
+expect 2 "format: a technical form with code staged" "$C" -- "$(bash_call 'git commit -m "chore(autopilot): close backlog #0-25" --trailer "Backlog: #0-25"')"
+expect 2 "format: a technical commit without its item" $TECH "$C" -- "$(bash_call 'git commit -m "docs(autopilot): plan backlog 0-25"')"
+err=$(cd "$WORK/repo" && bash_call 'git commit -m "fix: x" -m "- z" --trailer "Backlog: #0-25"' | "$C" 2>&1 >/dev/null)
+case "$err" in *'rules/commit-format.md'*'no Why: line'*) echo "  ok: the refusal names the rule and the reason" ;;
+    *) echo "::error::the refusal does not name the rule and the reason: $err"; failures=$((failures+1)) ;; esac
+# Fails closed: a plugin without the check refuses the commit.
+mkdir -p "$WORK/nocheck/hooks" && cp "$HOOKS"/*.sh "$WORK/nocheck/hooks/"
+expect 2 "format: no check-commit-message, refused" "$WORK/nocheck/hooks/guard-commit.sh" -- "$(bash_call "git commit -m \"fix: x\" $OK_BODY")"
+expect 0 "owner's session: the format is the ship step's" env -u FACTORY_SESSION "$C" -- "$(jq -cn '{permission_mode: "default", tool_name: "Bash", tool_input: {command: "git commit -m \"x\""}}')"
 # Refused: every other spelling. Those that skip the pre-commit hook, then those that hide the commit or its options.
 for c in 'git commit --no-verify -m x' 'git commit -n -m x' 'git commit -n -m "x"' 'git commit -anm x' 'git commit -nm x' \
          'git commit --no-veri -m x' 'git commit --no-v -m "x"' 'git commit -m "x" --no-verify' 'git commit -m "x" -n' \
@@ -153,7 +177,9 @@ case "$err" in *'git commit -m "<subject>"'*'--trailer "<key>: <value>"'*) echo 
     *) echo "::error::the refusal does not give the form: $err"; failures=$((failures+1)) ;; esac
 # At the longest command the guards read (#0-416): the form, and a commit outside it, which shell_words walks.
 long_form=$(printf 'git commit -m "%s"' "$(head -c 4080 /dev/zero | tr '\0' a)")
-expect 0 "the form at the bound of 4096 bytes"   "$C" -- "$(bash_call "$long_form")"
+long_ok="git commit -m \"fix: x\" -m \"Why: $(head -c 4027 /dev/zero | tr '\0' a)\" -m \"- z\" --trailer \"Backlog: #0-25\""
+[ "${#long_ok}" -eq 4096 ] || { echo "::error::the long commit is ${#long_ok} bytes, not 4096"; failures=$((failures+1)); }
+expect 0 "the form at the bound of 4096 bytes, its message checked" "$C" -- "$(bash_call "$long_ok")"
 start=$SECONDS
 expect 2 "a commit outside it, as long"          "$C" -- "$(bash_call "git commit -n${long_form:13:4081}")"
 if [ $((SECONDS - start)) -lt 30 ]; then echo "  ok: ... in $((SECONDS - start)) s, within the entry's 30 s"
@@ -921,6 +947,10 @@ expect 2 "architect commit, then a redirect"       "$R" --architect -- "$(bash_c
 expect 2 "architect commit, then a chain"          "$R" --architect -- "$(bash_call "git commit -m \"x\" $TRAILER && git push")"
 expect 2 "architect commit, a redirect in the trailer" "$R" --architect -- "$(bash_call 'git commit -m "x" --trailer "Co-Authored-By: a > /tmp/x <noreply@anthropic.com>"')"
 expect 2 "architect commit, another address"       "$R" --architect -- "$(bash_call 'git commit -m "x" --trailer "Co-Authored-By: Claude <me@example.com>"')"
+expect 0 "architect commits with its item's trailer (backlog #0-396)" "$R" --architect -- "$(bash_call "git commit -m \"docs(autopilot): plan backlog 0-25\" --trailer \"Backlog: #0-25\" $TRAILER")"
+expect 2 "architect commit, an item trailer that is not a number" "$R" --architect -- "$(bash_call 'git commit -m "x" --trailer "Backlog: #0-25 > /tmp/x"')"
+# AC11: before it plans, it reads the constraints and rejected ways of the files it will change.
+expect 0 "architect reads the constraints of its files" "$R" --architect -- "$(bash_call "git log --grep='^- Constraint:' --grep='^- Rejected:' --format='%h %s%n%b' -- svc/src/main/java/A.java docs/x.md")"
 expect 2 "architect commit, another trailer key"   "$R" --architect -- "$(bash_call 'git commit -m "x" --trailer "Signed-off-by: Claude <noreply@anthropic.com>"')"
 expect 2 "architect commit, a substitution in the subject" "$R" --architect -- "$(bash_call 'git commit -m "$(cat docker/.env)"')"
 expect 2 "architect commit, a quote ends the subject early" "$R" --architect -- "$(bash_call 'git commit -m "x" -F docker/.env -m "y"')"

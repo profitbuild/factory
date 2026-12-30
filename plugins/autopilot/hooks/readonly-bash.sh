@@ -11,7 +11,8 @@
 #   readonly-bash.sh --picker   ... plus one `gh pr list` form and `ls .ai/work/0-<n>` (through no symlink), nothing that
 #                               writes: the autopilot's picker, which reads PR titles an outsider can write (backlog #0-215)
 #   readonly-bash.sh --architect ... plus `git add` of .ai/decisions/ and .ai/work/ paths, and `git commit` in the one
-#                               form of every agent (commit_unsafe), its trailers "Co-Authored-By: <name> <noreply@anthropic.com>" only
+#                               form of every agent (commit_unsafe), its trailers "Backlog: #0-<n>" and
+#                               "Co-Authored-By: <name> <noreply@anthropic.com>" only
 #   readonly-bash.sh --agent <names> [mode]   the same, at session level, for those agents' calls only (#0-164)
 #
 # One command per call: no pipes, chaining, redirects or substitutions. Fails closed.
@@ -62,13 +63,15 @@ json_checked "$rc" "this agent's Bash guard"
 # of any file it can read into a commit message, which the shipper then pushes.
 # Until #0-396 this had a pattern of its own, one subject of plain characters and one trailer: it kept shell characters
 # out of a subject, which the quotes of the shared form make plain text, and it had no room for a body.
-ARCHITECT_TRAILER='Co-Authored-By: [A-Za-z0-9.]+( [A-Za-z0-9.]+)* <noreply@anthropic[.]com>'
+# Its item's trailer too (backlog #0-396 AC2: plugins/autopilot/rules/commit-format.md), whose value is a number alone;
+# the message's format is guard-commit.sh's, which runs on this call as well.
+ARCHITECT_TRAILER='(Co-Authored-By: [A-Za-z0-9.]+( [A-Za-z0-9.]+)* <noreply@anthropic[.]com>|Backlog: #0-[0-9]+)'
 if [ "$mode" = --architect ]; then
     case "$cmd" in
         'git commit '*)
             why=$(commit_unsafe "$cmd" "$ARCHITECT_TRAILER") || block "the commit check failed, so the command is refused${why:+: $why}. $HINT"
             [ -z "$why" ] && exit 0
-            block "$why; the architect's only trailer is \"Co-Authored-By: <name> <noreply@anthropic.com>\". $HINT" ;;
+            block "$why; the architect's only trailers are \"Backlog: #0-<n>\" and \"Co-Authored-By: <name> <noreply@anthropic.com>\". $HINT" ;;
     esac
 fi
 

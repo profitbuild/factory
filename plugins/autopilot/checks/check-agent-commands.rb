@@ -29,6 +29,16 @@
 #      (.ai/runs/LOCK, state.json, the factory-ops marks, .ai/STOP) is gitignored, so no diff shows its removal, and
 #      guard-protected-bash.sh only sees a command that names it: this list is what keeps `rm -rf .ai/runs` out.
 #      An exemption whose rule is no longer allowed is stale and fails.
+#   5. no allow rule lets an agent run a commit that guard-commit.sh does not see (backlog #0-396 AC13): commit_unsafe
+#      (_lib.sh) reads a command's own words, so a commit that a shell or a wrapper runs (`sh -c "git commit -n"`,
+#      `env git commit`), or that another git command runs (`git rebase -x`, `git -c core.hooksPath=… commit`, an
+#      alias), skips the pre-commit hook unseen, and only the allow rules keep it out (ADR-0075 as amended). So every
+#      `Bash(...)` allow rule that rule 4 reads, its exemptions included, fails when its first word is a program of
+#      _lib.sh's WRAPPER_PROGRAMS (read from there, one list), or a pattern outside a directory of the working tree
+#      (`*`, `/usr/bin/*`; `plugins/autopilot/scripts/*` runs a file of that directory); or when it is git and its second word is not
+#      a subcommand of GIT_NO_HIDDEN_COMMIT: a closed list, so an option before the subcommand (`git -c`), a pattern
+#      (`git *`) or a subcommand nobody judged fails until it is. Rule 4 asks whether a rule can remove a path, this
+#      whether it can commit unseen: a prefix judged for the first (git rebase, say) is not judged for the second.
 # Which agents: every definition whose `tools:` holds Bash (none named: every tool) has a list, follows another's
 # (ALSO_FOR), or is in EXEMPT with its reason; an exemption that names no such agent, or one that has a list after all,
 # is stale and fails, as check-hook-entries.rb's UNGUARDED (backlog #0-186). A list that names no command fails.
@@ -150,6 +160,22 @@ EXEMPT_RULES = {
   'Bash(git add *)' => GIT_TREE, 'Bash(git rm *)' => GIT_TREE, 'Bash(git mv *)' => GIT_TREE,
   "Bash(git switch #{BASE_BRANCH})" => GIT_SWITCH
 }.freeze
+# Rule 5 (backlog #0-396 AC13): git's subcommands that run no commit of their own, each with why. `git commit` is the one
+# guard-commit.sh reads; `git push` runs the pre-push hook, which guard-git-push.sh and CI's scan stand behind.
+GIT_NO_HIDDEN_COMMIT = {
+  'status' => 'reads', 'diff' => 'reads', 'log' => 'reads', 'show' => 'reads', 'rev-parse' => 'reads',
+  'merge-base' => 'reads', 'ls-files' => 'reads', 'blame' => 'reads', 'grep' => 'reads', 'branch' => 'lists or names a ref',
+  'add' => 'stages', 'rm' => 'stages a removal', 'mv' => 'stages a move', 'fetch' => 'updates a remote ref',
+  'push' => 'sends commits that exist', 'switch' => 'moves HEAD to a branch', 'commit' => 'the commit guard-commit.sh reads'
+}.freeze
+LIB_SH = File.join(ROOT, 'plugins', 'autopilot', 'hooks', '_lib.sh')
+WRAPPER_PROGRAMS = begin
+  line = File.foreach(LIB_SH, encoding: 'UTF-8').find { |l| l.start_with?('WRAPPER_PROGRAMS=') }
+  abort("check-agent-commands.rb: no WRAPPER_PROGRAMS='…' line in #{LIB_SH}") unless line && line =~ /\AWRAPPER_PROGRAMS='([^']+)'\s*\z/
+  Regexp.last_match(1).split
+rescue Errno::ENOENT
+  abort("check-agent-commands.rb: no #{LIB_SH}, whose WRAPPER_PROGRAMS rule 5 reads")
+end
 LOCK_BRANCH = 'fix/0-25-orders-queue-version'
 require_relative 'command-list'
 # The markers' one home (backlog #0-372 AC5), shared with check-plugin-neutral.rb.
@@ -252,6 +278,34 @@ def removal_refusal(rule)
   "it runs #{fixed.empty? ? 'any program' : fixed.join(' ')}, which is not in SAFE_PREFIXES: a program that can remove or move a path it does not name (rm -rf .ai/runs) is never allowed"
 end
 
+# Rule 5: why an allow rule may let an agent run a commit guard-commit.sh does not see, or nil when it cannot.
+def hidden_commit_refusal(rule)
+  return 'it allows every Bash command' if rule == 'Bash'
+  body = rule[/\ABash\((.*)\)\z/m, 1]
+  return nil unless body
+  body = body[0..-3] if body.end_with?(':*')
+  words = body.split(/\s+/).reject(&:empty?)
+  first = words.first
+  return 'it runs any program' if first.nil?
+  if first.include?('*')
+    # A pattern under a directory of the working tree (plugins/autopilot/scripts/*) runs a file of it, which rule 4
+    # judges; any other pattern may name a wrapper or git (`*`, `g*`, `/usr/bin/*`).
+    dir = first[0...first.index('*')]
+    return nil if dir.include?('/') && !dir.start_with?('/', '~') && !dir.split('/').include?('..')
+
+    return 'it runs any program'
+  end
+  program = File.basename(first)
+  return "it runs #{program}, which runs another command (WRAPPER_PROGRAMS, _lib.sh), whose git commit commit_unsafe does not see" if WRAPPER_PROGRAMS.include?(program)
+  return nil unless program == 'git'
+  sub = words[1]
+  return 'it runs git with any subcommand or option (git -c core.hooksPath=… commit, git rebase -x)' if sub.nil? || sub.include?('*')
+  return "it runs git #{sub}, git's option before its subcommand, which commit_unsafe does not read (git -c core.hooksPath=… commit)" if sub.start_with?('-')
+  return nil if GIT_NO_HIDDEN_COMMIT.key?(sub)
+
+  "it runs git #{sub}, which is not in GIT_NO_HIDDEN_COMMIT: a git command that may run a commit of its own (rebase -x, submodule foreach, commit-tree, an alias) skips the pre-commit hook unseen"
+end
+
 settings = SETTINGS.map { |f| JSON.parse(read_utf8(f)) }
 allow = settings.flat_map { |s| s.dig('permissions', 'allow') || [] }
 deny = settings.flat_map { |s| s.dig('permissions', 'deny') || [] }
@@ -329,6 +383,11 @@ end
 EXEMPT_RULES.each_key do |rule|
   fail!("EXEMPT_RULES names #{rule}, which no allow rule holds: remove the stale exemption") unless rule_sources.any? { |r, _| r == rule }
 end
+# Rule 5 (backlog #0-396 AC13): every rule, EXEMPT_RULES' too, which answer rule 4's question only.
+rule_sources.each do |rule, where|
+  why = hidden_commit_refusal(rule)
+  fail!("#{where}: the allow rule #{rule}: #{why}; no allow rule may (backlog #0-396 AC13, guard-commit.sh)") if why
+end
 
 checked = 0
 Dir.mktmpdir('agent-commands') do |repo|
@@ -349,6 +408,12 @@ Dir.mktmpdir('agent-commands') do |repo|
   head = Open3.capture2('git', '-C', repo, 'rev-parse', 'HEAD')[0].strip
   FileUtils.mkdir_p(File.join(repo, '.ai', 'runs'))
   File.write(File.join(repo, '.ai', 'runs', 'LOCK'), "check-run #{head} #{LOCK_BRANCH}\n")
+  # guard-commit.sh holds a commit's message to the format, which knows a technical commit by its staged paths
+  # (backlog #0-396): a list does not say what is staged, so one path under .ai/ is, and every listed commit is judged
+  # on its form and trailers. A code commit's full format passes whatever is staged.
+  FileUtils.mkdir_p(File.join(repo, '.ai', 'work', '0-25'))
+  File.write(File.join(repo, '.ai', 'work', '0-25', 'progress.md'), "staged\n")
+  system('git', '-C', repo, 'add', '.ai/work/0-25/progress.md', exception: true)
 
   lists.each do |name, list|
     ([name] + (ALSO_FOR[name] || [])).each do |agent|
@@ -376,7 +441,7 @@ Dir.mktmpdir('agent-commands') do |repo|
 end
 
 if @failures.empty?
-  puts "Agent commands: #{checked} command form(s) of #{lists.size} definition(s) (#{lists.keys.sort.join(', ')}) pass their hooks and an allow rule of the two settings files, no deny rule, none of a refused family; #{EXEMPT.size} agent(s) with Bash exempt with a reason; of #{rule_sources.count { |r, _| r == 'Bash' || r.start_with?('Bash(') }} Bash allow rule(s), #{EXEMPT_RULES.size} exempt with a reason and none of the others runs a program that removes a path it does not name.#{if HOOKS_FOR.nil? then '' elsif HOOKS_FOR.empty? then ' Hooks run for no agent (--hooks-for none).' else " Hooks run for #{HOOKS_FOR.join(', ')} only (--hooks-for)." end}"
+  puts "Agent commands: #{checked} command form(s) of #{lists.size} definition(s) (#{lists.keys.sort.join(', ')}) pass their hooks and an allow rule of the two settings files, no deny rule, none of a refused family; #{EXEMPT.size} agent(s) with Bash exempt with a reason; of #{rule_sources.count { |r, _| r == 'Bash' || r.start_with?('Bash(') }} Bash allow rule(s), #{EXEMPT_RULES.size} exempt with a reason and none of the others runs a program that removes a path it does not name; none runs a commit guard-commit.sh does not see.#{if HOOKS_FOR.nil? then '' elsif HOOKS_FOR.empty? then ' Hooks run for no agent (--hooks-for none).' else " Hooks run for #{HOOKS_FOR.join(', ')} only (--hooks-for)." end}"
 else
   @failures.each { |f| puts Annotation.error(f) }
   exit 1

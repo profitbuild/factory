@@ -11,6 +11,7 @@ set -uo pipefail
 
 # shellcheck source=_product.sh
 . "$(dirname "$0")/_product.sh" || exit 1
+CHECK=$(cd "$(dirname "$0")/../bin" && pwd)/check-commit-message
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 # The made-up product whose files the cases copy; the plugin in it is this one.
@@ -213,9 +214,13 @@ if [ -z "$(git status --porcelain --untracked-files=all)" ]; then
     ok "starts: a clean tree"
 else fail "starts: the tree is dirty: $(git status --porcelain)"; fi
 msg=$(git log -1 --format=%B)
-if [ "$msg" = "$(printf 'chore(autopilot): start backlog #0-25\n\nAutopilot run %s.' "$RUN")" ]; then
+if [ "$msg" = "$(printf 'chore(autopilot): start backlog #0-25\n\nAutopilot run %s.\n\nBacklog: #0-25' "$RUN")" ]; then
     ok "starts: the commit message"
 else fail "starts: the commit message is: $msg"; fi
+# guard-commit.sh does not see a script's commit, so the format is held here (backlog #0-396 AC9).
+if why=$("$CHECK" --require-backlog HEAD 2>&1); then
+    ok "starts: the commit keeps the format of a technical commit"
+else fail "starts: the commit does not keep the format: $why"; fi
 files=$(git diff --name-only "$base" HEAD | sort | tr '\n' ' ')
 if [ "$files" = "$(printf '%s ' .ai/work/0-25/handoff.md .ai/work/0-25/progress.md .ai/work/0-25/proofs.md .ai/work/0-25/sub/extra.md BACKLOG.md)" ]; then
     ok "starts: the whole template and the backlog, nothing else"

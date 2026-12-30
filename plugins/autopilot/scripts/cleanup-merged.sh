@@ -10,8 +10,8 @@
 # (the lock held, main fast-forwarded and clean), before the pick. Only a pull request GitHub says is MERGED, and only
 # its head branch when it is an item's branch (`<type>/0-<n>-<slug>`, _common.sh's ITEM_BRANCH_RE): never main, never
 # another shape, never a branch the tree is on. A refusal deletes nothing.
-# The local branch goes with -D: after a squash merge its commits are not on main, so -d would refuse a branch whose
-# change is merged. So it goes only when its tip is the pull request's head or an ancestor of it: a commit the PR does
+# The local branch goes with -D: after a squash or rebase merge (the owner's to choose; the autopilot's is a merge
+# commit, backlog #0-396) its commits are not on main, so -d would refuse a branch whose change is merged. So it goes only when its tip is the pull request's head or an ancestor of it: a commit the PR does
 # not hold (the owner's, not pushed) keeps the branch, for the owner (refused, nothing deleted).
 # The remote one is GitHub's to delete (delete_branch_on_merge, ADR-0034); one left there is reported (remoteLeft), not
 # deleted: the bot pushes only its run's own branch (guard-git-push.sh), and a delete is a push.

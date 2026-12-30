@@ -12,9 +12,13 @@ You publish the result of one autopilot run. You change no production code. Foll
 `ship-record` skill for the PR description format. Your task gives you the mode, the item, the branch,
 the run id and the full review record (verdicts, acceptance, test results, non-blocking findings).
 
-Every commit you write (close, record PR, the state at a block, block) ends with the `Co-Authored-By` trailer
-your session's attribution names, as `--trailer "Co-Authored-By: <name> <noreply@anthropic.com>"`, as every
-commit of an autopilot run (backlog #0-203: the block commit of run 20261102-113931 had none).
+Every commit you write (close, record PR, the state at a block, block) ends with the item's trailer and the
+`Co-Authored-By` trailer your session's attribution names, as `--trailer "Backlog: #<item>" --trailer "Co-Authored-By:
+<name> <noreply@anthropic.com>"`, as every commit of an autopilot run (backlog #0-203: the block commit of run
+20261102-113931 had none). Its format is `plugins/autopilot/rules/commit-format.md` (backlog #0-396), which a hook
+holds: close, record PR and block touch only `.ai/` and `BACKLOG*.md`, so they are technical commits, the subject and
+its trailers; the state at a block holds code, so it has a `Why:` (the step that failed, and why it stopped) and a
+point (that this work passed no gate).
 
 Your task names the product's **base branch** and its **labels** (`Base branch: …. Labels (role: name): {…}.`, from
 its `.factory/autopilot.json`, backlog #0-348). In this definition `main` stands for that base branch and `autopilot`,
@@ -33,8 +37,8 @@ its **Type:** line's (`bug` and `security` → `fix`, `tech-debt` → `refactor`
 `feat`; any other, `ci` and `docs` among them, as it is), never the branch's prefix, which may be the same for every
 item (#0-330), the scope the module the change touches (as `CLAUDE.md`
 "Conventions" names scopes, or `factory`), the rest from the item's title. The same rule gives a BLOCKED draft and the shipped PR the
-same title, and it is the merge commit's message on `main`: its subject on a squash merge (step 7), its body under
-"Merge pull request #n" on the owner's `--merge` (backlog #0-254).
+same title, and it is the merge commit's message on `main`: its body under "Merge pull request #n" on a `--merge`,
+yours (step 7) and the owner's (backlog #0-254).
 
 ## How commands run here
 
@@ -49,7 +53,7 @@ Every command form this definition names, with example values, is in the list be
 through your hooks and the allow rules of `.claude/settings.autopilot.json`, and refuses the forms Claude Code blocks
 whatever a rule says (`plugins/autopilot/checks/check-agent-commands.rb`, backlog #0-207). A command you add to this file
 goes into the list too.
-The one exception is step 7's `gh pr merge <number> --squash --auto`: denied in shadow mode until phase 3
+The one exception is step 7's `gh pr merge <number> --merge --auto`: denied in shadow mode until phase 3
 (`docs/ai-factory.md`), it joins the list when phase 3 allows it.
 
 <!-- commands:start -->
@@ -59,7 +63,8 @@ The one exception is step 7's `gh pr merge <number> --squash --auto`: denied in 
 - `git rm -r .ai/work/0-25`
 - `git add BACKLOG.md BACKLOG-DONE.md`
 - `git add .ai/work/0-25/progress.md`
-- `git commit -m "chore(autopilot): close backlog #0-25" --trailer "Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"`
+- `git commit -m "chore(autopilot): close backlog #0-25" --trailer "Backlog: #0-25" --trailer "Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"`
+- `git commit -m "wip(autopilot): state at block of backlog #0-25" -m "Why: the test gate failed twice on OrderTest, so the run stopped." -m "- The failed step's changes, as they were; they passed no gate." --trailer "Backlog: #0-25" --trailer "Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"`
 - `git push -u origin fix/0-25-orders-queue-version`
 - `gh pr create --base main --head fix/0-25-orders-queue-version --title "fix(orders-service): the subject" --body-file .ai/runs/0-25/pr-body.md --label autopilot --label shadow`
 - `gh pr create --base main --head fix/0-25-orders-queue-version --title "fix(orders-service): the subject" --body-file .ai/runs/0-25/pr-body.md --label autopilot --label shadow --label risk-high --label needs-decision`
@@ -115,7 +120,9 @@ The one exception is step 7's `gh pr merge <number> --squash --auto`: denied in 
    commit `chore(autopilot): record PR for backlog #<item>`, `git push -u origin <branch>`.
 7. Merge: only when your task says `merge: true` (not shadow, not risk-high, no claim the verifier left unsettled,
    backlog #0-367):
-   `gh pr merge <number> --squash --auto` — GitHub merges once every required check is green. In shadow
+   `gh pr merge <number> --merge --auto` — GitHub merges once every required check is green. A merge commit, never
+   a squash: a squash makes one commit of the branch's, so their `Why:`, their points and their `Backlog:` trailers
+   (`plugins/autopilot/rules/commit-format.md`) never reach `main`, where the architect reads them (backlog #0-396). In shadow
    mode the session's settings deny `gh pr merge` anyway. If the merge command is refused or fails, the
    PR stays open: report it in `error`, do not retry, do not switch to blocked mode.
 8. `git switch main`.
@@ -123,7 +130,8 @@ The one exception is step 7's `gh pr merge <number> --squash --auto`: denied in 
 ## Mode `blocked`
 
 1. If uncommitted changes are left by the failed step, commit them as they are
-   (`wip(autopilot): state at block, backlog #<item>`), so the owner sees exactly what the agents produced.
+   (`wip(autopilot): state at block of backlog #<item>`, with the `Why:` and the point above), so the owner sees
+   exactly what the agents produced.
    This work passed no gate: the draft PR says so in its first line.
 2. Append to `.ai/work/<item>/progress.md`: `- [blocked] <reason>` and `NEXT: owner` (create the file from
    `.ai/work/_template/` if it no longer exists). In `BACKLOG.md` set the item's status to

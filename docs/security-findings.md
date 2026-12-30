@@ -74,6 +74,11 @@ git accepts through the guard.
     these `$'..'` has a second layer, `guard-protected-bash.sh`, which refuses that quoting in every command;
   - a script given to a shell that is not the command's first word (behind an assignment or an unlisted program);
   - a commit that another git command runs (`git rebase -x`, `git submodule foreach`), an alias, `git commit-tree`.
+- **Kept so by a check (2026-12-30, incident-platform backlog #0-396 AC13, from the review of the pin's pull request):**
+  that no allow rule matches one of these was true and checked by nothing. `checks/check-agent-commands.rb` rule 5 now
+  fails on an allow rule of the session, or of a skill an agent preloads, that runs a program of `_lib.sh`'s
+  `WRAPPER_PROGRAMS`, any program (a pattern outside a directory of the working tree), git with an option or a pattern
+  where its subcommand goes, or a git subcommand outside a closed list of those that run no commit of their own.
 - **Weaker there than before:** `guard-tests.sh` refused the text `--no-verify` in any command, so it caught such a hidden
   commit when it was written with that option in full, though not with `-n` in a cluster. The text match was not kept: it
   is the list this fix replaces, and it refused plain searches for the option's name.
