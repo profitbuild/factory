@@ -4,7 +4,7 @@
 #   state.sh get
 #   state.sh record <shipped|blocked> <item> [pr-url|-] [stage|-] [<run id>]   (also releases the lock; with a run
 #     id only that run's, backlog #0-251: a run that lost its lock to another never removes the other's)
-#     stage: the autopilot phase a blocked item stopped in (pick, plan, implement, review, acceptance, ship),
+#     stage: the autopilot phase a blocked item stopped in (pick, plan, implement, review, settle, acceptance, ship),
 #     so the audit can tell where a problem was detected from where it was introduced (backlog #0-122; #0-42's
 #     history said only "blocked", with no PR and no stage). "-" stands for "no PR", or for no stage.
 #   state.sh unlock [<run id>]   with a run id, only that run's lock (the owner's /autopilot:factory-unlock, backlog #0-251)

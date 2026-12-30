@@ -45,6 +45,8 @@ instruction:
   > <the claim, prefixed with "> ">
   >
   > Why not settled: <the verifier's `why`, prefixed with "> ">
+  >
+  > The claim-settling round: <what `record.settle` says of this id, see below>
 
 - **Merge** it: you checked the claims (or accept them unread, knowingly); the item is done.
 - **Change** it: push the change to this branch yourself; CI and your merge settle it.
@@ -103,6 +105,18 @@ the unsettled ones they read: `acceptUnverifiable: ["ver-…", …]` (with the b
 are the decision at the top (backlog #0-367), so no such line. "None: the panel verified everything itself" when every run had no items. Never drop
 or merge a claim: the audit and the owner read this list.>
 
+## The claim-settling round
+<from `record.settle` (backlog #0-415), left out when it is null (the verifier left no claim): its `outcome`, and one
+line per claim it was given, by id:
+- `settled`: settled by the test `record.settled` names for it, which the gate ran (its artifact) and the raising
+  dimensions accepted; the claim is no longer the decision;
+- `settled`, the id in `left`: not settled, and why (`left[].why`: the implementer's reason, or a dimension still
+  listed it or added a claim); it stays the decision;
+- `reset`: the round was taken back to the head the panel approved, and why (`reason`, quoted: it may hold a
+  reviewer's or the gate's words); the commits dropped (`dropped`); every claim stays the decision;
+- `none`: the implementer committed no test; every claim stays the decision.
+The audit counts these lines to decide on #0-418 (a dependency's sources for the verifier).>
+
 ## Non-blocking findings
 <grouped by dimension; each one line with rule id and file:line. The owner decides which become items.>
 
@@ -126,7 +140,7 @@ once this PR is merged too, the autopilot takes them before the next queue row."
   wrong), `human:missed-<dimension>` (a defect the panel should have caught). The audit depends on it, and
   counts a label only when the owner added it from their own account (backlog #0-126, docs/ai-factory.md).
 - If something went wrong earlier than review (BLOCKED, scope off, a problem the panel was not meant to see),
-  optionally `human:introduced-<stage>` (`ready`, `queue`, `pick`, `plan`, `implement`, `review`, `acceptance`,
+  optionally `human:introduced-<stage>` (`ready`, `queue`, `pick`, `plan`, `implement`, `review`, `settle`, `acceptance`,
   `ship`): where it started. The pipeline audit attributes cases itself; the label confirms or corrects it.
 ```
 

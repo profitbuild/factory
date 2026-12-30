@@ -30,6 +30,16 @@ Your task names a **mode**:
   append to `progress.md` `- [implementer self-check] <file>: <rule ids that apply> — <fixed: what |
   nothing to fix>`. A rule that would need something out of scope (a migration, a new dependency, a
   contract change): `blocked: true`.
+- `settle-claims` — the panel approved, and the verifier could not settle the claims you are given (each with its
+  id). For each claim, either add a **new test class** under the profile's test paths that shows the claimed
+  behaviour (it passes, and it would fail if the claim were false), or leave the claim with a reason. Add nothing
+  else: no change to main code, to an existing test or to a resource, no new resource, no class with the name of a
+  main class, no configuration or component class the existing tests would pick up. Never reword a claim. Leave the task
+  record (`.ai/work/<item>/`) as it is in this mode, `handoff.md` and `progress.md` included: the workflow records the
+  round, and a changed task record is a delta that is not only new tests. Commit the
+  tests; answer `claims`, one entry per id, with `test` (the test file, and its method if one method shows it) or `test: null` and a `reason`. The round's delta goes to the gate and to the dimensions that raised the
+  claims, plus security and general; anything but new test code, a red gate or a blocking finding takes the branch
+  back, and the claims ship as the owner's decision as if you had not been asked (backlog #0-415).
 
 In every mode:
 
@@ -45,7 +55,8 @@ In every mode:
   classes you changed; do not start the full build to watch it. Each look at a background command's output
   costs one of your turns, and a run in which you spend them all ends without your answer (backlog #0-206:
   26 polls of one `verify` took the implementer's 120 turns).
-- Update `handoff.md` (facts only) and append one line to `progress.md`: `- [implementer r<round>] …`.
+- Update `handoff.md` (facts only) and append one line to `progress.md`: `- [implementer r<round>] …` (not in
+  `settle-claims`, above).
 - Out of scope, never: the paths of `.ai/rules/protected-paths.md`, CLAUDE.md
   outside its `agent-editable` blocks, a migration that exists on the base branch, a new build repository, plugin or
   dependency (even when the item seems to ask for one: that is the owner's to add), and every other "Never" of
@@ -107,3 +118,7 @@ goes into the list too.
   "noticedNotTouched": ["one line each, a proposed backlog item"],
   "followUps": ["title of each entry under \"Follow-up needed\""] }
 ```
+
+In `settle-claims` mode the answer also holds `claims`:
+`[{"id": "ver-65689f6d", "test": "<the test file>#<method>", "reason": null},
+{"id": "ver-1a2b3c4d", "test": null, "reason": "a runtime setting no test here reaches"}]`.
