@@ -274,7 +274,10 @@ expect_jq "the history read is the real one" "$F" "$(unv 0-22 '.reason | test("#
 git replace -d "$new_a" >/dev/null
 
 echo "audit-data: the costs of the runs (#0-204; their own cases are in test-audit-costs.sh)"
-expect_jq "no answer of audit-costs.sh is said in the data, not left out" "$F" '.costs.error | test("not measured")'
+expect_jq "no answer of audit-costs.sh is said in the data, not left out" "$F" '.costs.error | test("not measured: .*audit-costs.sh")'
+printf '#!/bin/sh\necho "{\\"error\\":\\"no such date\\"}"; exit 1\n' > plugins/autopilot/scripts/audit-costs.sh; chmod +x plugins/autopilot/scripts/audit-costs.sh
+plugins/autopilot/scripts/audit-data.sh 2026-10-09 >/dev/null
+expect_jq "the script's own reason is kept" "$F" '.costs.error == "the costs of this period are not measured: no such date"'
 cp "$SRC/plugins/autopilot/scripts/audit-costs.sh" plugins/autopilot/scripts/
 plugins/autopilot/scripts/audit-data.sh 2026-10-09 >/dev/null
 expect_jq "this period and the one before" "$F" '.costs.since == "2026-10-09" and .costs.period.runs == 3 and (.costs.previous.runs | type) == "number"'

@@ -204,9 +204,13 @@ state=$(state_init; cat "$STATE_FILE")
 # What the runs cost, this period and the one before (backlog #0-204). An answer that is none says so in the data: an
 # analyst must not read its absence as a period without cost.
 costs_file="$RUNS_DIR/audit/costs-$since.json"
-"$FACTORY_SCRIPTS_DIR/audit-costs.sh" "$since" > "$costs_file" 2>/dev/null \
-    && jq -e '(.period | type) == "object" and (.previous | type) == "object"' "$costs_file" >/dev/null 2>&1 \
-    || echo '{"error":"audit-costs.sh gave no answer: the costs of this period are not measured"}' > "$costs_file"
+if ! costs_err=$("$FACTORY_SCRIPTS_DIR/audit-costs.sh" "$since" 2>&1 >"$costs_file") \
+    || ! jq -e '(.period | type) == "object" and (.previous | type) == "object"' "$costs_file" >/dev/null 2>&1; then
+    why=$(jq -r '.error // empty' "$costs_file" 2>/dev/null) || why=""
+    [ -n "$why" ] || why=${costs_err##*$'\n'}
+    jq -n --arg w "${why:0:300}" '{error: ("the costs of this period are not measured: "
+        + (if $w == "" then "audit-costs.sh gave no answer" else $w end))}' > "$costs_file"
+fi
 proj_dir="$HOME/.claude/projects/$(printf '%s' "$FACTORY_ROOT" | sed 's#[/.]#-#g')"
 
 # PR bodies go through a file (--slurpfile): 200 bodies on a command line can exceed ARG_MAX.

@@ -57,9 +57,9 @@ fix_label=$(sed -n '/Mode: fix-tests\./,/label:/s/.*label: `\([^`]*\)`.*/\1/p' "
 # shellcheck disable=SC2016 # as above
 fix_label=${fix_label/'${round}'/1}
 trace R-1 1000 "architect|architect|Plan||89|400" "implementer|implementer|Implement||189|500"
-trace R-2a 2000 "implementer|implementer|Implement||889|600" "implementer|$fix_label|Implement|1|889|100" "review-general|general r1|Review|1|389|200" \
+trace R-2a 2000 "implementer|implementer|Implement||889|600" "implementer|$fix_label|Review|1|889|100" "review-general|general r1|Review|1|389|200" \
     "implementer|fix r2|Review|2|389|100"
-trace R-2b 3000 "review-general|general racc|Acceptance|acc|889|200"
+trace R-2b 3000 "review-general|general r3|Acceptance|3|889|200"
 trace R-9 500 "architect|architect|Plan||889|300" "review-security|security r1|Review|1|-|50"
 trace R-old 1 "architect|architect|Plan||99999|1"
 echo '{"run":"R-4","measured":false,"reason":"no transcripts of this run in its session"}' > "$traces/R-4.json"
@@ -73,14 +73,14 @@ expect_jq "a run of unknown cost is named with its reason" "$out" "$P.notMeasure
     {run: null, item: \"0-5\", reason: \"the history names no run id\"}]"
 expect_jq "the median over the measured items (500 and 4000 tokens, 1000 and 5000 ms)" "$out" "$P.median == {tokens: 2250, wallMs: 3000}"
 expect_jq "the costliest items first, an item's runs added up, those of unknown cost not among them" "$out" "$P.costliest == [
-    {item: \"0-2\", runs: 2, partial: false, outcome: \"shipped\", tokens: 4000, wallMs: 5000, rounds: 2, testFixes: 1},
+    {item: \"0-2\", runs: 2, partial: false, outcome: \"shipped\", tokens: 4000, wallMs: 5000, rounds: 1, testFixes: 1},
     {item: \"0-1\", runs: 1, partial: false, outcome: \"shipped\", tokens: 500, wallMs: 1000, rounds: null, testFixes: 0}]"
-expect_jq "tokens by kind and time per stage" "$out" "$P.perStage.Implement == {calls: 3, callsWithoutTokens: 0,
-    tokens: {input: 3, output: 1967, cacheRead: 300, cacheCreation: 30}, durationMs: 1200}"
+expect_jq "tokens by kind and time per stage" "$out" "$P.perStage.Implement == {calls: 2, callsWithoutTokens: 0,
+    tokens: {input: 2, output: 1078, cacheRead: 200, cacheCreation: 20}, durationMs: 1100}"
 expect_jq "and per agent" "$out" "$P.perAgent | (.[\"autopilot:implementer\"].calls == 4) and (keys | length) == 3"
 expect_jq "a call without tokens is counted apart, not as zero" "$out" ".previous.perAgent | (.[\"autopilot:review-security\"]
     == {calls: 1, callsWithoutTokens: 1, tokens: {input: 0, output: 0, cacheRead: 0, cacheCreation: 0}, durationMs: 50})"
-expect_jq "rounds, test fixes and the stages of the stops" "$out" "$P | .rounds == {\"2\": 1} and .testFixes == 1 and .stops == {review: 1, plan: 1, \"not recorded\": 1}"
+expect_jq "the panel's rounds (not the acceptance stage's r3), test fixes and the stages of the stops" "$out" "$P | .rounds == {\"1\": 1} and .testFixes == 1 and .stops == {review: 1, plan: 1, \"not recorded\": 1}"
 expect_jq "the period before, of the same length: not a run from long before it" "$out" '.previous | .runs == 1 and .measured == 1 and .costliest[0].item == "0-9"'
 expect_jq "a call without tokens makes its item partial, out of the median" "$out" '.previous | .costliest[0].partial == true and .costliest[0].tokens == 1000 and .median.tokens == "not measured"'
 
@@ -93,8 +93,27 @@ out=$($COSTS "$since")
 expect_jq "a trace that is not one, or another run's, is named as unreadable" "$out" "[$P.notMeasured[] | select(.reason == \"its trace could not be read\") | .run] == [\"R-1\", \"R-2a\"]"
 expect_jq "no measured run: the medians are not measured" "$out" "$P | .measured == 0 and .median == {tokens: \"not measured\", wallMs: \"not measured\"} and .costliest == [] and .stops.review == 1"
 rm .git/autopilot/state.json
-expect_jq "no history at all" "$($COSTS "$since")" '.period.runs == 0 and .previous.runs == 0 and .period.median.tokens == "not measured"'
+expect_jq "no history at all, and none lost" "$($COSTS "$since")" '.period.runs == 0 and .previous.runs == 0 and .period.historyCut == false and .period.median.tokens == "not measured"'
 if out=$($COSTS ../x); then fail "a date that is not one passed: $out"; else expect_jq "a date that is not one" "$out" '.error | test("usage")'; fi
+for d in 2026-13-45 2026-02-30; do
+    if out=$($COSTS "$d"); then fail "no such date, and it passed: $d"; else expect_jq "no such date: $d" "$out" '.error == "no such date"'; fi
+done
+
+echo "audit-costs.sh: what looks measured and is not (the independent review of factory#75)"
+state() { jq -s '{consecutiveBlocked: 0, shippedSinceAudit: 0, lastAudit: null, history: .}' > .git/autopilot/state.json; }
+{ entry "$(day 12)" 0-20 blocked H-1 review; entry "$(day 2)" 0-20 shipped H-2 ""; entry "$(day 2)" 0-21 blocked G-1 review
+  entry "$(day 2)" 0-22 shipped M-1 ""; entry "$(day 2)" 0-23 shipped M-2 ""; } | state
+trace H-1 10 "architect|architect|Plan||89|5"; trace H-2 10 "implementer|implementer|Implement||89|5"
+trace G-1 10 "factory-ops|tests r1|Review|1|89|5" "implementer|$fix_label|Review|1|89|5"
+echo '{"run":"M-1","measured":true,"wallMs":1,"tokens":{"input":1},"calls":[{"type":"x","tokens":"not measured"}]}' > "$traces/M-1.json"
+echo '{"run":"M-2","measured":true,"wallMs":1,"tokens":{"input":1},"calls":[{"type":"x","label":"x","stage":"x","tokens":{"input":"1"}}]}' > "$traces/M-2.json"
+out=$($COSTS "$since")
+expect_jq "an item with a run on each side of the date is partial in both periods" "$out" '[.period, .previous | .costliest[] | select(.item == "0-20") | .partial] == [true, true] and .previous.median.tokens == "not measured"'
+expect_jq "a gate before a round no reviewer reached is no round" "$out" "$P | .rounds == {} and .testFixes == 1"
+expect_jq "a trace with a call that is not one is unreadable, and the others still count" "$out" "$P | .measured == 2 and
+    [.notMeasured[] | select(.reason == \"its trace could not be read\") | .run] == [\"M-1\", \"M-2\"]"
+echo 'not json' > .git/autopilot/state.json
+expect_jq "a history made anew after an unreadable file is cut, not empty" "$($COSTS "$since")" '.period.runs == 0 and .period.historyCut == true and .previous.historyCut == true'
 
 echo "audit-costs.sh: a full history of long runs (more than one argument may hold on Linux)"
 # As many runs as state.sh keeps, read from it, so that a limit changed there alone fails here.
