@@ -26,6 +26,40 @@ leak, and how its security features are built (incident-platform backlog #0-417)
 
 ---
 
+## SF-2026-04: starting the devcontainer printed the notifications' only secret
+
+- **Date:** 2026-12-03 (found), 2026-12-31 (fixed).
+- **State:** fixed by incident-platform backlog #0-336, in the pull request that adds this entry and the product's own
+  that moves its pin; a product has the fix once its devcontainer no longer passes the variable.
+
+### Context
+Found by the owner while moving the autopilot to a clone of its own: the log of `devcontainer up`, pasted into a
+session, held the topic. The topic was replaced that day.
+
+### Situation
+- `notify.sh` pushes to an ntfy topic. Whoever knows its name reads the pushes and can send the owner false ones; there
+  is no other secret.
+- The product's devcontainer passed it as `containerEnv`, so `devcontainer up` printed it in the `docker run` line,
+  `docker inspect` showed it for as long as the container existed, stopped or not, and every process in the container
+  inherited it. Only a sentence in the runbook ("don't share its log") guarded it.
+
+### Evidence
+- **Seen on 2026-12-03:** the topic in the pasted log.
+- **Measured on 2026-12-31:** a container stopped since 2026-12-20 still held the variable (`docker inspect`, names
+  only).
+
+### Assessment
+Low: a push carries identifiers only, and a false one could at most send the owner to a wrong page.
+
+### Fix (2026-12-31)
+- `notify.sh` reads the topic from `/run/factory-token/ntfy-topic`, in the directory mounted read-only for the app's
+  hour token. The mount, the deny rule and the shell guard were there already; no new one was added.
+- The variable is not read any more, not even as a fallback, and no answer holds the file's text.
+- **What stays open:** code that an agent runs can read the file, as it can the token (incident-platform backlog
+  #0-116).
+
+---
+
 ## SF-2026-03: nothing refused a whole host in the verifier's fetch list
 
 - **Date:** 2026-12-04 (found), 2026-12-30 (fixed).

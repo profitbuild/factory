@@ -2322,7 +2322,7 @@ test('backlog-autopilot: each factory script\'s answer accepts what it prints an
     { error: 'state update failed; state file left unchanged' }],
     BACK_TO_MAIN: [{ onMain: true }, { onMain: true, left: 'fix/0-1-x' },
       { onMain: false, branch: 'fix/0-1-x', reason: 'working tree not clean: left as it is for the owner' }],
-    NOTIFIED: [{ sent: true }, { sent: false, reason: 'FACTORY_NTFY_TOPIC not set' }, { sent: false, reason: 'curl failed' }],
+    NOTIFIED: [{ sent: true }, { sent: false, reason: 'no ntfy topic: /run/factory-token/ntfy-topic is missing, unreadable or empty' }, { sent: false, reason: 'curl failed' }],
     LOCAL_REVIEW: [{ ran: false, reason: 'Ollama not reachable' }, { ran: true, model: 'gemma3:27b', result: '{"verdict":"APPROVE"}' },
       { ran: true, model: 'gemma3:27b', result: { type: 'result' } },
       { ran: true, error: 'the working tree changed during the local review: discard the result' },
