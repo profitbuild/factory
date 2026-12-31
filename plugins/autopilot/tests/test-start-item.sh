@@ -259,7 +259,7 @@ else fail "a second start moved to $(git rev-parse --abbrev-ref HEAD)"; fi
 # The configuration is read from the base commit (backlog #0-344): without it, nothing starts (fail closed).
 git switch -q main 2>/dev/null
 git rm -q .factory/autopilot.json && git commit -qm "no configuration" && nocfg=$(git rev-parse HEAD)
-refusal "no configuration on the base: refused, naming why" "the configuration on the base commit is missing or invalid: .factory/autopilot.json is missing" \
+refusal "no configuration on the base: refused, naming why" "on the base commit: the configuration is not usable: .factory/autopilot.json is missing" \
     "$nocfg" 0-25 fix/0-25-queue-again "$RUN"
 git reset -q --hard HEAD~1
 

@@ -71,12 +71,8 @@ git show-ref --verify --quiet "refs/heads/$branch" && refuse "the branch $branch
 # `**Autopilot:** ready` counts for nothing (review round 1 of #0-209: a parser of its own here refused #0-209 itself).
 # The protected-path regex is what backlog_json needs to fill `protected`; next-item.sh judges that field, not this.
 # The configuration from the base commit (backlog #0-344): the branch prefixes backlog_json reads, as next-item.sh's.
-cfg_err=$(config_load "$base" 2>&1 >/dev/null) \
-    || refuse "the configuration on the base commit is missing or invalid: $(tr '\n' ';' <<<"$cfg_err")"
-config_load "$base" 2>/dev/null
-item_re=$({ protected_paths protected "$base" && protected_paths build-config "$base"; } | paths_regex free) \
-    || refuse "cannot read the lists of .ai/rules/protected-paths.md on the base commit"
-entries=$(git show "$base:BACKLOG.md" | backlog_json "$item_re" | jq -c --arg id "$item" '[.[] | select(.id == $id)]') \
+backlog_read "$base" || refuse "on the base commit: $BACKLOG_WHY"
+entries=$(printf '%s' "$BACKLOG_ITEMS" | jq -c --arg id "$item" '[.[] | select(.id == $id)]') \
     || refuse "cannot read BACKLOG.md on the base commit"
 count=$(jq length <<<"$entries")
 [ "$count" = 1 ] || refuse "BACKLOG.md has $count sections ### $item. on the base commit, not one"

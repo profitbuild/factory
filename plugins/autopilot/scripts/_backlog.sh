@@ -143,6 +143,29 @@ AWK_FIELDS='
         }
 '
 
+# backlog_read [<ref>]: the product's backlog as every script reads it (backlog #0-428; four scripts and autopilot-backlog
+# each held these lines): the configuration, the protected paths, the items and the ids that are done, from the commit
+# <ref> (a run's base), or from the working tree without one. Sets BACKLOG_ITEMS and DONE_IDS, and what config_load sets.
+# Returns 1 with the reason in BACKLOG_WHY when one of the first three cannot be read, and every caller stops then. A
+# BACKLOG-DONE.md that cannot be read is an empty list: every dependency then counts as open. Needs _protected.sh and
+# _config.sh, sourced by the caller. Call it plainly, never in $(...): it answers in variables.
+# shellcheck disable=SC2034 # read by the callers
+backlog_read() {
+    local ref=${1:-} err re
+    BACKLOG_ITEMS='' DONE_IDS='[]' BACKLOG_WHY=''
+    err=$(config_load "$ref" 2>&1 >/dev/null) \
+        || { BACKLOG_WHY="the configuration is not usable: $(printf '%s' "$err" | tr '\n' ';')"; return 1; }
+    config_load "$ref" 2>/dev/null
+    re=$({ protected_paths protected "$ref" && protected_paths build-config "$ref"; } | paths_regex free) \
+        || { BACKLOG_WHY="cannot read the lists of .ai/rules/protected-paths.md"; return 1; }
+    if ! BACKLOG_ITEMS=$(backlog_file "$ref" BACKLOG.md | backlog_json "$re") || [ -z "$BACKLOG_ITEMS" ]; then
+        BACKLOG_WHY="cannot read BACKLOG.md"; return 1
+    fi
+    DONE_IDS=$(backlog_file "$ref" BACKLOG-DONE.md | done_json) || DONE_IDS='[]'
+}
+# backlog_file <ref or empty> <path>: a file of that commit, or of the working tree.
+backlog_file() { if [ -n "$1" ]; then git show "$1:$2" 2>/dev/null; else cat "$2" 2>/dev/null; fi; }
+
 backlog_json() {
     local protected_re=${1:?backlog_json needs the protected-path regex (_protected.sh)}
     LC_ALL=C awk "$AWK_FIELDS"'

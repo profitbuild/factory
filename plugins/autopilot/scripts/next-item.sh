@@ -60,12 +60,7 @@ if [ -n "$want" ]; then
 fi
 
 # The product's configuration, from the base commit (backlog #0-344): the branch prefixes backlog_json reads.
-why=$(config_load "$base" 2>&1 >/dev/null) || fail "the configuration on the base commit is not usable: $(tr '\n' ';' <<<"$why")"
-config_load "$base" 2>/dev/null
-item_re=$({ protected_paths protected "$base" && protected_paths build-config "$base"; } | paths_regex free) \
-    || fail "cannot read the lists of .ai/rules/protected-paths.md on the base commit"
-backlog=$(git show "$base:BACKLOG.md" | backlog_json "$item_re") || fail "cannot read BACKLOG.md on the base commit"
-done_ids=$(git show "$base:BACKLOG-DONE.md" 2>/dev/null | done_json) || done_ids='[]'
+backlog_read "$base" || fail "on the base commit: $BACKLOG_WHY"
 
 check=$("$HERE/check-queue.sh" --ref "$base")
 if ! printf '%s' "$check" | jq -e '.valid' >/dev/null 2>&1; then
@@ -82,7 +77,7 @@ locks=$(printf '%s\n%s\n' "$prs" "$local_branches" | sed '/^$/d' | jq -R . | jq 
 
 # The items through stdin, as check-queue.sh's: one argument of Linux holds at most 128 KiB (backlog #0-407).
 # 'done' quoted: bare, shellcheck reads jq's variable name as the shell keyword (SC1010, backlog #0-149).
-printf '%s' "$backlog" | jq --argjson 'done' "$done_ids" --argjson q "$queue" --argjson locks "$locks" \
+printf '%s' "$BACKLOG_ITEMS" | jq --argjson 'done' "$DONE_IDS" --argjson q "$queue" --argjson locks "$locks" \
       --arg want "$want" --argjson present "$present" --argjson prefixOf "$BRANCH_PREFIX_OF" '
   . as $items
   | ($items | map({key: .id, value: .}) | from_entries) as $byId
