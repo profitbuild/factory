@@ -25,8 +25,9 @@
 # An item a fresh run would refuse is refused here too, before the switch, by the same rule (WHY_JQ, _backlog.sh, as
 # next-item.sh asks it): it must be ready, Open, no design item, of a type with a branch prefix, with no protected path in
 # its Touches and its dependencies done, all read from the base commit, never from the branch, whose BACKLOG.md an agent
-# may have edited. Only the lock is left out: on a resume the item's own branch and draft PR hold it. An item that cannot be
-# read there is refused as well; the reason says what to put right on the base branch. Fixed (backlog #0-428): of all this
+# may have edited; and no other branch or open PR may hold it, the resumed branch and its draft PR aside (review round 1
+# of factory#83). check-queue.sh, which a fresh run also asks, is not run: a queue in error does not concern the owner's
+# own choice of a branch. An item that cannot be read on the base commit is refused as well. Fixed (backlog #0-428): of all this
 # only the Autopilot field was read in code, and it made the run high risk; the dependencies were the picker's word, and
 # the status and a design type nobody's (SF-2026-05). A design item on hold resumed as risk low.
 # `modules` are those of the item's **Touches:** on the base commit, as next-item.sh reads them for a fresh run; null when
@@ -79,9 +80,10 @@ git diff --quiet "$base" "refs/heads/$branch" -- .ai/rules .claude 2>/dev/null; 
 claude_md_outside_blocks_differ "$base" "refs/heads/$branch" \
     && refuse "the branch $branch's CLAUDE.md differs from the base commit outside its agent-editable blocks, so its agents would follow older instructions after the switch: merge main into it, then resume"
 
-# The item on the base commit, and why it cannot start, if so (the header). $locks is empty: its own branch is no lock.
+# The item on the base commit, and why it cannot start, if so (the header).
 backlog_read "$base" || refuse "cannot read #$item on the base commit: $BACKLOG_WHY"
-facts=$(printf '%s' "$BACKLOG_ITEMS" | jq -c --arg id "$item" --argjson 'done' "$DONE_IDS" --argjson locks '[]' \
+locks=$(locks_json "$branch") || refuse "gh pr list failed: cannot check locks"
+facts=$(printf '%s' "$BACKLOG_ITEMS" | jq -c --arg id "$item" --argjson 'done' "$DONE_IDS" --argjson locks "$locks" \
       --argjson prefixOf "$BRANCH_PREFIX_OF" '
   (map({key: .id, value: .}) | from_entries) as $byId
   | '"$LOCKED_BY_JQ"'
@@ -98,7 +100,7 @@ facts=$(printf '%s' "$BACKLOG_ITEMS" | jq -c --arg id "$item" --argjson 'done' "
 sections=$(jq -r .sections <<<"$facts")
 [ "$sections" -le 1 ] || refuse "BACKLOG.md has $sections sections ### $item. on the base commit, not one"
 why=$(jq -r '.why // empty' <<<"$facts") || refuse "cannot read whether #$item can start on the base commit"
-[ -z "$why" ] || refuse "#$item cannot be resumed: $why; put it right on the base branch, then resume"
+[ -z "$why" ] || refuse "#$item cannot be resumed: $why; put it right, then resume"
 
 git switch --quiet "$branch" 2>/dev/null || refuse "cannot switch to the branch $branch"
 head=$(git rev-parse HEAD) || refuse "cannot read the head of $branch"

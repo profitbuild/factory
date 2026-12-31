@@ -146,8 +146,10 @@ Low while shadow mode is on, as the owner merges every pull request; it would ha
 - **Corrected:** this entry said that the picker checks the three. It checks the dependencies only; the status and a
   design type were checked by nobody. Measured: a design item, one on hold, one with an open dependency and one with a
   human-owned path in its Touches each resumed as risk low.
-- `resume-item.sh` refuses, before it switches to the branch, an item that a fresh run would refuse, by the same rule
-  (`WHY_JQ`), and one it cannot read on the base commit. Only the lock is left out: the item's own branch holds it.
+- `resume-item.sh` refuses, before it switches to the branch, an item that is not fit to start, by a fresh run's own rule
+  (`WHY_JQ`), and one it cannot read on the base commit. Another branch or open pull request of the item refuses it too;
+  the resumed branch and its own do not.
+- **Not asked on a resume:** `check-queue.sh`. An error in the queue, or a Touches that cannot be read, does not stop it.
 - This replaces the second point of the fix above: such an item no longer runs as high risk, it does not run. The owner
   puts it right on the base branch first, then resumes.
 

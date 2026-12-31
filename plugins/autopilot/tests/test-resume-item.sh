@@ -18,6 +18,12 @@ failures=0
 ok()   { echo "  ok: $1"; }
 fail() { echo "::error::$1"; failures=$((failures+1)); }
 
+# gh is a stub: the branches of the open pull requests from a file, and a failure when gh-fails exists.
+mkdir -p "$WORK/bin"
+printf '#!/bin/sh\ncat "%s/open-prs" 2>/dev/null; [ ! -f "%s/gh-fails" ]\n' "$WORK" "$WORK" > "$WORK/bin/gh"
+chmod +x "$WORK/bin/gh"
+export PATH="$WORK/bin:$PATH"
+
 R=$WORK/repo
 git init -q -b main "$R"
 cd "$R" || exit 1
@@ -199,6 +205,23 @@ started 0-54
 out=$(run "$base" fix/0-54-x)
 if [ "$(jq -r .ok <<<"$out")" = true ]; then ok "a dependency that is done holds nothing back"; else fail "a done dependency: got $out"; fi
 git switch -q main
+# The lock (review round 1 of factory#83): the branch the run resumes and its draft PR hold the item for the run itself;
+# any other branch or open PR of the item is someone else's work, as on a fresh run.
+started 0-25
+printf 'fix/0-25-x\nfeat/0-99-another\n' > "$WORK/open-prs"
+git branch -m fix/0-25-queue-version kept/x
+out=$(run "$base" fix/0-25-x)
+if [ "$(jq -r .ok <<<"$out")" = true ]; then ok "its own branch and its own draft PR hold nothing back"; else fail "its own branch and PR: got $out"; fi
+git switch -q main
+git branch docs/0-24-0-25-by-hand
+unfit "another local branch of the item"       "#0-25 cannot be resumed: in progress or blocked (branch docs/0-24-0-25-by-hand)" 0-25
+git branch -q -D docs/0-24-0-25-by-hand
+printf 'fix/0-25-x\nfeat/0-25-elsewhere\n' > "$WORK/open-prs"
+unfit "another open PR of the item"            "#0-25 cannot be resumed: in progress or blocked (branch feat/0-25-elsewhere)" 0-25
+: > "$WORK/open-prs"; touch "$WORK/gh-fails"
+unfit "GitHub does not answer"                 "gh pr list failed: cannot check locks"                      0-25
+rm "$WORK/gh-fails"
+git branch -m kept/x fix/0-25-queue-version
 # The branch's own backlog counts for nothing here either: it cannot make itself ready.
 git switch -q fix/0-37-x && sed 's/human-only/ready/' BACKLOG.md > "$WORK/b" && cat "$WORK/b" > BACKLOG.md
 git commit -qam ready-on-the-branch && git switch -q main

@@ -89,6 +89,16 @@ LOCKED_BY_JQ='
     def lockedBy($id): [$locks[] | select(any(branchItems[]; . == $id))] | first // null;
 '
 
+# locks_json [<branch>]: what $locks holds for next-item.sh and resume-item.sh, the branches of the open PRs (draft or
+# not) and the local ones, but for <branch>, the one a resume is of. Returns 1 when GitHub does not answer: a caller then
+# refuses (fail closed).
+locks_json() {
+    local prs
+    prs=$(gh pr list --state open --json headRefName --limit 300 --jq '.[].headRefName' 2>/dev/null) || return 1
+    { printf '%s\n' "$prs"; git for-each-ref --format='%(refname:short)' refs/heads/; } \
+        | jq -R . | jq -s --arg own "${1:-}" 'map(select(. != "" and . != $own))'
+}
+
 # Whether a ready item can start, and if not why (backlog #0-403 AC4): next-item.sh's rule, moved here so that
 # autopilot-backlog says "can start" by the very rule the autopilot chooses by, as LOCKED_BY_JQ is shared. A jq
 # definition, put after LOCKED_BY_JQ in front of a program that has bound $byId (the items by id), $done (the done ids),

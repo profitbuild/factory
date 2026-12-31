@@ -207,7 +207,7 @@ of 1 to 120 s (backlog #0-416), not `async`, a
   decision the workflow takes in code (whether an item may run, its risk, the merge mode) rests on a value a script read
   from the base commit; an agent's answer may only make it stricter. On a resume the picker's `low` alone opened the way
   to an auto-merge, and nothing refused an item on hold (#0-226, #0-428). Backed by: `test-resume-item.sh` (a resume
-  refuses what a fresh run refuses) and `test-autopilot-workflow.mjs` (`seed-bugs.js`: each
+  refuses an item `WHY_JQ` refuses) and `test-autopilot-workflow.mjs` (`seed-bugs.js`: each
   factory script's answer and the panel's verdict; `backlog-autopilot.js` and `audit.js`: no `ops()` call without typed
   fields, and each script's answer against what it prints; the three workflows' `ERROR_FIELDS` and `answerOf` equal;
   every key a script's jq output names is in its schema, so a field added to a script fails the PR, not the run;
