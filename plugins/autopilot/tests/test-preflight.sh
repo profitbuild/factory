@@ -165,7 +165,7 @@ expect "a passing run names the configured base branch and labels" "[$(push comp
     '.ok == true and .baseBranch == "main" and .labels.autopilot == "autopilot" and .labels.needsDecision == "needs-decision"'
 expect "a red push to main stops" "[$(push completed failure)]" \
     '.ok == false and (.reasons | index("latest CI run on main: completed/failure"))'
-# "None" counts only from a read that shows it can see the workflow's runs (backlog #0-373 AC5).
+# "None" counts only from a read that shows it can see the workflow's runs (backlog #0-373 AC4).
 expect "no run of main yet passes when the workflow has a run of another branch" "[$(branchpr completed success)]" \
     '.ok == true and .reasons == []'
 expect "no run of any branch stops: the token may not see them" "[]" \
