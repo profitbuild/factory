@@ -33,10 +33,11 @@ a new channel, a new combination of powers).
   anything secret or beyond its task, and sending data out (a network tool, `gh` that writes, a push, the path of a
   URL it fetches). The verifier reads claims and fetches, so it reads only the gate's files (#0-160, ADR-0037). A
   change that gives an agent the third is blocking. A subagent that a skill starts in the owner's own session, with no
-  guard of the plugin, counts as an agent here; only a change the owner made themselves takes the first of the three
-  away, and only where an ADR says so and the skill checks whose change it is (`/autopilot:challenge`, ADR-0076).
-  Check: for every agent whose tools, hooks, scopes or allow rules
-  the diff changes, which of the three it has after the change; name the three and the agent.
+  guard of the plugin, counts as an agent here. The one exception is a change the owner made themselves, where an ADR the
+  owner accepted says so and the skill checks whose change it is (`/autopilot:challenge`, ADR-0076): it takes the diff
+  out of the first of the three, and nothing else, so the subagent's brief forbids it any other text someone outside
+  controls (a web page, a search, a PR or issue). Check: for every agent whose tools, hooks, scopes, allow rules or
+  brief (the prompt a skill gives it) the diff changes, which of the three it has after the change; name the three and the agent.
 - **FAC-S02 The network.** Only an agent whose definition names `WebFetch` fetches, and only what
   `plugins/autopilot/hooks/webfetch-allowlist.sh` allows: `https`, a host *and* path prefix, no query string. An entry is a
   path prefix nobody else can write under, never a whole host (`_config.sh` refuses one, backlog #0-358, and no more than
@@ -219,14 +220,17 @@ of 1 to 120 s (backlog #0-416), not `async`, a
   the item asking for it", and the panel saw it move, not change (#0-348). And nothing still reads a moved file at
   its old path, a script's exemption and a sentence in an agent's definition among them. Check: the removed text beside
   the text that replaces it (behind a pointer, the text it points to), sentence by sentence, quoting both in a finding;
-  a search of the tree for the old path and the old file name.
+  a search of the tree for the old path and the old file name. A reviewer who sees only the changed files (a pull
+  request of `profitbuild/factory`) searches those and the product's pinned copy, and says in `unverified` that the rest
+  was not searched: `/autopilot:challenge` can search it all.
 - **FAC-A09 A check is as tight as it says.** A check, or a parser that a gate decides on (whether an item may start,
   whether a path is protected), refuses what its own description says it refuses, and input it does not understand
   falls on the refusing side: a marker or an exemption out of its place, a block never closed, another case or
   spelling, a value cut at a separator inside it (a ` · ` in Touches hides a protected path after it, #0-406). A form it
-  knowingly lets through is named in its description. Backed by: the check's own test, for the forms it lists. Check: for
-  each new or changed check or parser, its description against its code, and which of these forms gets past it; one that
-  does is a finding, with the input as its `impact`, and the fix adds that input to the test. How a guard reads a
+  knowingly lets through is named in its description, and each form it refuses has a case in its test, or the next edit
+  loses it unseen. Check: for each new or changed check or parser, its description against its code, and which of these
+  forms gets past it or has no case; either is a finding, with the input as its `impact`, and the fix adds that input to
+  the test. How a guard reads a
   command and its paths is FAC-S03's.
 
 ## Other checks of these paths
