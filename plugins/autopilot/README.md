@@ -115,9 +115,12 @@ cases and each check on the made-up product, in the same CI.
     (incident-platform backlog #0-397).
 13. **The queue as it stands.** `plugins/autopilot/bin/autopilot-backlog [n]`, typed by the owner (`!` in a session), no
     model: the next `n` open groups of `.ai/plan/queue.md` on the base branch as origin has it, with the progress, and each
-    row done, in progress (the branch or pull request), can start (a ready row by the autopilot's own rule, a human-only
-    one when Open with its dependencies done) or waits, with why. In progress is a branch named `/0-N-` here, or a pull
-    request of the pin's repository whose title names `backlog #0-N` (its `CONTRIBUTING.md`); GitHub not answering
-    makes every row no local branch holds unknown, never "can start"; a queue or backlog `scripts/check-queue.sh` refuses
-    is an error with its reasons, since the autopilot then starts nothing. Two queue rows that would write one file of
-    their Touches are a warning (incident-platform backlog #0-403). It writes nothing; `git fetch` first for the newest.
+    row done, in progress (the branch, pull request or clone), can start (a ready row by the autopilot's own rule, a human-only
+    one when Open with its dependencies done) or waits, with why. In progress is a branch named `/0-N-` here
+    (`/0-N-0-M-` for two items), a pull request of the pin's repository whose title names `backlog #0-N` (its
+    `CONTRIBUTING.md`), or a clone in a directory beside this one, of either repository, off its base branch, whose branch
+    or else whose directory names the item (incident-platform backlog #0-422); GitHub not answering makes every row no
+    local branch or clone holds unknown, never "can start"; a queue or backlog `scripts/check-queue.sh` refuses is an
+    error with its reasons, since the autopilot then starts nothing. Two queue rows that would write one file of their
+    Touches are a warning, a reason to look and not a ban (incident-platform backlog #0-403). It writes nothing;
+    `git fetch` first for the newest.

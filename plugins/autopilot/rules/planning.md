@@ -112,14 +112,21 @@ If you find a dependency the backlog does not record (item B cannot work before 
 - Determine it from the code, not from the title: the classes, endpoints, topics, migrations and tests
   the item names, found with Grep.
 
-**Two items that share a file should not be worked on at the same time**, by two sessions or by a session and the
-autopilot: Touches says which, as a forecast. One script compares two items' Touches, the owner's view of the queue
-(`plugins/autopilot/bin/autopilot-backlog`, backlog #0-403): it warns when two of the rows in progress, or of the groups
-it shows that can start, name one path; a file Touches names only in words ("the architect's definition") is not
-compared, nor are the queue's own files, the pin and the plugin's copy, which every item changes. It blocks nothing, and
-nothing orders the queue by it. The autopilot passes over a `human-only` row the owner may be working on and takes the
-next one, whatever it touches: where it must keep off the owner's files until that item is done, that is a
-`**Depends on:**`. A `human-only` item's Touches is not checked at all (no autopilot runs on it), and an item of work in
+**Two items are not worked on at the same time when they change the same behaviour, or when one changes what the other
+builds on** (a shared module, a message's contract, a table), by two sessions or by a session and the autopilot, even in
+different files: git reports no conflict there. Sharing a file is fine when the edits are independent and a conflict would
+be resolved without rethinking either change (an index, separate sections of a document). In doubt, one after another. The
+one that merges second takes in the base branch, runs its checks again and checks that the numbers it took (an item, an
+ADR, a migration) are still free (backlog #0-420).
+
+Touches is a forecast of the files, so it is where to start looking, not the answer. One script compares two items'
+Touches, the owner's view of the queue (`plugins/autopilot/bin/autopilot-backlog`, backlog #0-403): it warns when two of
+the rows in progress, or of the groups it shows that can start, name one path or a path above or below it. A file Touches
+names only in words ("the architect's definition") is not compared, nor are the queue's own files, the pin and the
+plugin's copy named as a whole, which every item changes; a file or a directory in that copy is compared. The warning
+blocks nothing, and nothing orders the queue by it. The autopilot passes over a `human-only` row the owner
+may be working on and takes the next one, whatever it touches: where it must keep off the owner's files until that item
+is done, that is a `**Depends on:**`. A `human-only` item's Touches is not checked at all (no autopilot runs on it), and an item of work in
 another repository names that repository there.
 
 **What it is for: a measurement, never a gate.** The same reach is predicted three times, at different

@@ -4,7 +4,9 @@
 # whose queue, backlog and pin are written here. `gh` is replaced by a stub: the product's open pull requests' heads from
 # one file, the plugin repository's (`--repo`) titles from another, and a failure of both, or of `--repo` alone, when a
 # third or a fourth exists. Also the title
-# rule (TITLE_ITEMS_JQ) against its cases, fixtures/item-pr-titles.tsv, and backlog_json's files (AC9, AC10).
+# rule (TITLE_ITEMS_JQ) against its cases, fixtures/item-pr-titles.tsv, and backlog_json's files (AC9, AC10). And the
+# clones beside this one (backlog #0-422), made next to it, with the rule of their names (NAME_ITEMS_JQ) against
+# fixtures/item-clone-names.tsv.
 # Run: plugins/autopilot/tests/test-autopilot-backlog.sh   (profitbuild/factory's CI runs it through run.sh)
 # ============================================================
 set -uo pipefail
@@ -71,10 +73,19 @@ queue
 printf 'PLUGIN_SOURCE=https://github.com/example/plugin.git\nPLUGIN_COMMIT=%040d\n' 0 > "$SRC/.factory/plugin.pin"
 (cd "$SRC" && git add -A && git -c user.name=t -c user.email=t@t commit -q -m product) || { echo "::error::cannot commit the product"; exit 1; }
 
-CLONE=$WORK/clone
+CLONE=$WORK/beside/clone   # in a directory of its own: the view reads the clones beside it (backlog #0-422)
+mkdir -p "$WORK/beside"
 git clone -q "$SRC" "$CLONE" || { echo "::error::cannot clone the product"; exit 1; }
 git -C "$CLONE" branch -q docs/0-7-seven
 view() { (cd "$CLONE" && plugins/autopilot/bin/autopilot-backlog "$@" 2>&1); }
+
+BESIDE=$WORK/beside
+clone_beside() {   # clone_beside <directory> <branch> [address of its origin]
+    if ! { git clone -q "$SRC" "$BESIDE/$1" && git -C "$BESIDE/$1" switch -q -c "$2"; }; then
+        echo "::error::cannot make the clone $1"; exit 1
+    fi
+    [ -z "${3:-}" ] || git -C "$BESIDE/$1" remote set-url origin "$3"
+}
 
 echo "the next open group, its states and the progress (AC1-AC5)"
 out=$(view); code=$?
@@ -123,6 +134,69 @@ out=$(view 3)
 has "the plugin's repository alone not answering: unknown too" "$(printf '#0-6  Item 6\n      unknown: GitHub did not answer')" "$out"
 hasnt "and nothing can start" "can start" "$(grep -v '^✓' <<<"$out")"
 rm -f "$WORK/gh-repo-fails"
+
+echo "the clones beside this one (backlog #0-422)"
+clone_beside product-a fix/0-4-0-5-both
+clone_beside plugin-0-6 feat/no-item https://github.com/example/plugin.git
+out=$(view 3)
+has "a branch of another clone holds its item, with the clone's name" "$(printf '#0-4  Item 4\n      in progress: clone product-a (fix/0-4-0-5-both)')" "$out"
+has "and the second item it names" "$(printf '#0-5  Item 5\n      in progress: clone product-a (fix/0-4-0-5-both)')" "$out"
+has "a clone of the plugin's repository, by its directory" "$(printf '#0-6  Item 6\n      in progress: clone plugin-0-6 (feat/no-item)')" "$out"
+has "an item no clone names can still start" "$(printf '#0-2  Item 2\n      can start')" "$out"
+has "the warning is no ban" "(a reason to look, not a ban)" "$(git -C "$BESIDE/product-a" branch -m fix/0-4-one; view 3)"
+for address in https://token@github.com/example/plugin git@github.com:example/plugin.git ssh://git@github.com/example/plugin.git; do
+    git -C "$BESIDE/plugin-0-6" remote set-url origin "$address"
+    out=$(view 3)
+    has "the plugin's address in another form: ${address%%example*}" "in progress: clone plugin-0-6" "$out"
+    hasnt "and it is not printed" "token@" "$out"
+done
+git -C "$BESIDE/plugin-0-6" remote set-url origin https://github.com/other/plugin.git
+has "a clone of another repository says nothing" "$(printf '#0-6  Item 6\n      can start')" "$(view 3)"
+git -C "$BESIDE/plugin-0-6" remote set-url origin https://github.com/example/plugin.git
+git -C "$BESIDE/plugin-0-6" branch -m feat/0-5-reused
+out=$(view 3)
+has "a branch that names an item wins over the directory" "$(printf '#0-5  Item 5\n      in progress: clone plugin-0-6 (feat/0-5-reused)')" "$out"
+has "so the directory's item can start" "$(printf '#0-6  Item 6\n      can start')" "$out"
+git -C "$BESIDE/plugin-0-6" checkout -q --detach
+has "a detached HEAD (a rebase) falls back to the directory" "in progress: clone plugin-0-6 (no branch)" "$(view 3)"
+git -C "$BESIDE/plugin-0-6" switch -q main
+has "a clone on its base branch says nothing, whatever its directory" "$(printf '#0-6  Item 6\n      can start')" "$(view 3)"
+git -C "$BESIDE/product-a" branch -m fix/0-1-0-60-x
+out=$(view 3)
+has "a done item stays done" "✓ #0-1" "$out"
+hasnt "and #0-60 is no #0-6" "in progress: clone product-a" "$out"
+git -C "$BESIDE/product-a" worktree add -q "$BESIDE/linked" -b fix/0-6-linked
+has "a worktree beside this clone is read as a clone" "in progress: clone linked (fix/0-6-linked)" "$(view 3)"
+git -C "$BESIDE/product-a" worktree remove --force "$BESIDE/linked"
+
+# A program the other clone's configuration names must not run. The control shows that the trap is one: git status runs it.
+printf '#!/bin/sh\necho ran > "%s"\nexit 1\n' "$WORK/trap-ran" > "$WORK/trap.sh"; chmod +x "$WORK/trap.sh"
+for key in core.fsmonitor core.pager core.sshCommand alias.symbolic-ref alias.config; do
+    case "$key" in alias.*) git -C "$BESIDE/product-a" config "$key" "!$WORK/trap.sh" ;; *) git -C "$BESIDE/product-a" config "$key" "$WORK/trap.sh" ;; esac
+done
+view 3 >/dev/null
+if [ -e "$WORK/trap-ran" ]; then fail "the view ran a program another clone's configuration names"; else ok "no program of another clone's configuration runs"; fi
+git -C "$BESIDE/product-a" status >/dev/null 2>&1
+if [ -e "$WORK/trap-ran" ]; then ok "control: git status runs it"; else fail "control: the trap never runs, so the case above shows nothing"; fi
+
+mkdir -p "$BESIDE/broken/.git" "$BESIDE/no-clone"
+out=$(view 3); code=$?
+if [ "$code" -eq 0 ]; then ok "a clone git cannot read does not stop the view"; else fail "exit $code beside a broken clone: $out"; fi
+has "and is named" "Not read, git cannot open it: broken." "$out"
+rm -rf "$BESIDE/broken" "$BESIDE/no-clone" "$BESIDE/product-a" "$BESIDE/plugin-0-6"
+
+clone_beside product-b fix/0-4-x
+touch "$WORK/gh-fails"
+has "a clone is still seen when GitHub does not answer" "in progress: clone product-b" "$(view 3)"
+rm -f "$WORK/gh-fails"
+(cd "$CLONE" && plugins/autopilot/scripts/next-item.sh refs/remotes/origin/HEAD) > "$WORK/with" 2>&1
+rm -rf "$BESIDE/product-b"
+(cd "$CLONE" && plugins/autopilot/scripts/next-item.sh refs/remotes/origin/HEAD) > "$WORK/without" 2>&1
+clone_beside product-b "docs/$(jq -r '.item // "0-2"' "$WORK/without")-taken"
+(cd "$CLONE" && plugins/autopilot/scripts/next-item.sh refs/remotes/origin/HEAD) > "$WORK/taken" 2>&1
+if [ -s "$WORK/without" ] && cmp -s "$WORK/with" "$WORK/without" && cmp -s "$WORK/taken" "$WORK/without"; then ok "next-item.sh chooses the same with a clone beside, even one on the item it chooses"
+else fail "next-item.sh's choice changed with a clone beside: $(head -c 300 "$WORK/without") / $(head -c 300 "$WORK/taken")"; fi
+rm -rf "$BESIDE/product-b"
 
 echo "a pin that names no GitHub repository"
 printf 'PLUGIN_SOURCE=file:///somewhere/plugin\nPLUGIN_COMMIT=%040d\n' 0 > "$SRC/.factory/plugin.pin"
@@ -191,6 +265,29 @@ while IFS=$'\t' read -r id title want extra; do
 done < "$CASES"
 if [ "$cases" -ge 10 ]; then echo "  ok: the title rule agrees with all $cases cases of item-pr-titles.tsv"
 else fail "item-pr-titles.tsv holds $cases cases, fewer than its 10"; fi
+
+echo "the rule of a clone's names against its cases (backlog #0-422)"
+NAME_ITEMS_JQ=$(. "$SRC/plugins/autopilot/scripts/_backlog.sh" && printf '%s' "$NAME_ITEMS_JQ")
+CASES=$SRC/plugins/autopilot/tests/fixtures/item-clone-names.tsv
+cases=0
+while IFS=$'\t' read -r kind name want extra; do
+    case "$kind" in '#'*|'') continue ;; branch|directory) ;; *) fail "a malformed case in item-clone-names.tsv: $kind"; continue ;; esac
+    cases=$((cases+1))
+    if [ -n "${extra:-}" ] || [ -z "$name" ] || [ -z "$want" ]; then fail "a malformed case in item-clone-names.tsv: $kind $name $want"; continue; fi
+    got=$(jq -n -r --arg n "$name" "$NAME_ITEMS_JQ"' $n | '"${kind}Items"' | if . == [] then "-" else join(" ") end') \
+        || { fail "jq could not run the rule on $kind $name"; continue; }
+    [ "$got" = "$want" ] || fail "$kind $name names '$got', the case says '$want'"
+done < "$CASES"
+if [ "$cases" -ge 20 ]; then echo "  ok: the rule agrees with all $cases cases of item-clone-names.tsv"
+else fail "item-clone-names.tsv holds $cases cases, fewer than its 20"; fi
+held=0
+while IFS=$'\t' read -r id branch want; do
+    [ "$want" = held ] || continue
+    held=$((held+1))
+    [ "$(jq -n --arg id "$id" --arg n "$branch" "$NAME_ITEMS_JQ"' any($n | branchItems[]; . == $id)')" = true ] \
+        || fail "$branch holds $id for the lock, and the view's rule does not name it"
+done < "$SRC/plugins/autopilot/tests/fixtures/item-lock-branches.tsv"
+if [ "$held" -gt 0 ]; then echo "  ok: the view names the item of all $held branches the lock holds"; else fail "item-lock-branches.tsv holds no held case"; fi
 
 if [ "$failures" -gt 0 ]; then echo "$failures autopilot-backlog test(s) failed"; exit 1; fi
 echo "All autopilot-backlog tests passed."

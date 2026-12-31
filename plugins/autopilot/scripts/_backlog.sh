@@ -118,6 +118,18 @@ WHY_JQ='
 # shellcheck disable=SC2016 # jq's code, not the shell's
 TITLE_ITEMS_JQ='def titleItems: if test("backlog #0-[0-9]"; "i") then (sub("^.*?backlog (?=#0-[0-9])"; ""; "i") | [scan("#(0-[0-9]+)") | .[0]]) else [] end;'
 
+# The items a clone's branch or directory names (backlog #0-422), for autopilot-backlog alone. A branch names the run of
+# items right after a slash, each followed by a dash: `fix/0-226-0-228-scope` is #0-226 and #0-228, and numbers further on
+# (`fix/0-9-to-5-0-14-x`) are none. So it names every item LOCKED_BY_JQ finds in it, and the ones after the first, which
+# that lock does not: next-item.sh's choice and the dispatcher's do not change. A directory names the run it ends with
+# (`tool-0-226`). Cases: plugins/autopilot/tests/fixtures/item-clone-names.tsv.
+# shellcheck disable=SC2016 # jq's code, not the shell's
+NAME_ITEMS_JQ='
+    def items: .[0] | scan("0-[0-9]+");
+    def branchItems: [scan("/(0-[0-9]+(?:-0-[0-9]+)*)-") | items];
+    def directoryItems: [scan("(?:^|-)(0-[0-9]+(?:-0-[0-9]+)*)$") | items];
+'
+
 # KNOWN_MODULES, the values above, is the configuration's `modules` plus `areas`, set by config_load (backlog #0-344).
 
 # trim() and field(<line>, <name>): the value of `**<name>:**` on a line, up to the next ` · `, without backticks.
