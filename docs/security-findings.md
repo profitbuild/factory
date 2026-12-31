@@ -45,7 +45,8 @@ profile's `guard-maven.sh`. The analysis of that item, by the owner's session, f
 
 ### Evidence
 - **Measured on 2026-12-31,** by giving command texts to the session's Bash guards, none run: of the forms tried that
-  should have been refused, only the plain `exec:java` was. The new cases of `hooks/test-hooks.sh` fail on the old guard.
+  should have been refused, only the plain `exec:java` was. Of the 75 refused forms `hooks/test-hooks.sh` now holds, 62
+  pass the old guard.
 - **Measured on Maven 3.9.16:** a property after a space sets `skipTests`, and an attached settings file is read.
 - **Reasoned:** that a plugin's goal then runs a program was not tried.
 
@@ -60,11 +61,14 @@ passed one, and what a commit holds is scanned before a push and in CI.
   trusting the session's allow rules; but Claude Code takes `stdbuf`, `timeout` and a few more off before it matches a
   rule (its permissions page), so `Bash(./mvnw *)` would have allowed it. Found while checking the second review's claims.
 - **Weaker there than before:** the old guard refused the text `-DskipTests` in any command. The new one does not read a
-  Maven name that a glob puts together after the first word (`timeout 60 ./mv?w …`). The allow rule holds it: it asks
-  for the text `./mvnw`.
+  Maven name that a glob puts together after the first word (`timeout 60 ./mv?w …`), another program's name (`mvnd`,
+  `./MVNW` on a disk that ignores case), or what git and gh run themselves (`git bisect run ./mvnw …`, an alias). The
+  session's allow rules hold these: none matches such a command.
+- A `!` in `-Dtest` is refused: `-Dtest='!FailingTest'` ran every test but the failing one and succeeded. The old guard
+  let it through too. Found by the independent review.
 - **What stays open:** the build's own code, a test an agent writes or a plugin's execution it binds to a phase in a POM
-  (incident-platform backlog #0-116); and `-Dtest` with a pattern no test matches, which runs none and succeeds when
-  `failIfNoSpecifiedTests` is `false`, as before. The test gate's own command runs every test.
+  (incident-platform backlog #0-116); and `-Dtest` itself, which names the tests to run, so it can name only those that
+  pass, or none when `failIfNoSpecifiedTests` is `false`, as before. The test gate's own command runs every test.
 
 
 ---

@@ -272,7 +272,8 @@ finds() {
 # path or another name, a listed program behind one that is not (`stdbuf sh -c …`), and a git alias; the autopilot's
 # dontAsk allow-list does not let them run, and readonly-bash.sh reads only the first two words (decided in #0-132,
 # review round 1: refusing any word on the list would refuse plain commands that contain one, such as `command`; a
-# guard that reads a command as bash does is #0-167).
+# guard that reads a command as bash does is #0-167). The allow-list alone would not hold `stdbuf git …` or `stdbuf gh …`:
+# Claude Code takes `stdbuf` and a few more off before it matches a rule. guard-protected-bash.sh refuses those itself.
 WRAPPER_PROGRAMS='sh bash zsh dash env xargs eval exec command nohup timeout nice sudo time'
 is_wrapper() {
     local p

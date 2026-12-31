@@ -14,7 +14,8 @@
 #
 # A program before `./mvnw` is refused, whatever it is: Claude Code takes some off before it matches an allow rule (`timeout`,
 # `nice`, `nohup`, `stdbuf`, `command`, `builtin`: its permissions page), so `stdbuf ./mvnw ...` is `Bash(./mvnw *)` to it.
-# Only the programs of the case below, which run nothing they are given, may name Maven.
+# Only the programs of the case below may name Maven. git and gh can run one too (`git bisect run ./mvnw ...`, an alias):
+# that is let through here, and no allow rule of the session matches those forms.
 # Not seen, and let through: a name bash puts together, by an expansion (`./mv${x}nw`) or, after the first word, by a glob
 # (`timeout 60 ./mv?w`). The session's allow rule holds these: it asks for the text `./mvnw`, which they do not have. And the
 # build's own code: a test an agent writes, or a plugin's execution it binds to a phase in a POM (backlog #0-116).
@@ -51,12 +52,15 @@ one_of() {
 }
 
 refuse() {
-    block "$1. An agent runs Maven as one command of its own, in this form only: $MAVEN_FORM. Fix a failing check instead of skipping it; if a test is wrong because the requirement changed, change it and say why in handoff.md (rule GEN-08)."
+    block "$1. An agent runs Maven as one command of its own, in this form only: $MAVEN_FORM. To read one of Maven's files, use the Read tool. Fix a failing check instead of skipping it; if a test is wrong because the requirement changed, change it and say why in handoff.md (rule GEN-08)."
 }
 
-nl=$'\n'; tab=$'\t'
-# As bash joins it: a line continuation, quotes and backslashes removed. Without Maven's name there is nothing to read.
-plain=${cmd//\\$nl/}; plain=${plain//[\"\'\\]/}
+tab=$'\t'
+# As bash joins it: a line continuation (an odd number of backslashes at a line's end), quotes and backslashes removed.
+# Not by bash's own substitution: every Bash call comes here, whatever its length, and on macOS's bash 3.2 that took over
+# a minute for 10 KB full of quotes. Without Maven's name there is nothing to read.
+plain=$(printf '%s\n' "$cmd" | LC_ALL=C awk 'match($0, /\\+$/) && RLENGTH % 2 { printf "%s", $0; next } { print }' \
+    | LC_ALL=C tr -d "'\"\\\\") || block "the command could not be read, so it is refused"
 first=${plain#"${plain%%[![:space:]]*}"}; first=${first%%[[:space:]]*}
 case "${first##*/}" in
     *[*?[]*)  # A glob in the program's name: bash's own match says whether it may become Maven's (./mv?w, ./*).
@@ -80,7 +84,7 @@ case "${list[0]}" in
     ./mvnw) ;;
     mvn|mvnw|*/mvn|*/mvnw) refuse "${list[0]} is not the product's ./mvnw" ;;
     *=*) refuse "an assignment before Maven's name (${list[0]%%=*}) changes what it runs" ;;
-    # Maven's name is a path or a text to these (`git add mvnw`, a commit's message): none runs it.
+    # Maven's name is a path or a text to these (`git add mvnw`, a commit's message), in every form the session allows.
     git|gh|ls|mkdir|jar|plugins/autopilot/scripts/*|./plugins/autopilot/scripts/*) exit 0 ;;
     *) refuse "Maven's name behind ${list[0]}, which may run it" ;;
 esac
@@ -93,6 +97,8 @@ for w in "${list[@]:1}"; do
     fi
     case "$w" in
         -pl) modules=1 ;;
+        # `!` leaves a test out (`-Dtest='!FailingTest'`, a regex's `(?!...)`), and the run then succeeds without it.
+        -Dtest=*!*|"$tab-Dtest="*!*) refuse "a '!' in -Dtest leaves a test out: name the tests to run" ;;
         # A glob here (a tab before the word) expands only into words that begin the same way, each one of them.
         -Dtest=?*|"$tab-Dtest="*) ;;
         -Dsurefire.failIfNoSpecifiedTests=true|-Dsurefire.failIfNoSpecifiedTests=false) ;;

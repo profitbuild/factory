@@ -201,6 +201,7 @@ expect 2 "fail never"                    "$G" -- "$(bash_call './mvnw verify -fn
 expect 2 "fail never, long"              "$G" -- "$(bash_call './mvnw verify --fail-never')"
 expect 2 "exec plugin"                   "$G" -- "$(bash_call './mvnw exec:java')"
 expect 2 "another settings.xml"          "$G" -- "$(bash_call './mvnw -s evil.xml verify')"
+expect 0 "owner's session: lets -DskipTests through" env -u FACTORY_SESSION "$G" -- "$(jq -cn '{permission_mode: "default", tool_name: "Bash", tool_input: {command: "./mvnw -DskipTests install"}}')"
 # A closed form, judged on the words bash passes to Maven (backlog #0-423): it was a list of what to refuse, matched on the
 # command's text, and most of the refused forms below passed it.
 for c in './mvnw -q test -pl incident-service -am -Dtest=IncidentFsmTest' './mvnw -q verify -pl shared,auth-service -am' \
@@ -226,6 +227,9 @@ for c in './mvnw -q org.codehaus.gmaven:groovy-maven-plugin:2.1.1:execute -Dsour
     'noglob ./mvnw exec:java' '\stdbuf -o0 ./mvnw verify' '/usr/bin/stdbuf -o0 ./mvnw verify' 'setsid ./mvnw verify' './mvnw "clean verify"' \
     "sh -c './mvnw verify -D skipTests'" 'cd shared && ./mvnw verify -D skipTests' './mvnw verify | tail -5' \
     './mvnw verify $OPTS' './mvnw verify -Dmaven.ext.class.path=x.jar' './mvnw antrun:run' './mvnw groovy:execute' \
+    "./mvnw verify -Dtest='!FailingTest'" './mvnw test -Dtest=!FailingTest' "./mvnw verify -Dtest='*,!FailingTest,!Other*'" \
+    "./mvnw verify -Dtest='ATest#!bad'" "./mvnw verify '-Dtest=%regex[^(?!.*Failing).*]'" './mvnw verify -Dtest=*,!FailingTest' \
+    'cat .mvn/maven.config' 'git log --oneline -- mvnw | head -5' \
     './mvnw verify -Dfailsafe.skip' './mvnw verify -Dcheckstyle.skip' './mvnw verify -Denforcer.skip' './mvnw verify -DskipITs'; do
     expect 2 "outside the closed form: $c" "$G" -- "$(bash_call "$c")"
 done
@@ -233,6 +237,14 @@ for c in 'git add mvnw' 'git grep -n mvnw -- README.md' 'git log --oneline -5' '
     'git commit -m "docs: say when ./mvnw verify runs, never with -DskipTests"' 'git status --short && git diff HEAD' 'ls *.md' 'plugins/autopilot/scripts/s*.sh'; do
     expect 0 "no Maven run: $c" "$G" -- "$(bash_call "$c")"
 done
+# A long command that never names Maven is let through in time: the entry's 30 s, not a measure of speed. Taking the quotes
+# out with bash's own substitution took over 60 s for this one on macOS's bash 3.2 (the challenge of factory#78).
+quoted=$(printf 'git commit -m "%s"' "$(for _ in $(seq 1100); do printf "a 'b' cd "; done)")
+start=$SECONDS
+expect 0 "a command of ${#quoted} bytes, full of quotes" "$G" -- "$(bash_call "$quoted")"
+took=$((SECONDS - start))
+if [ "$took" -lt 30 ]; then echo "  ok: ... in $took s, within the entry's 30 s"
+else echo "::error::guard-maven.sh took $took s on a command of ${#quoted} bytes, over the entry's 30 s"; failures=$((failures+1)); fi
 # The refusal tells an agent the form to use, so the guard lets through every option and goal that text names. Its text and
 # its check read the same two lists; the counts say that this read the text whole, and that a new entry was seen here.
 form=$( (cd "$WORK/repo" && printf '%s' "$(bash_call './mvnw deploy')" | "$G" 2>&1) )
