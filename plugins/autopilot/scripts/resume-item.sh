@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ============================================================
 # Switches an autopilot run to the existing branch it resumes (backlog #0-215). Prints one JSON object:
-#   {"ok": true, "branch", "item", "head", "modules", "touchesUnread", "risk", "complexity"}
+#   {"ok": true, "branch", "item", "head", "modules", "touchesUnread", "risk", "complexity", "autopilot"}
 #   or   {"ok": false, "reasons": [...]}
 #
 #   resume-item.sh <base sha> <branch>      e.g. resume-item.sh <40 hex> fix/0-25-queue-version
@@ -30,6 +30,8 @@
 # `risk` and `complexity` are the item's on the base commit too, null when the item cannot be read there: the workflow takes
 # anything but `low` as high, so an unreadable item is never merged by the autopilot, nor given the light implementer. Fixed
 # (backlog #0-226): on a resume both came from the picker's answer alone, where a fresh run needs next-item.sh's copy as well.
+# `autopilot` is that field of the item there: anything but `ready` is high risk to the workflow as well. Its status, its type
+# and its dependencies stay the picker's to check on a resume (SF-2026-05).
 # Run by the backlog-autopilot workflow through factory-ops, before the picker, in resume mode only.
 # Tested by plugins/autopilot/tests/test-resume-item.sh.
 # ============================================================
@@ -59,11 +61,11 @@ git diff --quiet "$base" "refs/heads/$branch" -- plugins 2>/dev/null; rc=$?
 [ "$rc" -eq 0 ] || [ "$rc" -eq 1 ] || refuse "cannot compare plugins of $branch with the base commit"
 [ "$rc" -eq 0 ] || refuse "the branch $branch's plugins differs from the base commit, so the guard would refuse the run's factory scripts after the switch: merge main into it, then resume"
 
-# facts_of <item>: {modules, touchesUnread, risk, complexity} from the base commit, read as start-item.sh reads the item
+# facts_of <item>: {modules, touchesUnread, risk, complexity, autopilot} from the base commit, read as start-item.sh reads the item
 # (one parser of the backlog), never from the branch, whose BACKLOG.md an agent may have edited.
 facts_of() {
     local cfg_err item_re entries
-    unread() { jq -nc --arg r "${1:0:300}" '{modules: null, touchesUnread: $r, risk: null, complexity: null}'; }
+    unread() { jq -nc --arg r "${1:0:300}" '{modules: null, touchesUnread: $r, risk: null, complexity: null, autopilot: null}'; }
     cfg_err=$(config_load "$base" 2>&1 >/dev/null) \
         || { unread "the configuration on the base commit is missing or invalid: $(tr '\n' ';' <<<"$cfg_err")"; return; }
     config_load "$base" 2>/dev/null
@@ -79,16 +81,16 @@ facts_of() {
            elif (.modules | length) == 0 then "the **Touches:** of #\(.id) names no module"
            else null end) as $why
         | {modules: (if $why == null then $it.modules else null end), touchesUnread: (if $why == null then null else $why[0:300] end),
-           risk: $it.risk, complexity: $it.complexity}' <<<"$entries" \
+           risk: $it.risk, complexity: $it.complexity, autopilot: $it.autopilot}' <<<"$entries" \
         || unread "cannot read #$1 on the base commit"
 }
 facts=$(facts_of "$item")
 # No answer at all (jq itself failed) is no reason to stop either, and must not break the answer after the switch.
 jq -e 'type == "object"' <<<"$facts" >/dev/null 2>&1 \
-    || facts='{"modules": null, "touchesUnread": "the item could not be read on the base commit", "risk": null, "complexity": null}'
+    || facts='{"modules": null, "touchesUnread": "the item could not be read on the base commit", "risk": null, "complexity": null, "autopilot": null}'
 
 git switch --quiet "$branch" 2>/dev/null || refuse "cannot switch to the branch $branch"
 head=$(git rev-parse HEAD) || refuse "cannot read the head of $branch"
 jq -n --arg b "$branch" --arg i "$item" --arg h "$head" --argjson f "$facts" \
     '{ok: true, branch: $b, item: $i, head: $h, modules: $f.modules, touchesUnread: $f.touchesUnread,
-      risk: $f.risk, complexity: $f.complexity}'
+      risk: $f.risk, complexity: $f.complexity, autopilot: $f.autopilot}'

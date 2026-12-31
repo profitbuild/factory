@@ -40,7 +40,7 @@ Found by the owner's sessions while analysing why a resumed run records no scope
   must both say `low`: the backlog's on the base commit, read by a script, and the picker's, a model's answer.
 - A resumed run skips the script that reads the first, so the picker's answer alone decided. A wrong `low` for an item
   the backlog calls high opened the way to an auto-merge without the owner. The complexity, which picks the
-  implementer's model, had the same gap.
+  implementer's model, had the same gap, and so had the `Autopilot: ready` that only the owner sets.
 - Only the owner starts a resume. The threat is a model's mistake, or text it read that led it to one.
 
 ### Evidence
@@ -54,7 +54,10 @@ Low while shadow mode is on, as the owner merges every pull request; it would ha
 ### Fix (2026-12-31)
 - `resume-item.sh` answers the item's risk and complexity from the base commit, never from the branch, and the workflow
   asks both copies, as on a fresh run.
-- An item it cannot read there counts as high: the run goes on and the owner merges.
+- An item it cannot read there, or that is not `Autopilot: ready` there, counts as high: the run goes on and the owner
+  merges.
+- **What stays open:** the item's status, its type and its dependencies are still checked by the picker alone on a
+  resume. A diff that touches a human-owned path stops at the path gate, resumed or not.
 
 ---
 

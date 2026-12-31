@@ -215,8 +215,9 @@ jq -n --arg since "$since" --slurpfile prs "$prs_file" --slurpfile ready "$ready
   # The category of the "Scope:" line, null without one. Anything else on it is "unreadable", a signal of its own. Fixed
   # (backlog #0-228): the first letters were taken as they stood, so "not measured." was the category "not", and "not
   # recorded." the same: false cases (PR #581, PR #753).
-  def scope_of: first_match("(?m)^Scope:[ \\t]*`?([a-z-]*)")
-    | if . == null then null elif IN(scope_categories[]) then . else "unreadable" end;
+  # The first such line that names a category counts: the summary comes before the record and may hold one in prose.
+  def scope_of: [match("(?m)^Scope:[ \\t]*`?([a-z-]*)"; "g").captures[0].string]
+    | if length == 0 then null else (map(select(IN(scope_categories[]))) | first) // "unreadable" end;
   def item_of: (.headRefName // "") | first_match("/(0-[0-9]+)-");
   # When a run started, from the record of its PR ("Autopilot run <runId>", ship-record; the run id is the UTC time of preflight.sh,
   # %Y%m%d-%H%M%S), as an ISO time that compares with mergedAt as a string.

@@ -140,8 +140,8 @@ it; predicting more than happened is not a miss.
 | `within-touches` / `diff-outside-touches` | the architect predicted no modules, or a resumed run, which has no plan (its PR says `skipped`) | as above, two sources only; on a resume a miss may be the plan's, which this run did not see |
 | `not-measured` | nothing predicted, a Touches a resume could not read (its PR says why), the diff reached no module, or a run BLOCKED before a test gate passed | — |
 
-A `Scope:` line that holds none of these is `scope:unreadable` in the audit data (backlog #0-228): the shipper did not
-copy the category from the record.
+When no line that begins `Scope:` holds one of these, it is `scope:unreadable` in the audit data (backlog #0-228): the
+shipper did not copy the category from the record.
 
 One case is noise; a pattern across items is a finding. `backlog-estimate-off` is also the exit
 criterion of the Touches experiment (`planning.md`).

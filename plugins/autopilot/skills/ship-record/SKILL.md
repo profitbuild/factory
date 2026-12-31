@@ -146,7 +146,7 @@ once this PR is merged too, the autopilot takes them before the next queue row."
 
 **The `Scope:` line** (backlog #0-226, #0-228) is in every description, a BLOCKED draft's too: `scope.category` copied
 letter for letter right after `Scope: ` (`not-measured`, never "not measured"), as the audit reads that word and counts
-any other as unreadable. An empty prediction is `none`. When `record.resumed` is set, the plan is `skipped (resumed)`:
+any other as unreadable. An empty prediction is `none`, and so is the diff when no test gate passed. When `record.resumed` is set, the plan is `skipped (resumed)`:
 no architect ran, which is not a plan that predicted nothing; and with a `touchesUnread`, Touches is
 `unread (<touchesUnread>)`.
 

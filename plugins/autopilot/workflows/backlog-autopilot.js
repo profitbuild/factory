@@ -209,7 +209,8 @@ const NOTIFIED = answerOf({ sent: { type: 'boolean' }, reason: { type: 'string' 
 const STARTED = answerOf({ branch: { type: 'string' }, workDir: { type: 'string' }, head: { type: 'string' } })
 const RESUMED = answerOf({ branch: { type: 'string' }, item: { type: 'string' }, head: { type: 'string' },
   modules: { type: ['array', 'null'], items: { type: 'string' } }, touchesUnread: { type: ['string', 'null'] },
-  risk: { type: ['string', 'null'] }, complexity: { type: ['string', 'null'] } })   // backlog #0-226
+  risk: { type: ['string', 'null'] }, complexity: { type: ['string', 'null'] },
+  autopilot: { type: ['string', 'null'] } })   // backlog #0-226
 const CLEANED = answerOf({ pr: { type: 'number' }, branch: { type: 'string' }, item: { type: 'string' },
   deletedLocal: { type: 'boolean' }, remoteLeft: { type: 'boolean' } })   // cleanup-merged.sh, backlog #0-326
 // `result` is the local model's answer: `claude -p --output-format json`'s text, or its whole output if it has none.
@@ -871,7 +872,8 @@ async function main() {
   let touchedModules = null      // the item's Touches on the base commit: next-item.sh's, or resume-item.sh's on a resume
   let plannedModules = null      // the architect's prediction of the modules the change reaches
   // Touches, plan and diff, compared at the commit a gate passed: information for the PR and the audit, never a gate.
-  const measureScope = (paths) => { record.scope = scopeOf(touchedModules, plannedModules, paths.areas) }
+  // Without paths no gate has passed: `not-measured`, with the predictions known by then.
+  const measureScope = (paths = null) => { record.scope = scopeOf(touchedModules, plannedModules, paths?.areas) }
   await enterPhase('Pick')
   // Backlog #0-326: after the owner merged the last PR, its branch goes (cleanup-merged.sh: only a MERGED PR's item
   // branch, only when the PR holds its commits), on the fast-forwarded main the preflight left, once every argument is
@@ -910,6 +912,7 @@ async function main() {
     }
     if (!/^#0-\d+$/.test(next.item)) return pickRefused([`next-item returned a malformed item: ${String(next.item).slice(0, 40)}`])
     touchedModules = next.modules ?? null
+    measureScope()
     onBase = next
     if (!PREFIX.test(String(next.branchPrefix ?? ''))) return pickRefused([`next-item returned no branch prefix for ${next.item}: ${String(next.branchPrefix).slice(0, 40)}`])
     // Backlog #0-329: a High bug comes before the approved queue; the record says so (the PR's "Picked:", the audit).
@@ -946,7 +949,10 @@ async function main() {
     held.item = { itemId: `#${resumeId}`, id: resumeId }
     // Unread, it is said and the run goes on: scope is a measurement (backlog #0-226).
     touchedModules = resumed.modules ?? null
-    onBase = resumed
+    measureScope()
+    // An item that is not `ready` on the base commit is high risk too: next-item.sh, which refuses it, does not run here,
+    // and the picker's word alone must not open the way to an auto-merge (SF-2026-05).
+    onBase = resumed.autopilot === 'ready' ? resumed : { ...resumed, risk: null }
     record.source = 'resumed'
     record.resumed = { plan: 'skipped', touchesUnread: touchedModules ? null : (resumed.touchesUnread ?? 'resume-item.sh gave no modules') }
     if (!touchedModules) log(`the scope of #${resumeId} is not measured: ${record.resumed.touchesUnread}`)
@@ -1050,6 +1056,7 @@ async function main() {
     record.adrs = plan.adrs ?? []
     record.plannedRules = (plan.rules ?? []).map((r) => r.id).filter(Boolean)
     plannedModules = plan.modules ?? null
+    measureScope()
 
     await enterPhase('Implement')
     const impl = await as(IMPL_TYPE, [

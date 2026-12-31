@@ -49,6 +49,11 @@ cat > BACKLOG.md <<'EOF'
 **Autopilot:** ready · **Risk:** low
 **Touches:** auth-service (src/test), the test keys, and their names
 
+### 0-37. Not the autopilot's
+
+**Type:** bug · **Priority:** Medium · **Status:** Open.
+**Autopilot:** human-only · **Risk:** low
+
 ### 0-35. Twice
 
 **Type:** bug · **Priority:** Medium · **Status:** Open.
@@ -112,16 +117,17 @@ git switch -q main
 
 out=$(run "$base" fix/0-25-queue-version)
 if [ "$(jq -c . <<<"$out")" = "$(jq -nc --arg h "$started" '{ok: true, branch: "fix/0-25-queue-version", item: "0-25", head: $h,
-        modules: ["docs", "oncall-service", "shared"], touchesUnread: null, risk: "low", complexity: "medium"}')" ] \
+        modules: ["docs", "oncall-service", "shared"], touchesUnread: null, risk: "low", complexity: "medium", autopilot: "ready"}')" ] \
    && [ "$(git rev-parse --abbrev-ref HEAD)" = fix/0-25-queue-version ] && [ -z "$(git status --porcelain --untracked-files=all)" ]; then
     ok "the run's branch: switched; item, head and the modules of its Touches answered"
 else fail "the run's branch: got $out (on $(git rev-parse --abbrev-ref HEAD))"; fi
 
 echo "resume-item: a Touches that cannot be read never stops the resume (backlog #0-226)"
-# unread <name> <reason text> <item> <risk, JSON> [<base>]: resumed all the same, with no modules and the reason. The risk
-# is still the item's when only its Touches is at fault, and null (high, to the workflow) when the item cannot be read.
+# unread <name> <reason text> <item> <risk, JSON> <autopilot, JSON> [<base>]: resumed all the same, with no modules and the reason. The risk
+# and the Autopilot field are still the item's when only its Touches is at fault, and null (high, to the workflow) when the item
+# cannot be read.
 unread() {
-    local name=$1 want=$2 item=$3 risk=$4 at=${5:-$base} out
+    local name=$1 want=$2 item=$3 risk=$4 autopilot=$5 at=${6:-$base} out
     git switch -q main
     git show-ref --verify --quiet "refs/heads/fix/$item-x" || {
         git switch -q -c "fix/$item-x"
@@ -130,24 +136,25 @@ unread() {
         git switch -q main
     }
     out=$(run "$at" "fix/$item-x")
-    if jq -e --arg w "$want" --arg i "$item" --argjson risk "$risk" \
-          '.ok == true and .item == $i and .risk == $risk and .modules == null and (.touchesUnread | contains($w))' <<<"$out" >/dev/null \
+    if jq -e --arg w "$want" --arg i "$item" --argjson risk "$risk" --argjson a "$autopilot" \
+          '.ok == true and .item == $i and .risk == $risk and .autopilot == $a and .modules == null and (.touchesUnread | contains($w))' <<<"$out" >/dev/null \
        && [ "$(git rev-parse --abbrev-ref HEAD)" = "fix/$item-x" ]; then ok "$name"
     else fail "$name: expected a resume with no modules, naming '$want', got $out (on $(git rev-parse --abbrev-ref HEAD))"; fi
     git switch -q main
 }
-unread "no Touches line"                       "no **Touches:**"                       0-32 '"low"'
-unread "prose after a comma (PR #761's kind)"  'unknown module "the test keys"'        0-33 '"low"'
-unread "an item the backlog does not hold"     "0 sections ### 0-34."                  0-34 null
-unread "an item it holds twice"                "2 sections ### 0-35."                  0-35 null
+unread "no Touches line"                       "no **Touches:**"                       0-32 '"low"' '"ready"'
+unread "prose after a comma (PR #761's kind)"  'unknown module "the test keys"'        0-33 '"low"' '"ready"'
+unread "an item that is not ready"             "no **Touches:**"                       0-37 '"low"' '"human-only"'
+unread "an item the backlog does not hold"     "0 sections ### 0-34."                  0-34 null null
+unread "an item it holds twice"                "2 sections ### 0-35."                  0-35 null null
 # The base commit's files, not the branch's: a branch that writes itself a Touches is not believed.
 git switch -q fix/0-32-x
 awk '{ print } /^### 0-32\./ { f = 1 } f && /^\*\*Autopilot:/ { print "**Touches:** docs"; f = 0 }' BACKLOG.md > "$WORK/b" && cat "$WORK/b" > BACKLOG.md
 git commit -qam touches-on-the-branch
-unread "a Touches only the branch has"         "no **Touches:**"                       0-32 '"low"'
+unread "a Touches only the branch has"         "no **Touches:**"                       0-32 '"low"' '"ready"'
 # A base whose configuration cannot be read: the branch is made from it, so its plugins are the base's.
 git rm -q .factory/autopilot.json && git commit -qm no-config
-unread "no configuration on the base commit"   "configuration"                         0-36 null "$(git rev-parse HEAD)"
+unread "no configuration on the base commit"   "configuration"                         0-36 null null "$(git rev-parse HEAD)"
 git revert --no-edit HEAD >/dev/null && git switch -q main
 
 echo "resume-item: a branch whose factory scripts are not the base's (backlog #0-253)"

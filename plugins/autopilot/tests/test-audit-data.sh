@@ -373,6 +373,8 @@ scope_pr() {   # scope_pr <number> <body>
     scope_pr 406 $'Rounds: 2.\nScope: not-measured \u2014 Touches none'
     scope_pr 407 $'Rounds: 2.\nNo such line.'
     scope_pr 408 $'Rounds: 2.\r\nScope: consistent \u2014 Touches a\r\n'
+    scope_pr 409 $'## Summary\nScope: Only the queue reader changes.\n\nRounds: 2.\nScope: plan-off \u2014 Touches a'
+    scope_pr 410 $'## Summary\nScope: Only the queue reader changes.\n\nRounds: 2.\nScope: not measured.'
 } | jq -s . > "$WORK/autopilot.json"
 plugins/autopilot/scripts/audit-data.sh 2026-10-09 >/dev/null
 scope_is() {   # scope_is <name> <number> <scope, JSON> <signals, JSON>
@@ -386,6 +388,9 @@ scope_is "a category in backticks is read"              405 '"plan-off"'     '["
 scope_is "not-measured stays clean"                     406 '"not-measured"' '["rounds:2"]'
 scope_is "no line at all gives no signal"               407 'null'           '["rounds:2"]'
 scope_is "a line with a carriage return"                408 '"consistent"'   '["rounds:2"]'
+# The summary comes before the record: its prose must not hide the record's own line (the independent review of #0-228).
+scope_is "prose that begins Scope: hides no category"   409 '"plan-off"'     '["rounds:2", "scope:plan-off"]'
+scope_is "two lines, and neither names a category"      410 '"unreadable"'   '["rounds:2", "scope:unreadable"]'
 
 if [ "$failures" -gt 0 ]; then echo "$failures audit-data test(s) failed"; exit 1; fi
 echo "All audit-data tests passed."
