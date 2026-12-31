@@ -480,6 +480,13 @@ for edit in '.profile += "\n"' '.modules[0] += "\n" | .sharedModules = []' '.are
         *) fail "the edit failed, so nothing was tested: $edit" ;;
     esac
 done
+# A comma makes one label two for gh, wherever it stands: after a NUL too, where `contains` of jq 1.6 does not look.
+for edit in '.labels.stop = "a,b"' '.labels.stop = "a\u0000,b"'; do
+    config_with "$edit"
+    if [ $? -eq 1 ] && grep -q 'labels names one that starts with human: or holds a comma' "$WORK/branch/why"; then
+        ok "the validator refuses a label with a comma: $edit"
+    else fail "a label with a comma is not refused as such: $edit: $(cat "$WORK/branch/why")"; fi
+done
 with_config '.profile = "quarkus"' "a profile the plugin does not hold stops" "$green" "$(has "no profile for the configuration: no profile quarkus")"
 printf '#!/bin/sh\nexit 1\n' > "$WORK/bin/docker"
 expect "the profile's machine check: no Docker stops (spring-boot's preflight.sh)" "$green" "$(has "Docker is not reachable (Testcontainers tests need it)")"

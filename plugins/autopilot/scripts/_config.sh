@@ -62,7 +62,7 @@ CONFIG_CHECK_JQ='
      then ["labels does not name exactly autopilot, shadow, blocked, riskHigh, needsDecision, stop"] else [] end)
   # A name of the kind the owner labels with, or one gh would split (backlog #0-372 AC10): a `human:` name would let the
   # shipper set the word of the owner to the audits past the allow-list of the hook, and a comma makes one name two.
-  + (if has("labels") and (.labels | type == "object") and ([.labels[] | strings | select(test("^human:"; "i") or contains(","))] | length > 0)
+  + (if has("labels") and (.labels | type == "object") and ([.labels[] | strings | select(test("^human:"; "i") or test(","))] | length > 0)
      then ["labels names one that starts with human: or holds a comma"] else [] end)
   + (if has("ciWorkflow") and (.ciWorkflow | str("^[A-Za-z0-9._-]+\\.ya?ml$") | not) then ["ciWorkflow is not a workflow file name"] else [] end)
   + (if has("queue") and ((.queue | type == "object" and (keys | sort) == ["files","kind"] and .kind == "backlog-md"
