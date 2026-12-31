@@ -26,6 +26,38 @@ leak, and how its security features are built (incident-platform backlog #0-417)
 
 ---
 
+## SF-2026-05: on a resumed run the item's risk was the picker's word alone
+
+- **Date:** 2026-12-31 (found and fixed).
+- **State:** fixed by incident-platform backlog #0-226, in the pull request that adds this entry; a product has the fix
+  once its pin moves to it.
+
+### Context
+Found by the owner's sessions while analysing why a resumed run records no scope (incident-platform backlog #0-226).
+
+### Situation
+- An item's risk decides whether the autopilot may merge its pull request: only `low` may. On a fresh run two copies
+  must both say `low`: the backlog's on the base commit, read by a script, and the picker's, a model's answer.
+- A resumed run skips the script that reads the first, so the picker's answer alone decided. A wrong `low` for an item
+  the backlog calls high opened the way to an auto-merge without the owner. The complexity, which picks the
+  implementer's model, had the same gap.
+- Only the owner starts a resume. The threat is a model's mistake, or text it read that led it to one.
+
+### Evidence
+- **Measured on 2026-12-31,** by the workflow's test with made-up answers: the resume script says high, the picker says
+  low, shadow mode is off. The old workflow ended in `auto-merge`; the fixed one ends in `risk-high`.
+- **Reasoned:** in shadow mode, the default, nothing could merge this way: the session's settings deny the merge.
+
+### Assessment
+Low while shadow mode is on, as the owner merges every pull request; it would have mattered once it is turned off.
+
+### Fix (2026-12-31)
+- `resume-item.sh` answers the item's risk and complexity from the base commit, never from the branch, and the workflow
+  asks both copies, as on a fresh run.
+- An item it cannot read there counts as high: the run goes on and the owner merges.
+
+---
+
 ## SF-2026-04: starting the devcontainer printed the notifications' only secret
 
 - **Date:** 2026-12-03 (found), 2026-12-31 (fixed).

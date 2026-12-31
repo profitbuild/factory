@@ -137,8 +137,11 @@ it; predicting more than happened is not a miss.
 | `implementation-drift` | beyond both, and both predicted the same | the implementer: scope creep, or something nobody foresaw (check `handoff.md` and the follow-ups) |
 | `unclear-item` | beyond both, and they predicted different things | the item itself: ambiguous, or too big (`ready.md`) |
 | `within-plan` / `diff-outside-plan` | the item had no Touches | as above, two sources only |
-| `within-touches` / `diff-outside-touches` | the architect predicted no modules | as above, two sources only |
-| `not-measured` | nothing predicted (also every resumed item), or the diff reached no module | — |
+| `within-touches` / `diff-outside-touches` | the architect predicted no modules, or a resumed run, which has no plan (its PR says `skipped`) | as above, two sources only; on a resume a miss may be the plan's, which this run did not see |
+| `not-measured` | nothing predicted, a Touches a resume could not read (its PR says why), the diff reached no module, or a run BLOCKED before a test gate passed | — |
+
+A `Scope:` line that holds none of these is `scope:unreadable` in the audit data (backlog #0-228): the shipper did not
+copy the category from the record.
 
 One case is noise; a pattern across items is a finding. `backlog-estimate-off` is also the exit
 criterion of the Touches experiment (`planning.md`).
@@ -170,8 +173,8 @@ agent: a problem shows up later than it starts, and only the whole chain shows w
 **Cases** are derived by `plugins/autopilot/scripts/audit-data.sh`, never chosen: an autopilot item that was BLOCKED, took
 more than one review round, had a scope category that points at a stage (`backlog-estimate-off`, `plan-off`,
 `implementation-drift`, `unclear-item`, `diff-outside-plan`, `diff-outside-touches`; `consistent`, `within-*` and
-`not-measured` are clean), an acceptance other than ACCEPT, or an owner label `human:fp-*`, `human:missed-*` or
-`human:introduced-*`; a BLOCKED run without a PR; and an escaped defect (`**Fixes:** #0-N · **Escaped from:**
+`not-measured` are clean) or a scope line the audit cannot read (`scope:unreadable`), an acceptance other than ACCEPT,
+or an owner label `human:fp-*`, `human:missed-*` or `human:introduced-*`; a BLOCKED run without a PR; and an escaped defect (`**Fixes:** #0-N · **Escaped from:**
 <stage>`, vouched for as above; one whose stage cannot be read is an `escaped:unparsed` case). Each carries the item's merged `/autopilot:ready` PR.
 
 **Which `/autopilot:ready` PR** (backlog #0-220): the newest one that readied the item and was merged before the run started

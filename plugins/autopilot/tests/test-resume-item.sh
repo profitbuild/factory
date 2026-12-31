@@ -7,9 +7,13 @@
 # ============================================================
 set -uo pipefail
 
-SRC=$(cd "$(dirname "$0")/../../.." && pwd)
+# shellcheck source=_product.sh
+. "$(dirname "$0")/_product.sh" || exit 1
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
+# The made-up product whose files the cases copy; the plugin in it is this one.
+SRC=$WORK/test-product
+make_product "$SRC" || exit 1
 failures=0
 ok()   { echo "  ok: $1"; }
 fail() { echo "::error::$1"; failures=$((failures+1)); }
@@ -18,10 +22,43 @@ R=$WORK/repo
 git init -q -b main "$R"
 cd "$R" || exit 1
 git config user.email t@t && git config user.name t
-mkdir -p plugins/autopilot/scripts
-cp "$SRC"/plugins/autopilot/scripts/_common.sh "$SRC"/plugins/autopilot/scripts/resume-item.sh plugins/autopilot/scripts/
+mkdir -p plugins/autopilot/scripts .ai/rules .factory
+for s in _common _backlog _protected _config resume-item; do cp "$SRC/plugins/autopilot/scripts/$s.sh" plugins/autopilot/scripts/; done
+cp "$SRC"/.ai/rules/protected-paths.md .ai/rules/
+cp "$SRC"/.factory/autopilot.json .factory/
 printf '.ai/runs/\n' > .gitignore
-printf '# Backlog\n' > BACKLOG.md
+# Touches as the items of the backlog write them (backlog #0-226). 0-33's is the kind of line PR #761's item (#0-361)
+# had: prose after a top-level comma, which reads as modules no configuration knows.
+cat > BACKLOG.md <<'EOF'
+# Backlog
+
+### 0-25. The queue's version is lost
+
+**Type:** bug · **Priority:** Medium · **Status:** Open.
+**Autopilot:** ready · **Risk:** low · **Complexity:** medium
+**Touches:** oncall-service (com.x.oncall, src/test), shared (the client), docs
+
+### 0-32. No Touches
+
+**Type:** bug · **Priority:** Medium · **Status:** Open.
+**Autopilot:** ready · **Risk:** low
+
+### 0-33. A Touches with prose after a comma
+
+**Type:** bug · **Priority:** Medium · **Status:** Open.
+**Autopilot:** ready · **Risk:** low
+**Touches:** auth-service (src/test), the test keys, and their names
+
+### 0-35. Twice
+
+**Type:** bug · **Priority:** Medium · **Status:** Open.
+**Touches:** docs
+
+### 0-35. Twice, again
+
+**Type:** bug · **Priority:** Medium · **Status:** Open.
+**Touches:** docs
+EOF
 git add -A && git commit -qm base
 base=$(git rev-parse HEAD)
 # A branch an earlier run started (its work directory), and one that holds none.
@@ -74,10 +111,44 @@ else fail "not on main: got $out"; fi
 git switch -q main
 
 out=$(run "$base" fix/0-25-queue-version)
-if [ "$(jq -c . <<<"$out")" = "$(jq -nc --arg h "$started" '{ok: true, branch: "fix/0-25-queue-version", item: "0-25", head: $h}')" ] \
+if [ "$(jq -c . <<<"$out")" = "$(jq -nc --arg h "$started" '{ok: true, branch: "fix/0-25-queue-version", item: "0-25", head: $h,
+        modules: ["docs", "oncall-service", "shared"], touchesUnread: null, risk: "low", complexity: "medium"}')" ] \
    && [ "$(git rev-parse --abbrev-ref HEAD)" = fix/0-25-queue-version ] && [ -z "$(git status --porcelain --untracked-files=all)" ]; then
-    ok "the run's branch: switched, item and head answered"
+    ok "the run's branch: switched; item, head and the modules of its Touches answered"
 else fail "the run's branch: got $out (on $(git rev-parse --abbrev-ref HEAD))"; fi
+
+echo "resume-item: a Touches that cannot be read never stops the resume (backlog #0-226)"
+# unread <name> <reason text> <item> <risk, JSON> [<base>]: resumed all the same, with no modules and the reason. The risk
+# is still the item's when only its Touches is at fault, and null (high, to the workflow) when the item cannot be read.
+unread() {
+    local name=$1 want=$2 item=$3 risk=$4 at=${5:-$base} out
+    git switch -q main
+    git show-ref --verify --quiet "refs/heads/fix/$item-x" || {
+        git switch -q -c "fix/$item-x"
+        mkdir -p ".ai/work/$item" && printf '# #%s x\n' "$item" > ".ai/work/$item/progress.md"
+        git add -A && git commit -qm "start-$item"
+        git switch -q main
+    }
+    out=$(run "$at" "fix/$item-x")
+    if jq -e --arg w "$want" --arg i "$item" --argjson risk "$risk" \
+          '.ok == true and .item == $i and .risk == $risk and .modules == null and (.touchesUnread | contains($w))' <<<"$out" >/dev/null \
+       && [ "$(git rev-parse --abbrev-ref HEAD)" = "fix/$item-x" ]; then ok "$name"
+    else fail "$name: expected a resume with no modules, naming '$want', got $out (on $(git rev-parse --abbrev-ref HEAD))"; fi
+    git switch -q main
+}
+unread "no Touches line"                       "no **Touches:**"                       0-32 '"low"'
+unread "prose after a comma (PR #761's kind)"  'unknown module "the test keys"'        0-33 '"low"'
+unread "an item the backlog does not hold"     "0 sections ### 0-34."                  0-34 null
+unread "an item it holds twice"                "2 sections ### 0-35."                  0-35 null
+# The base commit's files, not the branch's: a branch that writes itself a Touches is not believed.
+git switch -q fix/0-32-x
+awk '{ print } /^### 0-32\./ { f = 1 } f && /^\*\*Autopilot:/ { print "**Touches:** docs"; f = 0 }' BACKLOG.md > "$WORK/b" && cat "$WORK/b" > BACKLOG.md
+git commit -qam touches-on-the-branch
+unread "a Touches only the branch has"         "no **Touches:**"                       0-32 '"low"'
+# A base whose configuration cannot be read: the branch is made from it, so its plugins are the base's.
+git rm -q .factory/autopilot.json && git commit -qm no-config
+unread "no configuration on the base commit"   "configuration"                         0-36 null "$(git rev-parse HEAD)"
+git revert --no-edit HEAD >/dev/null && git switch -q main
 
 echo "resume-item: a branch whose factory scripts are not the base's (backlog #0-253)"
 # A branch an earlier run started, then main changes a factory script: the branch's copy is the old one.

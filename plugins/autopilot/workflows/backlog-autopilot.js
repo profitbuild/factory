@@ -95,7 +95,13 @@ const target = { baseBranch: null, labels: null }
 const targetLine = () => `Base branch: ${target.baseBranch}. Labels (role: name): ${JSON.stringify(target.labels)}.`
 const CLAIM_ID = /^ver-[0-9a-f]{8}$/
 const ACCEPT_UNVERIFIABLE = new Set(Array.isArray(params?.acceptUnverifiable) && params?.branch ? params.acceptUnverifiable : [])
-const record = { item: null, source: null, implementer: null, plannedRules: [], selfCheck: null, scope: null,
+const record = { item: null, source: null, implementer: null, plannedRules: [], selfCheck: null,
+  // Always a category, never null (backlog #0-228): a run BLOCKED before a test gate passed says `not-measured`. Fixed: it
+  // was set once, after acceptance, so a BLOCKED run's shipper got null and wrote prose the audit misread.
+  scope: scopeOf(null, null, null),
+  // On a resume (backlog #0-226): no architect ran, so there is no plan to compare, and why the item's Touches could not
+  // be read, if it could not (resume-item.sh). null on a fresh run.
+  resumed: null,
   rounds: [], acceptance: null, tests: [], nonBlocking: [], adrs: [], local: null, verification: [], unsettled: [],
   // The claim-settling round (backlog #0-415): its outcome for the PR and the audit, the claims it settled by a test,
   // and those it gave and did not settle, which stay open whatever a later verdict says.
@@ -201,7 +207,9 @@ const BACK_TO_MAIN = answerOf({ onMain: { type: 'boolean' }, left: { type: 'stri
   reason: { type: 'string' } })
 const NOTIFIED = answerOf({ sent: { type: 'boolean' }, reason: { type: 'string' } })
 const STARTED = answerOf({ branch: { type: 'string' }, workDir: { type: 'string' }, head: { type: 'string' } })
-const RESUMED = answerOf({ branch: { type: 'string' }, item: { type: 'string' }, head: { type: 'string' } })
+const RESUMED = answerOf({ branch: { type: 'string' }, item: { type: 'string' }, head: { type: 'string' },
+  modules: { type: ['array', 'null'], items: { type: 'string' } }, touchesUnread: { type: ['string', 'null'] },
+  risk: { type: ['string', 'null'] }, complexity: { type: ['string', 'null'] } })   // backlog #0-226
 const CLEANED = answerOf({ pr: { type: 'number' }, branch: { type: 'string' }, item: { type: 'string' },
   deletedLocal: { type: 'boolean' }, remoteLeft: { type: 'boolean' } })   // cleanup-merged.sh, backlog #0-326
 // `result` is the local model's answer: `claude -p --output-format json`'s text, or its whole output if it has none.
@@ -408,9 +416,12 @@ function ruleFilesOf(rules) {
 // Touches (at /autopilot:ready), the architect's modules (just before implementing), the diff (after). A prediction
 // "holds" when the diff stays within it; predicting more than happened is not a miss. Which prediction
 // failed says which stage was off (plugins/autopilot/rules/audit.md, "Signals"). Measured, never a gate.
+// Compared at every test gate that passed, so a BLOCKED run says it too (backlog #0-228). On a resume Touches is the
+// item's on the base commit and there is no plan (backlog #0-226: it had neither, so it was always `not-measured`).
 // The categories below are read by plugins/autopilot/scripts/audit-data.sh (backlog #0-121), which counts every category
-// except consistent, within-plan, within-touches and not-measured as a pipeline case: a new category here must be
-// added there (as clean or as a miss), to the Signals table and the "Pipeline audit" case list in plugins/autopilot/rules/audit.md.
+// except consistent, within-plan, within-touches and not-measured as a pipeline case, and one it does not know as
+// `scope:unreadable`: a new category here must be added there (scope_categories, which a test holds equal to these), to
+// the Signals table and the "Pipeline audit" case list in plugins/autopilot/rules/audit.md.
 function scopeOf(touches, planned, actual) {
   const set = (x) => (Array.isArray(x) && x.length ? [...new Set(x)].sort() : null)
   const t = set(touches), p = set(planned), a = set(actual)
@@ -856,7 +867,11 @@ async function main() {
   let item
   let next = null
   let resumeId = null            // on resume, the item the owner's branch names (backlog #0-215)
+  let onBase = null              // the item's risk and complexity on the base commit, from the same script
+  let touchedModules = null      // the item's Touches on the base commit: next-item.sh's, or resume-item.sh's on a resume
   let plannedModules = null      // the architect's prediction of the modules the change reaches
+  // Touches, plan and diff, compared at the commit a gate passed: information for the PR and the audit, never a gate.
+  const measureScope = (paths) => { record.scope = scopeOf(touchedModules, plannedModules, paths.areas) }
   await enterPhase('Pick')
   // Backlog #0-326: after the owner merged the last PR, its branch goes (cleanup-merged.sh: only a MERGED PR's item
   // branch, only when the PR holds its commits), on the fast-forwarded main the preflight left, once every argument is
@@ -894,6 +909,8 @@ async function main() {
       return notStarted([`${next.reason ?? 'nothing can start'}${skipped ? ` (${skipped})` : ''}`], 'NOTHING_TO_DO')
     }
     if (!/^#0-\d+$/.test(next.item)) return pickRefused([`next-item returned a malformed item: ${String(next.item).slice(0, 40)}`])
+    touchedModules = next.modules ?? null
+    onBase = next
     if (!PREFIX.test(String(next.branchPrefix ?? ''))) return pickRefused([`next-item returned no branch prefix for ${next.item}: ${String(next.branchPrefix).slice(0, 40)}`])
     // Backlog #0-329: a High bug comes before the approved queue; the record says so (the PR's "Picked:", the audit).
     record.source = next.source === 'queue' ? `queue row ${next.position}`
@@ -927,6 +944,12 @@ async function main() {
       return stopItem({ itemId: `#${resumeId}`, id: resumeId }, `could not resume #${resumeId} on ${params.branch}: ${String(why ?? 'no answer').slice(0, 300)}`)
     }
     held.item = { itemId: `#${resumeId}`, id: resumeId }
+    // Unread, it is said and the run goes on: scope is a measurement (backlog #0-226).
+    touchedModules = resumed.modules ?? null
+    onBase = resumed
+    record.source = 'resumed'
+    record.resumed = { plan: 'skipped', touchesUnread: touchedModules ? null : (resumed.touchesUnread ?? 'resume-item.sh gave no modules') }
+    if (!touchedModules) log(`the scope of #${resumeId} is not measured: ${record.resumed.touchesUnread}`)
     item = await as('picker', [
       `Resume mode: the workflow switched to the existing branch ${params.branch} (resume-item.sh); do not switch or create a branch. Item #${resumeId}.`,
       `Validate the item exactly as in "Check the item" except the lock check (its own draft PR may be open), and answer the same JSON with that branch.`,
@@ -1010,9 +1033,10 @@ async function main() {
   held.item = item
   record.item = item.itemId
   // Complexity: low → the lighter implementer (same definition, Sonnet); anything else, or missing → Opus.
-  // Read from the base commit by next-item.sh when it chose the item; the picker's copy only on resume.
+  // Both copies must say low: the base commit's (next-item.sh, or resume-item.sh on a resume) and the picker's. Fixed
+  // (backlog #0-226): on a resume the picker's alone decided. A field resume-item.sh could not read is not low.
   const isLow = (v) => String(v ?? '').trim().toLowerCase() === 'low'
-  IMPL_TYPE = (next ? isLow(next.complexity) && isLow(item.complexity) : isLow(item.complexity)) ? 'implementer-light' : 'implementer'
+  IMPL_TYPE = isLow(onBase?.complexity) && isLow(item.complexity) ? 'implementer-light' : 'implementer'
   record.implementer = IMPL_TYPE
 
   if (!params.branch) {
@@ -1067,14 +1091,13 @@ async function main() {
   let mergeBase = null
   let dimensions = null
   let approved = false
-  let lastPaths = null          // the path gate's view of the last reviewed HEAD
   let lastGate = null           // the test gate of the last reviewed HEAD (its artifact goes to acceptance)
 
   for (let round = 1; round <= MAX_ROUNDS; round++) {
     const gate = await testGate(item, round, previousSha)
     if (!gate.ok) return stopItem(item, gate.reason, gate.needsHuman ? 'needs-human' : 'blocked')
     mergeBase = gate.paths.mergeBase
-    lastPaths = gate.paths
+    measureScope(gate.paths)
     const head = gate.head
 
     if (round === 1) {
@@ -1114,7 +1137,7 @@ async function main() {
         record.unsettled = unsettledClaims(ver.items)
         const settledRound = await settleRound(item, head, mergeBase)
         if (!settledRound.ok) return stopItem(item, settledRound.reason, settledRound.needsHuman ? 'needs-human' : 'blocked')
-        if (settledRound.gate) { lastHead = settledRound.gate.head; lastGate = settledRound.gate; lastPaths = settledRound.gate.paths }
+        if (settledRound.gate) { lastHead = settledRound.gate.head; lastGate = settledRound.gate; measureScope(settledRound.gate.paths) }
         approved = true; break
       }
       // A refuted claim blocks like a blocking finding; the dimensions that raised it review the fix.
@@ -1160,7 +1183,7 @@ async function main() {
     if (!fix || fix.blocked) return stopItem(item, fix?.reason ?? 'implementer gave no answer to the acceptance review')
     const gate = await testGate(item, 'acc', lastHead)
     if (!gate.ok) return stopItem(item, gate.reason, gate.needsHuman ? 'needs-human' : 'blocked')
-    lastPaths = gate.paths
+    measureScope(gate.paths)
     // The fix changed code after the panel approved: every dimension that reviewed the change sees that delta once,
     // under round-3 rules (only correctness and security can still block), and one the fix brings in joins them.
     const panel = [...reviewedBy(), ...joining(gate.paths)]
@@ -1177,11 +1200,9 @@ async function main() {
   }
   record.acceptance = acc
 
-  // Touches, plan and diff, compared: information for the PR and the audit, never a gate.
-  record.scope = scopeOf(next?.modules, plannedModules, lastPaths?.areas)
-
-  // Anything but an explicit "low" — in the backlog on main (next-item.sh) and in the picker's answer — is high.
-  const riskHigh = !isLow(item.risk) || (next !== null && !isLow(next.risk))
+  // Anything but an explicit "low" is high: in the backlog on main (next-item.sh; resume-item.sh on a resume, backlog
+  // #0-226) and in the picker's answer.
+  const riskHigh = !isLow(item.risk) || !isLow(onBase?.risk)
   if (acc.verdict === 'NEEDS_HUMAN' && !riskHigh) return stopItem(item, `acceptance NEEDS_HUMAN: ${acc.reason}`, 'needs-human')
   // Backlog #0-227 (the owner's option B): a risk-high item's acceptance NEEDS_HUMAN still ships, as before (the owner
   // merges every risk-high PR), but as a decision, not a review: since #0-220 such a NEEDS_HUMAN names a real question

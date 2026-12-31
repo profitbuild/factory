@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # ============================================================
 # Switches an autopilot run to the existing branch it resumes (backlog #0-215). Prints one JSON object:
-#   {"ok": true, "branch", "item", "head"}   or   {"ok": false, "reasons": [...]}
+#   {"ok": true, "branch", "item", "head", "modules", "touchesUnread", "risk", "complexity"}
+#   or   {"ok": false, "reasons": [...]}
 #
 #   resume-item.sh <base sha> <branch>      e.g. resume-item.sh <40 hex> fix/0-25-queue-version
 #
@@ -21,11 +22,22 @@
 # branch and no notification (run wf_24c48844-aa4). The cleanup cannot go back to main first, as return-to-main.sh is
 # behind the same guard, so the branch is refused here, before the switch: the tree stays on main, where the workflow's
 # stop releases the lock and tells the owner, and the reason says what to do (merge main into the branch).
+# `modules` are those of the item's **Touches:** on the base commit, as next-item.sh reads them for a fresh run; null when
+# they cannot be read, with the reason in `touchesUnread` (null otherwise). That never refuses the resume: they feed the
+# scope the run records, a measurement. Fixed (backlog #0-226): a resume skips next-item.sh, whose lock check would
+# refuse the item's own draft PR, so its scope was `not-measured` whatever its Touches said (PR #576, #583, #639, #761).
+# check-queue.sh does not run on a resume, so a Touches it would refuse can reach this script.
+# `risk` and `complexity` are the item's on the base commit too, null when the item cannot be read there: the workflow takes
+# anything but `low` as high, so an unreadable item is never merged by the autopilot, nor given the light implementer. Fixed
+# (backlog #0-226): on a resume both came from the picker's answer alone, where a fresh run needs next-item.sh's copy as well.
 # Run by the backlog-autopilot workflow through factory-ops, before the picker, in resume mode only.
 # Tested by plugins/autopilot/tests/test-resume-item.sh.
 # ============================================================
 set -uo pipefail
 . "$(dirname "$0")/_common.sh"
+. "$(dirname "$0")/_backlog.sh"
+. "$(dirname "$0")/_protected.sh"
+. "$(dirname "$0")/_config.sh"
 
 refuse() { jq -n --arg r "$1" '{ok: false, reasons: [$r]}'; exit 0; }
 
@@ -47,6 +59,36 @@ git diff --quiet "$base" "refs/heads/$branch" -- plugins 2>/dev/null; rc=$?
 [ "$rc" -eq 0 ] || [ "$rc" -eq 1 ] || refuse "cannot compare plugins of $branch with the base commit"
 [ "$rc" -eq 0 ] || refuse "the branch $branch's plugins differs from the base commit, so the guard would refuse the run's factory scripts after the switch: merge main into it, then resume"
 
+# facts_of <item>: {modules, touchesUnread, risk, complexity} from the base commit, read as start-item.sh reads the item
+# (one parser of the backlog), never from the branch, whose BACKLOG.md an agent may have edited.
+facts_of() {
+    local cfg_err item_re entries
+    unread() { jq -nc --arg r "${1:0:300}" '{modules: null, touchesUnread: $r, risk: null, complexity: null}'; }
+    cfg_err=$(config_load "$base" 2>&1 >/dev/null) \
+        || { unread "the configuration on the base commit is missing or invalid: $(tr '\n' ';' <<<"$cfg_err")"; return; }
+    config_load "$base" 2>/dev/null
+    item_re=$({ protected_paths protected "$base" && protected_paths build-config "$base"; } | paths_regex free) \
+        || { unread "cannot read the lists of .ai/rules/protected-paths.md on the base commit"; return; }
+    entries=$(git show "$base:BACKLOG.md" 2>/dev/null | backlog_json "$item_re" | jq -c --arg id "$1" '[.[] | select(.id == $id)]') \
+        || { unread "cannot read BACKLOG.md on the base commit"; return; }
+    [ "$(jq length <<<"$entries")" = 1 ] \
+        || { unread "BACKLOG.md has $(jq length <<<"$entries") sections ### $1. on the base commit, not one"; return; }
+    jq -c '.[0] | . as $it
+        | (if .touches == "" then "#\(.id) has no **Touches:** on the base commit"
+           elif (.touchesErrors | length) > 0 then .touchesErrors | join("; ")
+           elif (.modules | length) == 0 then "the **Touches:** of #\(.id) names no module"
+           else null end) as $why
+        | {modules: (if $why == null then $it.modules else null end), touchesUnread: (if $why == null then null else $why[0:300] end),
+           risk: $it.risk, complexity: $it.complexity}' <<<"$entries" \
+        || unread "cannot read #$1 on the base commit"
+}
+facts=$(facts_of "$item")
+# No answer at all (jq itself failed) is no reason to stop either, and must not break the answer after the switch.
+jq -e 'type == "object"' <<<"$facts" >/dev/null 2>&1 \
+    || facts='{"modules": null, "touchesUnread": "the item could not be read on the base commit", "risk": null, "complexity": null}'
+
 git switch --quiet "$branch" 2>/dev/null || refuse "cannot switch to the branch $branch"
 head=$(git rev-parse HEAD) || refuse "cannot read the head of $branch"
-jq -n --arg b "$branch" --arg i "$item" --arg h "$head" '{ok: true, branch: $b, item: $i, head: $h}'
+jq -n --arg b "$branch" --arg i "$item" --arg h "$head" --argjson f "$facts" \
+    '{ok: true, branch: $b, item: $i, head: $h, modules: $f.modules, touchesUnread: $f.touchesUnread,
+      risk: $f.risk, complexity: $f.complexity}'

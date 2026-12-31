@@ -139,9 +139,11 @@ The one exception is step 7's `gh pr merge <number> --merge --auto`: denied in s
    `chore(autopilot): block backlog #<item>`, `git push -u origin <branch>`.
 3. No PR yet: `gh pr create --draft --base main --head <branch> --title "<conventional subject>" --body-file
    .ai/runs/<item>/pr-body.md --label autopilot --label blocked`, the body (written there with the Write tool) with
-   the reason, the review record so far and the decision the owner has to take. The title is the item's conventional
-   subject, the one the shipped PR will keep — never "(BLOCKED)" or any other mark of state: the `blocked` label, the
-   draft status and the body's first line say it is blocked, as the `needs-decision` label does for a decision
+   the reason, the review record so far and the decision the owner has to take. The record always has a scope: its
+   `Scope:` line is the one the `ship-record` skill describes, the category copied from `scope.category`, never words of
+   your own ("not measured", "not recorded": the audit read those as a category, backlog #0-228). The title is the item's
+   conventional subject, the one the shipped PR will keep — never "(BLOCKED)" or any other mark of state: the
+   `blocked` label, the draft status and the body's first line say it is blocked, as the `needs-decision` label does for a decision
    (#0-227), and the title is the merge commit's message on `main` (backlog #0-254). A PR already exists: `gh pr edit
    <number> --body-file .ai/runs/<item>/pr-body.md --add-label blocked`, the body written the same way. The open
    draft PR is the lock that keeps the picker away.

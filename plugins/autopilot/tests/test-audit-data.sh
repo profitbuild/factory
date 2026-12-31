@@ -357,5 +357,35 @@ if [ "$(grep -c "^MARKER=" "$SRC/plugins/autopilot/scripts/_marker.sh")" -eq 1 ]
    && grep -q '_marker.sh"' "$SRC/plugins/autopilot/scripts/audit-data.sh"; then ok "only _marker.sh defines and reads the marker, audit-data.sh sources it"
 else fail "the marker is defined or parsed outside _marker.sh, or audit-data.sh does not source it"; fi
 
+echo "audit-data: only scopeOf's categories are a scope (backlog #0-228)"
+# One PR per form of the line, a clean one otherwise: the scope read, and the signals. The first two are what a BLOCKED
+# run's shipper wrote (PR #581, PR #753), both read as the category `not` before.
+scope_pr() {   # scope_pr <number> <body>
+    jq -n --argjson n "$1" --arg b "$2" '{number: $n, title: "t", state: "MERGED", labels: [{name: "autopilot"}], body: $b,
+        mergedAt: "2026-10-10T00:00:00Z", closedAt: null, url: "u", author: {login: "bot"}, headRefName: "fix/0-\($n)-x", isDraft: false}'
+}
+{
+    scope_pr 401 $'Rounds: 2.\nScope: not measured.\nPicked: x'
+    scope_pr 402 $'Rounds: 2.\nScope: not recorded. Picked: not recorded (`source` null).'
+    scope_pr 403 $'Rounds: 2.\nScope: within-scope \u2014 Touches a'
+    scope_pr 404 $'Rounds: 2.\nScope:\nPicked: x'
+    scope_pr 405 $'Rounds: 2.\nScope: `plan-off` \u2014 Touches a'
+    scope_pr 406 $'Rounds: 2.\nScope: not-measured \u2014 Touches none'
+    scope_pr 407 $'Rounds: 2.\nNo such line.'
+    scope_pr 408 $'Rounds: 2.\r\nScope: consistent \u2014 Touches a\r\n'
+} | jq -s . > "$WORK/autopilot.json"
+plugins/autopilot/scripts/audit-data.sh 2026-10-09 >/dev/null
+scope_is() {   # scope_is <name> <number> <scope, JSON> <signals, JSON>
+    expect_jq "$1" "$F" ".cases[] | select(.pr == $2) | .scope == $3 and .signals == $4"
+}
+scope_is "\"not measured.\" is unreadable (PR #581)"    401 '"unreadable"'   '["rounds:2", "scope:unreadable"]'
+scope_is "\"not recorded.\" is unreadable (PR #753)"    402 '"unreadable"'   '["rounds:2", "scope:unreadable"]'
+scope_is "a category scopeOf does not have"             403 '"unreadable"'   '["rounds:2", "scope:unreadable"]'
+scope_is "an empty line, the next one not read for it"  404 '"unreadable"'   '["rounds:2", "scope:unreadable"]'
+scope_is "a category in backticks is read"              405 '"plan-off"'     '["rounds:2", "scope:plan-off"]'
+scope_is "not-measured stays clean"                     406 '"not-measured"' '["rounds:2"]'
+scope_is "no line at all gives no signal"               407 'null'           '["rounds:2"]'
+scope_is "a line with a carriage return"                408 '"consistent"'   '["rounds:2"]'
+
 if [ "$failures" -gt 0 ]; then echo "$failures audit-data test(s) failed"; exit 1; fi
 echo "All audit-data tests passed."
