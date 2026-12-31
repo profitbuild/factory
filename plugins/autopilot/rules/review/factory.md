@@ -32,7 +32,10 @@ a new channel, a new combination of powers).
   outside controls (a diff, a PR or issue, a web page, claims written by a reviewer who read the diff), reading
   anything secret or beyond its task, and sending data out (a network tool, `gh` that writes, a push, the path of a
   URL it fetches). The verifier reads claims and fetches, so it reads only the gate's files (#0-160, ADR-0037). A
-  change that gives an agent the third is blocking. Check: for every agent whose tools, hooks, scopes or allow rules
+  change that gives an agent the third is blocking. A subagent that a skill starts in the owner's own session, with no
+  guard of the plugin, counts as an agent here; only a change the owner made themselves takes the first of the three
+  away, and only where an ADR says so and the skill checks whose change it is (`/autopilot:challenge`, ADR-0076).
+  Check: for every agent whose tools, hooks, scopes or allow rules
   the diff changes, which of the three it has after the change; name the three and the agent.
 - **FAC-S02 The network.** Only an agent whose definition names `WebFetch` fetches, and only what
   `plugins/autopilot/hooks/webfetch-allowlist.sh` allows: `https`, a host *and* path prefix, no query string. An entry is a
@@ -210,6 +213,21 @@ of 1 to 120 s (backlog #0-416), not `async`, a
   comparison of two empty files finds them equal. Backed by: `test-preflight.sh` (the preflight's reads of the stop
   issues and of the base branch's CI). Check: every new or changed read that a decision rests on, and what the decision
   is when the answer is empty.
+- **FAC-A08 A moved rule keeps its meaning and its readers.** A rule, a prohibition or an instruction that a change moves,
+  rewords or puts behind a pointer says what it said before, no narrower, no wider and under no new condition, unless
+  the item asks for the difference: a ban on a new dependency became a pointer to a file whose ban held only "without
+  the item asking for it", and the panel saw it move, not change (#0-348). And nothing still reads a moved file at
+  its old path, a script's exemption and a sentence in an agent's definition among them. Check: the removed text beside
+  the text that replaces it (behind a pointer, the text it points to), sentence by sentence, quoting both in a finding;
+  a search of the tree for the old path and the old file name.
+- **FAC-A09 A check is as tight as it says.** A check, or a parser that a gate decides on (whether an item may start,
+  whether a path is protected), refuses what its own description says it refuses, and input it does not understand
+  falls on the refusing side: a marker or an exemption out of its place, a block never closed, another case or
+  spelling, a value cut at a separator inside it (a ` · ` in Touches hides a protected path after it, #0-406). A form it
+  knowingly lets through is named in its description. Backed by: the check's own test, for the forms it lists. Check: for
+  each new or changed check or parser, its description against its code, and which of these forms gets past it; one that
+  does is a finding, with the input as its `impact`, and the fix adds that input to the test. How a guard reads a
+  command and its paths is FAC-S03's.
 
 ## Other checks of these paths
 
