@@ -146,11 +146,16 @@ has "and the second item it names" "$(printf '#0-5  Item 5\n      in progress: c
 has "a clone of the plugin's repository, by its directory" "$(printf '#0-6  Item 6\n      in progress: clone plugin-0-6 (feat/no-item)')" "$out"
 has "an item no clone names can still start" "$(printf '#0-2  Item 2\n      can start')" "$out"
 has "the warning is no ban" "(a reason to look, not a ban)" "$(git -C "$BESIDE/product-a" branch -m fix/0-4-one; view 3)"
-for address in https://token@github.com/example/plugin git@github.com:example/plugin.git ssh://git@github.com/example/plugin.git; do
+for address in https://token@github.com/example/plugin git@github.com:example/plugin.git ssh://git@github.com/example/plugin.git \
+    https://github.com/Example/Plugin https://token@GitHub.com/EXAMPLE/plugin.git; do   # the last two: backlog #0-426
     git -C "$BESIDE/plugin-0-6" remote set-url origin "$address"
     out=$(view 3)
-    has "the plugin's address in another form: ${address%%example*}" "in progress: clone plugin-0-6" "$out"
+    has "the plugin's address in another form: ${address/token@/}" "in progress: clone plugin-0-6" "$out"
     hasnt "and it is not printed" "token@" "$out"
+done
+for address in https://github.com/other/plugin.git https://github.com.example.org/example/plugin.git https://github.com/example/plugin/more; do
+    git -C "$BESIDE/plugin-0-6" remote set-url origin "$address"
+    has "another repository says nothing: $address" "$(printf '#0-6  Item 6\n      can start')" "$(view 3)"
 done
 git -C "$BESIDE/plugin-0-6" remote set-url origin https://github.com/other/plugin.git
 has "a clone of another repository says nothing" "$(printf '#0-6  Item 6\n      can start')" "$(view 3)"
@@ -185,7 +190,24 @@ mkdir -p "$BESIDE/broken/.git" "$BESIDE/no-clone"
 out=$(view 3); code=$?
 if [ "$code" -eq 0 ]; then ok "a clone git cannot read does not stop the view"; else fail "exit $code beside a broken clone: $out"; fi
 has "and is named" "Not read, git cannot open it: broken." "$out"
-rm -rf "$BESIDE/broken" "$BESIDE/no-clone" "$BESIDE/product-a" "$BESIDE/plugin-0-6"
+rm -rf "$BESIDE/broken"
+
+# Names others chose reach the terminal as printable ASCII only (backlog #0-426): ESC in a directory's name, and in a
+# branch's U+009B, which git accepts there and some terminals read as ESC [.
+esc=$(printf '\033'); c1=$(printf '\302\233')
+mkdir -p "$BESIDE/bad${esc}[2J/.git"
+git -C "$BESIDE/product-a" branch -m "fix/0-4-x${c1}y"
+mv "$BESIDE/product-a" "$BESIDE/product${esc}[31m-a"
+printf 'docs/0-3-p%sq\n' "$c1" > "$WORK/open-prs"
+out=$(view 3)
+has "a clone's directory and branch are printed without control characters" "in progress: clone product?[31m-a (fix/0-4-x?y)" "$out"
+has "so is a directory git cannot open" "git cannot open it: bad?[2J." "$out"
+has "and a pull request's branch" "in progress: branch docs/0-3-p?q" "$out"
+hasnt "no ESC is left in the output" "$esc" "$out"
+hasnt "and no U+009B" "$c1" "$out"
+: > "$WORK/open-prs"
+mv "$BESIDE/product${esc}[31m-a" "$BESIDE/product-a"
+rm -rf "$BESIDE/bad${esc}[2J" "$BESIDE/no-clone" "$BESIDE/product-a" "$BESIDE/plugin-0-6"
 
 clone_beside product-b fix/0-4-x
 touch "$WORK/gh-fails"
@@ -220,6 +242,9 @@ printf '12\tdocs: six (test-product backlog #0-6)\n' > "$WORK/plugin-prs"
 out=$(view 3)
 has "says the plugin's pull requests are not read" "No .factory/plugin.pin naming a GitHub repository" "$out"
 has "and reads no title" "$(printf '#0-6  Item 6\n      can start')" "$out"
+printf 'PLUGIN_SOURCE=https://github.com/Example/Plugin.git\nPLUGIN_COMMIT=%040d\n' 0 > "$SRC/.factory/plugin.pin"
+(cd "$SRC" && git add -A && git -c user.name=t -c user.email=t@t commit -q -m 'a pin in capitals') && git -C "$CLONE" fetch -q
+has "a pin in another letter case is the same repository (backlog #0-426)" "in progress: example/plugin#12" "$(view 3)"
 : > "$WORK/plugin-prs"
 printf 'PLUGIN_SOURCE=https://github.com/example/plugin.git\nPLUGIN_COMMIT=%040d\n' 0 > "$SRC/.factory/plugin.pin"
 (cd "$SRC" && git add -A && git -c user.name=t -c user.email=t@t commit -q -m 'the pin back') && git -C "$CLONE" fetch -q
