@@ -51,6 +51,11 @@ Found by the security review of the change that moved the verifier's fetch list 
 - **A path can look like the vendor's and not be.** GitHub serves `<owner>/<repo>/blob/<sha>/…` for a commit of anyone's
   fork: the head of an open pull request from a fork of `spring-projects/spring-boot` answered 200 under the vendor's
   own address, with the changed file. No entry in use has this form; one had been proposed (backlog #0-355).
+- **Nor does a prefix that starts with a version hold it back.** Measured on 2026-12-31 with the same commit:
+  `blob/vfoo-0-g<sha>/README.adoc` answered 200, though there is no tag `vfoo` (`blob/vnosuchref/` answered 404), and
+  GitHub's API resolves that name to the fork's commit. Git reads `<anything>-<n>-g<sha>`, the form `git describe` prints,
+  as the sha at its end. This pull request's first text called `blob/v` safe; its independent review found that it is not.
+  Whether a whole tag and its slash (`blob/v3.5.16/`) holds is not measured.
 
 ### Assessment
 - **Low.** No whole host was ever in the list.
@@ -61,7 +66,7 @@ Found by the security review of the change that moved the verifier's fetch list 
   holds a letter or a digit, in the characters the hook lets through. The preflight, the hook and every script that loads
   the configuration through `config_load` refuse the rest. `tests/test-preflight.sh` holds both to the same cases.
 - **Not seen by it:** who can write under a prefix, a short one such as `github.com/s` included. That stays the review's;
-  FAC-S02 now names both that and the `blob/` case.
+  FAC-S02 now names that and the `blob/` cases.
 
 ## SF-2026-02: an agent could commit past the pre-commit secret scan
 

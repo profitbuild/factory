@@ -387,11 +387,11 @@ for entry in 'github.com/' 'github.com//' 'github.com//x' 'github.com/.' 'github
     if [ "$(jq -n --arg e "$entry" --arg p "$schema_domains" '$e | test($p)')" = false ]; then ok "... and the schema refuses it: $name"
     else fail "the schema's pattern accepts $name"; fi
 done
-for entry in tomcat.apache.org/security- example.org/a example.org/docs/3.5/; do
-    if [ "$(jq -n --arg e "$entry" --arg p "$schema_domains" '$e | test($p)')" = true ]; then ok "the schema accepts $entry"
+for entry in example.org/security- example.org/a example.org/docs/3.5/; do
+    with_config ".verifierDomains += [\"$entry\"]" "a host and the start of a path is accepted: $entry" "$green" '.ok == true'
+    if [ "$(jq -n --arg e "$entry" --arg p "$schema_domains" '$e | test($p)')" = true ]; then ok "... and the schema accepts it: $entry"
     else fail "the schema's pattern refuses $entry"; fi
 done
-with_config '.verifierDomains += ["example.org/docs/3.5/"]' "a host and a path is accepted" "$green" '.ok == true'
 with_config '.profile = "quarkus"' "a profile the plugin does not hold stops" "$green" "$(has "no profile for the configuration: no profile quarkus")"
 printf '#!/bin/sh\nexit 1\n' > "$WORK/bin/docker"
 expect "the profile's machine check: no Docker stops (spring-boot's preflight.sh)" "$green" "$(has "Docker is not reachable (Testcontainers tests need it)")"
