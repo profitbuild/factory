@@ -26,6 +26,40 @@ leak, and how its security features are built (incident-platform backlog #0-417)
 
 ---
 
+## SF-2026-06: the queue's view printed names others chose as they are
+
+- **Date:** 2026-12-31 (found and fixed).
+- **State:** fixed by incident-platform backlog #0-426, in the pull request that adds this entry; a product has the fix
+  once its pin moves to it.
+
+### Context
+Found by the security reviewer in the review of incident-platform's pin for backlog #0-422, for a directory's name. The
+analysis of #0-426 found that it holds for a branch's name too.
+
+### Situation
+- `bin/autopilot-backlog` prints the names of the clones beside the product's, of their branches, and of the head
+  branches of open pull requests, to the owner's terminal.
+- A name with control characters in it could change what the owner sees there, for example hide that an item is taken.
+  A directory's name is chosen by whoever can write beside the clone, a head branch's by whoever opens the pull request.
+- The titles of the plugin's open pull requests were read as lines of number and title. A line break in a title made its
+  second line an entry of its own, whose "number", the author's text, was printed (the security review of the fix).
+
+### Evidence
+- Measured, git 2.54: `git check-ref-format --branch` refuses ESC and DEL in a name, and accepts U+009B (a C1 control
+  character) and U+202E (it turns the text around). Its documentation names the ASCII control characters only.
+- Measured: with the script as it was, `tests/test-autopilot-backlog.sh` finds ESC and U+009B in the output.
+- Measured: with the script as it was, a title with a line break puts its second line in the place of the number.
+- Not tested: what a given terminal does with them, a pull request on GitHub whose branch has such a name, and whether
+  GitHub keeps a line break in a title.
+
+### Assessment
+Low. The command writes nothing and decides nothing, and the autopilot's own choice of an item does not read its output.
+
+### Fix (2026-12-31)
+Every such name is printed as printable ASCII, any other character as `?` (`shown` in the script): one allowlist, not a
+list of bad characters (CWE-150). A letter such as `ż` in a name reads `?` as well. A title's line break is escaped where
+the titles are read (`@tsv`), so one pull request is one entry and its number is GitHub's.
+
 ## SF-2026-05: on a resumed run the item's risk was the picker's word alone
 
 - **Date:** 2026-12-31 (found and fixed).
