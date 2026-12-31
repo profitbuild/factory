@@ -3,7 +3,7 @@ name: review
 description: Run one or more of the project's review agents (general, security, performance, migration, k8s, docs, architecture) against the current uncommitted changes, or against a pull request of profitbuild/factory (factory#<n>), in parallel, verify the claims they could not check, and report their findings
 argument-hint: "[factory#<n>] [1=general 2=security 3=performance 4=migration 5=k8s 6=docs 7=architecture, e.g. 123, 13, 2, 16 — 4/5 always auto-added when relevant; 6 only runs when typed]"
 disable-model-invocation: true
-allowed-tools: Bash(git status) Bash(git status --short) Bash(git diff --name-only) Bash(git diff --cached --name-only) Bash(git diff HEAD --name-only) Bash(git diff HEAD) Bash(git rev-parse HEAD) Bash(git fetch origin) Bash(git show refs/remotes/origin/HEAD:.ai/rules/protected-paths.md) Bash(plugins/autopilot/scripts/plugin-live.sh)
+allowed-tools: Bash(git status) Bash(git status --short) Bash(git diff --name-only) Bash(git diff --cached --name-only) Bash(git diff HEAD --name-only) Bash(git diff HEAD) Bash(git rev-parse HEAD) Bash(git fetch origin) Bash(git show refs/remotes/origin/HEAD:.ai/rules/protected-paths.md) Bash(git show refs/remotes/origin/HEAD:.ai/rules/review/_calibration.md) Bash(plugins/autopilot/scripts/plugin-live.sh)
 ---
 
 Review the current uncommitted changes using the project's review agents. This is the manual entry to
@@ -184,6 +184,12 @@ Present each reviewer's findings under its own heading (`## General review`, `##
 `## Architecture review` — only for the ones that ran), then `## Verification` (one line per claim: verdict,
 claim, source or why). Say in one line which gated reviewers were added or skipped. Don't merge or re-rank
 findings across reviewers.
+
+Then one line on the product's calibration (backlog #0-425). Run yourself, exactly this command,
+`git show refs/remotes/origin/HEAD:.ai/rules/review/_calibration.md`: it says whether this repository's base has the
+file (for a `factory#<n>` too: never that pull request's base). Say what each reviewer said of it (read, the base has
+none, the read failed), and name every reviewer that said nothing of it or that your own answer contradicts. A
+reviewer's "read" is its word: only its transcript shows the command.
 
 Then one line: whether any reviewer raised a **blocking** finding per `plugins/autopilot/rules/review/_common.md` (data
 isolation, auth, shared security, startup-breaking migration/build, data loss — and any finding citing a
