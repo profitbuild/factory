@@ -513,6 +513,7 @@ expect_hint "unsafe git grep option: hint"     'git grep --untracked secret'
 expect_hint "git branch delete: hint"          'git branch -D feat/x'
 expect_hint "gh-read mode names gh reads"      'cat x' --gh-read 'gh pr list/view/diff'
 expect_hint "architect mode names git add"     'cat x' --architect 'git add of .ai/decisions/'
+expect_hint "architect mode names the Backlog trailer" 'cat x' --architect '--trailer "Backlog: #0-<n>"'
 
 W="$HOOKS/write-scope.sh"
 echo "write-scope"
