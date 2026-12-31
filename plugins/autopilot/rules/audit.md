@@ -164,6 +164,24 @@ of it. `FAC-` rules (`factory.md`) are neither: they judge only paths no autopil
 in the owner's manual `/autopilot:review` alone (backlog #0-161). Rules missed repeatedly are candidates for the architect's calibration, or for a test (a rule a
 check enforces needs no one to remember it).
 
+**Costs** — `costs` in the audit data (`plugins/autopilot/scripts/audit-costs.sh`, backlog #0-204), from the trace each
+run leaves in its clone: tokens by kind and time, for the audited `period` and for the `previous` one of the same length.
+
+- **What to compare:** the period's `median` per item with the previous one's, then `perStage` and `perAgent` to see
+  where a change sits. "Cost above the norm" and "a clear cost increase" (the severities above) mean against the previous
+  period, never against a number of your own. `perStage` and `perAgent` are totals, so compare them per call
+  (`calls`) when the periods hold different numbers of runs.
+- **What it cannot say:** a run in `notMeasured` and an item marked `partial` have an unknown cost, not a low one. When
+  they are more than a few of the period's runs, or `error` stands in place of the numbers, say that the cost is not
+  measured and draw no trend from it. Traces are local: the runs of another clone are not here.
+- **Time:** `wallMs` is from a run's first call to its last, waits for a usage limit included. The reviewers run side by
+  side, so `perStage`'s `durationMs` is the sum of the agents' time, not the time that passed.
+- **A costly item is a case only with its cause:** `costliest` names where to look (its rounds, `testFixes`, its PR's record).
+  A high cost that its size explains is no finding. The reviewers' report owns a cost that review rounds caused,
+  the pipeline report the rest.
+- `testFixes` (a failed test gate the implementer was asked to fix) and `stops` (blocked runs by stage) count toward the
+  stage they point at, like the signals above.
+
 ## Pipeline audit
 
 The target `pipeline` (backlog #0-121; agent `audit-pipeline`) audits containment across the whole autopilot,

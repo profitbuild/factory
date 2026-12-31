@@ -3,8 +3,8 @@
 # Collects the audit's raw data into one JSON file and prints a short summary as JSON.
 #   audit-data.sh <since YYYY-MM-DD>
 # Data: autopilot PRs updated since the date (labels, with human:* only as verifiedLabels / unverifiedLabels — see
-# "Owner labels" below; body with the verdict JSON in <details>), items with **Escaped from:**, seeded-defect results, the local run history, and the
-# transcript directory (Claude Code keeps transcripts for cleanupPeriodDays, 90 in settings.json).
+# "Owner labels" below; body with the verdict JSON in <details>), items with **Escaped from:**, seeded-defect results, the local run history, what the runs
+# cost (`costs`, audit-costs.sh), and the transcript directory (Claude Code keeps transcripts for cleanupPeriodDays, 90 in settings.json).
 #
 # For the pipeline audit (backlog #0-121) it also collects the merged /autopilot:ready PRs (branches docs/backlog-ready-*, with
 # their "Ready check" section; the items each one readied are read from its merge, "Which /autopilot:ready PR" below) and derives the CASES by the rules in plugins/autopilot/rules/audit.md, "Pipeline audit" —
@@ -201,12 +201,18 @@ seeded='[]'
 seeded_clean='[]'
 [ -f .ai/audit/benchmark/clean.md ] && seeded_clean=$(grep -E '^\|' .ai/audit/benchmark/clean.md | jq -R . | jq -s .)
 state=$(state_init; cat "$STATE_FILE")
+# What the runs cost, this period and the one before (backlog #0-204). An answer that is none says so in the data: an
+# analyst must not read its absence as a period without cost.
+costs_file="$RUNS_DIR/audit/costs-$since.json"
+"$FACTORY_SCRIPTS_DIR/audit-costs.sh" "$since" > "$costs_file" 2>/dev/null \
+    && jq -e '(.period | type) == "object" and (.previous | type) == "object"' "$costs_file" >/dev/null 2>&1 \
+    || echo '{"error":"audit-costs.sh gave no answer: the costs of this period are not measured"}' > "$costs_file"
 proj_dir="$HOME/.claude/projects/$(printf '%s' "$FACTORY_ROOT" | sed 's#[/.]#-#g')"
 
 # PR bodies go through a file (--slurpfile): 200 bodies on a command line can exceed ARG_MAX.
 jq -n --arg since "$since" --slurpfile prs "$prs_file" --slurpfile ready "$ready_file" --slurpfile readyItems "$ready_items_file" --argjson escaped "$escaped" \
       --argjson escapedNew "$escaped_new" --slurpfile events "$events_file" --arg owner "$owner" \
-      --argjson ownerIsAutopilot "$owner_is_autopilot" --slurpfile vouch "$vouch_file" \
+      --argjson ownerIsAutopilot "$owner_is_autopilot" --slurpfile vouch "$vouch_file" --slurpfile costs "$costs_file" \
       --argjson seeded "$seeded" --argjson seededClean "$seeded_clean" --argjson state "$state" --arg transcripts "$proj_dir" '
   def first_match($re): [match($re).captures[0].string] | first;
   # Every category of scopeOf (backlog-autopilot.js); test-autopilot-workflow.mjs holds the two lists equal.
@@ -307,7 +313,7 @@ jq -n --arg since "$since" --slurpfile prs "$prs_file" --slurpfile ready "$ready
                          | ($vouch[0][$l] // {commit: null, verified: false, reason: "not checked"})
                          | select(.verified != true) | {line: $l, commit, reason}],
      prs: $prsV, readyPrs: [$ready[0][] | select(.mergedAt != null)], escaped: [$escaped[] | select(vouched)],
-     seeded: $seeded, seededClean: $seededClean, state: $state,
+     seeded: $seeded, seededClean: $seededClean, state: $state, costs: $costs[0],
      cases: ($prCases + $stateCases + $escapedCases), transcriptsDir: $transcripts}' > "$out"
 
 jq -n --arg file "$out" --argjson n "$(jq length "$prs_file")" --arg transcripts "$proj_dir" \
