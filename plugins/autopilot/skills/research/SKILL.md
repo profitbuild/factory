@@ -13,10 +13,11 @@ reach is not obvious yet.
 
 **Analysis only.** Never edit a file of the product, commit, push or change a setting here, however small the fix looks
 once the analysis is done. When the next step is implementation, say so and wait to be asked. The implementation, then
-the owner's ship step, follow as ordinary conversation.
+the owner's ship step (`/autopilot:ship`), follow as ordinary conversation.
 
 **Why `allowed-tools` holds `WebSearch` alone** (backlog #0-397; tested on Claude Code 2.1.346). An entry runs unasked, so
-each must buy something and open nothing:
+each must buy something and open as little as it can. `WebSearch` is no exception: it sends its query out unasked, so
+step 2 says what never goes into one. What is left out, and why:
 - `WebFetch` keeps Claude Code's own check (the owner's prompt, or in auto mode its classifier): this session reads pages
   others wrote and can read the product's files, so an address built from a page could carry a secret out.
 - `Read` needs no entry inside the repository, and with one it reads outside it unasked.

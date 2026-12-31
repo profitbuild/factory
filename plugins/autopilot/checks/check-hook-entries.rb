@@ -423,7 +423,7 @@ plugin_agents = agent_files(File.join(PLUGIN, 'agents'))
 fail!('plugins/autopilot/agents has no agent definition') if plugin_agents.empty?
 plugin_agents.each { |file| check_markdown(file, 'autopilot:') }
 agent_files(File.join(claude, 'agents')).each { |file| check_markdown(file, '') }
-# The plugin's skills (backlog #0-347, step 4b.2) and the product's own (the owner's, `myship`).
+# The plugin's skills (backlog #0-347, step 4b.2) and the product's own, if it has any.
 plugin_skills = Dir.glob(File.join(PLUGIN, 'skills', '**', 'SKILL.md')).sort
 fail!('plugins/autopilot/skills has no skill') if plugin_skills.empty?
 # A skill.md spelt another way is not read above, but may be a skill where file names have no case (a Mac's disk).

@@ -188,5 +188,5 @@ findings across reviewers.
 Then one line: whether any reviewer raised a **blocking** finding per `plugins/autopilot/rules/review/_common.md` (data
 isolation, auth, shared security, startup-breaking migration/build, data loss — and any finding citing a
 rule with a concrete impact), a `NEEDS_HUMAN`, a refuted claim or an unverifiable one. That decides whether it's
-safe to move on to the owner's ship step (the command the product's `CLAUDE.md` names). And one line on whether `factory.md` applied (Step 2) and for which paths, so the
+safe to move on to the owner's ship step (`/autopilot:ship`, unless the product's `CLAUDE.md` names its own). And one line on whether `factory.md` applied (Step 2) and for which paths, so the
 owner can check that decision too.

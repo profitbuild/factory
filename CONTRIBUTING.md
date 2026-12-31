@@ -62,14 +62,18 @@ A round that finds something is followed by fixes as further commits and a new `
 
 ### Conventions of commit messages and pull request descriptions
 
-**Until incident-platform's stage 4.5 for the format of the pull request description**, which moves here once the
-dispatcher opens the pull requests (#0-256), **and until stage 5 for the rest**, which moves here with the rules of
-the review. Their source is incident-platform: its
-[`CLAUDE.md`](https://github.com/profitbuild/incident-platform/blob/main/CLAUDE.md) ("Conventions") and its skill
-[`/myship`](https://github.com/profitbuild/incident-platform/blob/main/.claude/skills/myship/SKILL.md); read them there,
-since this file does not copy them. In one sentence: Conventional Commits with a scope, a body that says what
-and why, and the number from incident-platform's backlog, and a description with `## Summary`, the tests, and
-`## Notes for reviewers`.
+**A commit message's format has one source, here:**
+[`plugins/autopilot/rules/commit-format.md`](plugins/autopilot/rules/commit-format.md); its items are
+incident-platform's backlog's.
+
+**The rest is still incident-platform's**: the types and scopes, and the prefixes of the branches, in its
+[`CLAUDE.md`](https://github.com/profitbuild/incident-platform/blob/main/CLAUDE.md) ("Conventions"), until stage 5, when
+they move here with the rules of the review. A pull request's description has `## Summary`, the tests, and
+`## Notes for reviewers`, until incident-platform's stage 4.5, when its format moves here once the dispatcher opens the
+pull requests (#0-256).
+
+The plugin's `/autopilot:ship` does not run in this repository, which has no `.factory/autopilot.json` and so no gate
+for it: the owner commits, pushes and opens the pull request, and this repository's CI is the gate.
 
 **The pull request's title names its items** as `(<product> backlog #0-N)`, or `(<product> backlog #0-N, #0-M)` for
 more than one: a product's `plugins/autopilot/bin/autopilot-backlog` tells that an item is in progress here by this form

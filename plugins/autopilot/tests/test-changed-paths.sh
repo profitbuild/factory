@@ -235,7 +235,7 @@ else echo "::error::--working-tree: expected the working tree's (unknown) profil
 git checkout -q main && git -c user.email=t@t -c user.name=t revert --no-edit HEAD >/dev/null
 mkdir -p .git/autopilot && echo "run $(git rev-parse HEAD)" > .git/autopilot/LOCK
 out=$(plugins/autopilot/scripts/changed-paths.sh --working-tree main)
-if printf '%s' "$out" | jq -e '.error | test("manual /autopilot:review only")' >/dev/null 2>&1; then echo "  ok: --working-tree is refused while a run holds the lock"
+if printf '%s' "$out" | jq -e '.error | test("/autopilot:review and /autopilot:ship only")' >/dev/null 2>&1; then echo "  ok: --working-tree is refused while a run holds the lock"
 else echo "::error::--working-tree under a lock: expected a refusal, got $(printf '%s' "$out" | head -c 200)"; failures=$((failures+1)); fi
 rm -f .git/autopilot/LOCK
 echo "review/aaaaaaaa $(git rev-parse HEAD) $(git rev-parse HEAD)" > .git/autopilot/SEED

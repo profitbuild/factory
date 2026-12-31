@@ -38,7 +38,7 @@ Co-Authored-By: <name> <noreply@anthropic.com>
 - **Not in it:** files, test results, review verdicts or rounds, the author's confidence (the diff and the pull request
   hold them, or they are a claim with nothing behind it), and what an ADR says (name the ADR instead).
 - **About 100 words** besides the trailers: past that the check warns and lets it through. The warning goes to the
-  check's stderr, which the owner's ship step is to show once it runs the check (backlog #0-396's last step); `guard-commit.sh` refuses only on a refusal, so an agent's commit
+  check's stderr, which the owner's ship step shows; `guard-commit.sh` refuses only on a refusal, so an agent's commit
   passes it without the warning, and the length is the owner's to judge when the item ships.
 - A `Constraint:` whose breach breaks the code also has its Javadoc or its test: the next agent meets those every
   time, a commit only when it asks.
