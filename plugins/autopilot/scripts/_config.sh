@@ -35,7 +35,9 @@ CONFIG_REQUIRED='["version","profile","baseBranch","modules","sharedModules","ar
 # and no field beyond the schema's is allowed.
 # shellcheck disable=SC2016 # a jq program: its $required and $re are jq's variables, not the shell's
 CONFIG_CHECK_JQ='
-  def str($re): type == "string" and test($re);
+  # No value holds a line break: `$` in jq also matches before a final one, so "main\n" passed as a branch name, which the
+  # schema and the workflow refuse (backlog #0-427).
+  def str($re): type == "string" and (contains("\n") | not) and test($re);
   def strs($re): type == "array" and all(.[]; str($re));
   if type != "object" then ["the file is not a JSON object"] else
   ($required - keys | map("missing field " + .))
@@ -53,7 +55,7 @@ CONFIG_CHECK_JQ='
   + (if has("modules") and has("areas") and ((.modules | type) == "array") and ((.areas | type) == "array")
         and ((.modules - (.modules - .areas)) | length) > 0 then ["a name is both a module and an area"] else [] end)
   + (if has("branchPrefixes") and ((.branchPrefixes | type == "object" and length > 0
-        and all(keys[]; test("^[a-z][a-z0-9-]*$")) and all(.[]; str("^[a-z]+$"))) | not)
+        and all(keys[]; str("^[a-z][a-z0-9-]*$")) and all(.[]; str("^[a-z]+$"))) | not)
      then ["branchPrefixes is not a map of a lower-case type to a lower-case prefix"] else [] end)
   + (if has("labels") and ((.labels | type == "object" and (keys | sort) == (["autopilot","blocked","needsDecision","riskHigh","shadow","stop"])
         and all(.[]; str("^[^\\s].*$"))) | not)
