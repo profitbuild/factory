@@ -45,8 +45,9 @@
 #      together, not rule 5 alone: a wrapper this list does not know (`stdbuf`, an interpreter) passes rule 5 and fails
 #      rule 4, whose SAFE_PREFIXES is closed; and the options of git fetch and push are guard-git-push.sh's, which lets
 #      one exact form of each through. One rule passes both and can still commit unseen, rule 4's exemption
-#      `./mvnw *`: it runs the build's own code, and a Maven goal can run `git commit -n` (#0-116: no rule bounds it);
-#      the profile's guard-maven.sh refuses the goals it names, and a push is still scanned (guard-git-push.sh, CI).
+#      `./mvnw *`: it runs the build's own code, a test or a plugin's execution bound to a phase, which can run
+#      `git commit -n` (#0-116: no rule bounds it); the profile's guard-maven.sh lets only a few goals through (#0-423),
+#      and a push is still scanned (guard-git-push.sh, CI).
 # Which agents: every definition whose `tools:` holds Bash (none named: every tool) has a list, follows another's
 # (ALSO_FOR), or is in EXEMPT with its reason; an exemption that names no such agent, or one that has a list after all,
 # is stale and fails, as check-hook-entries.rb's UNGUARDED (backlog #0-186). A list that names no command fails.

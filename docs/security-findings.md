@@ -26,6 +26,53 @@ leak, and how its security features are built (incident-platform backlog #0-417)
 
 ---
 
+## SF-2026-07: an agent could skip the tests, or run any Maven plugin, past the build guard
+
+- **Date:** 2026-12-31 (found and fixed).
+- **State:** fixed by incident-platform backlog #0-423, in the pull request that adds this entry; a product has the fix
+  once its pin moves to it.
+
+### Context
+The independent review of factory#63 found that a plugin's goal named by its coordinates passed the `spring-boot`
+profile's `guard-maven.sh`. The analysis of that item, by the owner's session, found the wider cause.
+
+### Situation
+- The guard keeps an unattended agent from making a failing test pass by not running it, and from running through Maven
+  a program no hook reads, a `git commit -n` among them, which skips the secret scan before a commit.
+- It was a list of what to refuse, matched on the command's text. Maven and bash both take other spellings of the same
+  thing: a goal by its coordinates, a goal in quotes, a plugin the list did not name, a property after a space, an
+  option with its value attached, another POM.
+
+### Evidence
+- **Measured on 2026-12-31,** by giving command texts to the session's Bash guards, none run: of the forms tried that
+  should have been refused, only the plain `exec:java` was. Of the 75 refused forms `hooks/test-hooks.sh` now holds, 62
+  pass the old guard.
+- **Measured on Maven 3.9.16:** a property after a space sets `skipTests`, and an attached settings file is read.
+- **Reasoned:** that a plugin's goal then runs a program was not tried.
+
+### Assessment
+Medium. The test gate runs the build again with its own command, so a skipped test did not reach a pull request as a
+passed one, and what a commit holds is scanned before a push and in CI.
+
+### Fix (2026-12-31)
+- The guard reads the command's words as bash passes them and lets one closed form through: a few options, `-pl`,
+  `-Dtest`, `-Dsurefire.failIfNoSpecifiedTests`, the phases up to `verify` that an agent needs, and `dependency:tree`.
+- Any program before `./mvnw` is refused. The first version let one through that was no wrapper it knew (`stdbuf`),
+  trusting the session's allow rules; but Claude Code takes `stdbuf`, `timeout` and a few more off before it matches a
+  rule (its permissions page), so `Bash(./mvnw *)` would have allowed it. Found while checking the second review's claims.
+- **Weaker there than before:** the old guard refused the text `-DskipTests` in any command. The new one does not read a
+  Maven name that a glob puts together after the first word (`timeout 60 ./mv?w …`), another program's name (`mvnd`,
+  `./MVNW` on a disk that ignores case), or what git and gh run themselves (`git bisect run ./mvnw …`, an alias). The
+  session's allow rules hold these: none matches such a command.
+- A `!` in `-Dtest` is refused: `-Dtest='!FailingTest'` ran every test but the failing one and succeeded. The old guard
+  let it through too. Found by the independent review.
+- **What stays open:** the build's own code, a test an agent writes or a plugin's execution it binds to a phase in a POM
+  (incident-platform backlog #0-116); and `-Dtest` itself, which names the tests to run, so it can name only those that
+  pass, or none when `failIfNoSpecifiedTests` is `false`, as before. The test gate's own command runs every test.
+
+
+---
+
 ## SF-2026-06: the queue's view printed names others chose as they are
 
 - **Date:** 2026-12-31 (found and fixed).
@@ -59,6 +106,8 @@ Low. The command writes nothing and decides nothing, and the autopilot's own cho
 Every such name is printed as printable ASCII, any other character as `?` (`shown` in the script): one allowlist, not a
 list of bad characters (CWE-150). A letter such as `ż` in a name reads `?` as well. A title's line break is escaped where
 the titles are read (`@tsv`), so one pull request is one entry and its number is GitHub's.
+
+---
 
 ## SF-2026-05: on a resumed run the item's risk was the picker's word alone
 
@@ -240,7 +289,8 @@ git accepts through the guard.
   `git_grep_unsafe`'s (review rounds 1 and 3 of factory#63). One rule passes both and can still commit unseen:
   `Bash(./mvnw *)`, rule 4's exemption for #0-116, runs the build's own code, and a Maven goal can run
   `git commit -n`; the profile's `guard-maven.sh` refuses the goals it names, and what such a commit holds is still
-  scanned before a push and in CI (the independent review of factory#63).
+  scanned before a push and in CI (the independent review of factory#63). Since SF-2026-07 that guard lets a few goals
+  through instead; the build's own code, a test or a plugin's execution in a POM, can still commit so.
 - **Weaker there than before:** `guard-tests.sh` refused the text `--no-verify` in any command, so it caught such a hidden
   commit when it was written with that option in full, though not with `-n` in a cluster. The text match was not kept: it
   is the list this fix replaces, and it refused plain searches for the option's name.
