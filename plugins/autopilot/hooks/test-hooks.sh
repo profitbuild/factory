@@ -1634,6 +1634,7 @@ PROBE="$HOOKS/plugin-probe.sh"; LIVE_SCRIPT="$HOOKS/../scripts/plugin-live.sh"
 mkdir -p "$WORK/repo/.devcontainer" "$WORK/cc"
 printf '# a comment\nCLAUDE_CODE_VERSION=2.1.310\n' > "$WORK/repo/.devcontainer/claude-code.pin"
 printf '#!/bin/sh\nprintf "%%s\\n" "${CC_STUB_VERSION-2.1.310} (Claude Code)"\n' > "$WORK/cc/claude" && chmod +x "$WORK/cc/claude"
+saved_execpath=${CLAUDE_CODE_EXECPATH-}; had_execpath=${CLAUDE_CODE_EXECPATH+set}
 export CLAUDE_CODE_EXECPATH="$WORK/cc/claude"
 rm -f "$WORK/repo/.git/autopilot/plugin-hooks-live"
 expect 0 "the probe lets any other command through, untouched" "${OWNER[@]}" "$PROBE" -- "$(bash_call 'git status')"
@@ -1686,7 +1687,8 @@ live_out=$(cd "$WORK/repo" && plugins/autopilot/scripts/plugin-live.sh); live_rc
 if [ "$live_rc" -eq 1 ] && jq -e '.live == false and (.reason | contains("cannot read the pinned Claude Code version"))' <<<"$live_out" >/dev/null; then echo "  ok: live hooks and no readable pin: not live (#0-365)"
 else echo "::error::plugin-live.sh with no pin: $live_rc $live_out"; failures=$((failures+1)); fi
 mv "$WORK/pin.bak" "$WORK/repo/.devcontainer/claude-code.pin"
-unset CLAUDE_CODE_EXECPATH
+# The session's own value back, as it was before this block (review round 1 of factory#79).
+if [ -n "$had_execpath" ]; then export CLAUDE_CODE_EXECPATH=$saved_execpath; else unset CLAUDE_CODE_EXECPATH; fi
 # Only what this block copied goes (the guard of factory scripts compares plugins/ with the base, untracked files too).
 (cd "$WORK/repo" && git clean -fdq -- plugins)
 

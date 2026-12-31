@@ -6,6 +6,9 @@
 # installs the plugin may be one, in `claude -p`; one where its marketplace was declined) has no such record, and every guard of the agents is off
 # there. Run first by /autopilot:review and by the workflows that start agents without the preflight (/autopilot:audit, /autopilot:docs-audit,
 # /autopilot:seed-bugs), which stop on false; the preflight reads the same record, written by factory-ops-bash.sh.
+# Since backlog #0-365 live also means the session's Claude Code is the version .devcontainer/claude-code.pin names
+# (_common.sh's claude_code_on_pin, the preflight's check): the owner's sessions on a host whose Claude Code updated
+# itself run the hooks on input no measurement covers, and are told to start the pinned one instead.
 #   plugin-live.sh            (no arguments)
 # ============================================================
 set -uo pipefail
