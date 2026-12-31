@@ -56,7 +56,8 @@ async function run() {
   phase('Audit')
   // The plugin's hooks are live in this session (backlog #0-346, review round 1): every agent's guard is one of them, and
   // the session that installs the plugin may run without them. plugin-live.sh answers live only when the plugin's probe hook
-  // saw its call; this workflow starts no agent otherwise (the autopilot's preflight checks the same).
+  // saw its call and the session's Claude Code is the pinned version (backlog #0-365); this workflow starts no agent
+  // otherwise (the autopilot's preflight checks the same).
   const live = await as('factory-ops', 'Run the factory script: plugin-live.sh', { schema: LIVE, label: 'plugin hooks' })
   if (live?.live !== true) return { outcome: 'NOT_STARTED', reason: String(live?.reason ?? live?.error ?? 'plugin-live.sh gave no answer').slice(0, 400) }
   const drift = await as('review-docs', [

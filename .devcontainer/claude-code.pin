@@ -1,6 +1,6 @@
 # The Claude Code the devcontainer image installs, and so every task container (backlog #0-249, #0-283, ADR-0065).
-# Read, never sourced, by install-claude-code.sh (the image's build, and CI's --check) and by
-# scripts/factory/preflight.sh, which refuses any other running version. One KEY=value per line; a ` # comment` may
+# Read, never sourced, by install-claude-code.sh (the image's build, and CI's --check) and, in a product, by the plugin's
+# scripts/preflight.sh and scripts/plugin-live.sh (backlog #0-365), which refuse any other version. One KEY=value per line; a ` # comment` may
 # follow a value (the secret scan's allow comment on the key's line: a fingerprint is no secret, ADR-0036).
 #
 # A bump is a pull request that changes these lines together, then the seed-bugs benchmark and ADR-0064's

@@ -216,6 +216,7 @@ with_pin "# CLAUDE_CODE_VERSION=2.1.310" "a commented-out version is no pin" "$g
 CV="Claude Code" expect "an output without a version stops" "$green" "$unread"
 CV="" expect "an empty output stops" "$green" "$unread"
 CV="2.1.310.1 (Claude Code)" expect "a version of four fields stops" "$green" "$unread"
+CV="2.1.310-dev.9 (Claude Code)" expect "the pin's version with a suffix stops" "$green" "$unread"
 CV="2.99999999999999999999.0 (Claude Code)" expect "a field too long for a number stops" "$green" "$unread"
 EXEC="$WORK/running" expect "the running binary decides, not the one on PATH" "$green" "$(other 2.1.294)"
 EXEC="$WORK/no-such-claude" expect "a running binary that cannot answer stops (no fallback to PATH)" "$green" "$unread"

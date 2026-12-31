@@ -6,18 +6,26 @@
 # installs the plugin may be one, in `claude -p`; one where its marketplace was declined) has no such record, and every guard of the agents is off
 # there. Run first by /autopilot:review and by the workflows that start agents without the preflight (/autopilot:audit, /autopilot:docs-audit,
 # /autopilot:seed-bugs), which stop on false; the preflight reads the same record, written by factory-ops-bash.sh.
-# Since backlog #0-365 live also means the session's Claude Code is the version .devcontainer/claude-code.pin names
-# (_common.sh's claude_code_on_pin, the preflight's check): the owner's sessions on a host whose Claude Code updated
-# itself run the hooks on input no measurement covers, and are told to start the pinned one instead.
+# Since backlog #0-365 live also means the session's Claude Code binary is the version .devcontainer/claude-code.pin
+# names on the base (_common.sh's claude_code_on_pin, the preflight's check, and its known limit): on a host whose Claude
+# Code updated itself the hooks run on input no measurement covers. Only what runs this script is held to the pin: the
+# skills review, accept, ready and plan-backlog and the three workflows above, not /autopilot:research,
+# /autopilot:challenge or a session that runs none of them.
 #   plugin-live.sh            (no arguments)
 # ============================================================
 set -uo pipefail
 . "$(dirname "$0")/_common.sh"
 if plugin_hooks_live 60; then
     # The pinned Claude Code too (backlog #0-365): the hooks are live, but a version the pin does not name gives them
-    # input the autopilot's measurements do not cover, and a spike run on it decides a design for a version the
-    # autopilot does not run. The owner starts the session with the pinned binary (the product's docs say where).
-    why=$(claude_code_on_pin "start this session with the pinned Claude Code, as the product's docs say")
+    # input the autopilot's measurements do not cover. In the devcontainer the image holds the binary, so it is rebuilt;
+    # on a host the owner starts the pinned one (the product's docs say how: the plugin's README, "Starting a new
+    # product", step 10).
+    if [ "${FACTORY_DEVCONTAINER:-}" = 1 ]; then
+        fix="rebuild the devcontainer from the base branch and start a new session in it"
+    else
+        fix="quit this session and start a new one with the pinned Claude Code, as the product's docs say (installing it is not enough: a running session keeps its old version)"
+    fi
+    why=$(claude_code_on_pin "$fix" "$(base_ref)")
     if [ -n "$why" ]; then jq -n --arg r "$why" '{live: false, reason: $r}'; exit 1; fi
     jq -n '{live: true}'; exit 0
 fi

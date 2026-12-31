@@ -1678,10 +1678,42 @@ expect 2 "a probe whose session id holds a character outside [A-Za-z0-9-]" "${OW
 expect 2 "a probe whose input names no session"        "${OWNER[@]}" "$PROBE" -- '{"tool_name":"Bash","tool_input":{"command":"plugins/autopilot/scripts/plugin-live.sh"}}'
 # Backlog #0-365: live hooks on a Claude Code other than the pin's are not live for the factory's sessions, and say why.
 expect 0 "the probe, then another version"             "${OWNER[@]}" "$PROBE" -- "$(bash_call 'plugins/autopilot/scripts/plugin-live.sh')"
-live_out=$(cd "$WORK/repo" && CC_STUB_VERSION=2.1.358 plugins/autopilot/scripts/plugin-live.sh); live_rc=$?
-if [ "$live_rc" -eq 1 ] && jq -e '.live == false and (.reason | contains("Claude Code 2.1.358 is running, not the pinned 2.1.310") and contains("start this session with the pinned Claude Code"))' <<<"$live_out" >/dev/null; then echo "  ok: live hooks on another Claude Code: not live, naming both versions (#0-365)"
+live_out=$(cd "$WORK/repo" && env -u FACTORY_DEVCONTAINER CC_STUB_VERSION=2.1.358 plugins/autopilot/scripts/plugin-live.sh); live_rc=$?
+if [ "$live_rc" -eq 1 ] && jq -e '.live == false and (.reason | contains("Claude Code 2.1.358 is running, not the pinned 2.1.310") and contains("quit this session and start a new one with the pinned Claude Code"))' <<<"$live_out" >/dev/null; then echo "  ok: live hooks on another Claude Code: not live, naming both versions (#0-365)"
 else echo "::error::plugin-live.sh on another version: $live_rc $live_out"; failures=$((failures+1)); fi
+# live_case <what> <exit code> <jq expression> [VAR=value...] — the probe, then plugin-live.sh with those variables.
+live_case() {
+    local what=$1 want=$2 expr=$3; shift 3
+    expect 0 "the probe, then $what" "${OWNER[@]}" "$PROBE" -- "$(bash_call 'plugins/autopilot/scripts/plugin-live.sh')"
+    live_out=$(cd "$WORK/repo" && env "$@" plugins/autopilot/scripts/plugin-live.sh); live_rc=$?
+    if [ "$live_rc" -eq "$want" ] && jq -e "$expr" <<<"$live_out" >/dev/null; then echo "  ok: $what (#0-365)"
+    else echo "::error::plugin-live.sh, $what: $live_rc $live_out"; failures=$((failures+1)); fi
+}
+live_case "another version in the devcontainer: rebuild it" 1 '.live == false and (.reason | contains("rebuild the devcontainer from the base branch") and (contains("quit this session") | not))' \
+    FACTORY_DEVCONTAINER=1 CC_STUB_VERSION=2.1.358
+live_case "the pin's version with a suffix: not live" 1 '.live == false and (.reason | contains("cannot read the version of Claude Code"))' CC_STUB_VERSION=2.1.310-dev.9
+# Without CLAUDE_CODE_EXECPATH a claude on PATH proves nothing on a host; in the devcontainer it is the only one.
+live_case "no CLAUDE_CODE_EXECPATH on a host, the pin's version on PATH: not live" 1 \
+    '.live == false and (.reason | contains("cannot read the version of Claude Code") and contains("quit this session and start a new one"))' \
+    -u CLAUDE_CODE_EXECPATH -u FACTORY_DEVCONTAINER PATH="$WORK/cc:$PATH"
+live_case "... in the devcontainer: live" 0 '.live == true' -u CLAUDE_CODE_EXECPATH FACTORY_DEVCONTAINER=1 PATH="$WORK/cc:$PATH"
+# The pin is the base's, not the change's (the challenge of factory#79): a base commit that pins 2.1.310, made without
+# touching the checkout or its index, and an uncommitted bump to 2.1.358 beside it. The lock an earlier block left goes
+# aside: base_ref reads its commit before FACTORY_BASE_REF.
+[ ! -e "$WORK/repo/.git/autopilot/LOCK" ] || mv "$WORK/repo/.git/autopilot/LOCK" "$WORK/lock.aside"
+pin_base=$(cd "$WORK/repo" && export GIT_INDEX_FILE="$WORK/pin.index" && git read-tree HEAD \
+    && git update-index --add --cacheinfo "100644,$(git hash-object -w .devcontainer/claude-code.pin),.devcontainer/claude-code.pin" \
+    && git -c user.name=t -c user.email=t@t commit-tree -m pin -p HEAD "$(git write-tree)")
 mv "$WORK/repo/.devcontainer/claude-code.pin" "$WORK/pin.bak"
+echo 'CLAUDE_CODE_VERSION=2.1.358' > "$WORK/repo/.devcontainer/claude-code.pin"
+live_case "an uncommitted pin bump, on the base's pin: live" 0 '.live == true' FACTORY_BASE_REF="$pin_base"
+live_case "an uncommitted pin bump, on the bump's version: not live" 1 '.live == false and (.reason | contains("not the pinned 2.1.310 (.devcontainer/claude-code.pin at "))' \
+    FACTORY_BASE_REF="$pin_base" CC_STUB_VERSION=2.1.358
+live_case "a base that does not resolve: refused, not the change's own pin" 1 '.live == false and (.reason | contains("the base no-such-base does not resolve"))' \
+    FACTORY_BASE_REF=no-such-base CC_STUB_VERSION=2.1.358
+live_case "a first pin, which the base does not have: the checkout's" 0 '.live == true' CC_STUB_VERSION=2.1.358
+rm -f "$WORK/repo/.devcontainer/claude-code.pin" "$WORK/pin.index"
+[ ! -e "$WORK/lock.aside" ] || mv "$WORK/lock.aside" "$WORK/repo/.git/autopilot/LOCK"
 expect 0 "the probe, then no pin"                       "${OWNER[@]}" "$PROBE" -- "$(bash_call 'plugins/autopilot/scripts/plugin-live.sh')"
 live_out=$(cd "$WORK/repo" && plugins/autopilot/scripts/plugin-live.sh); live_rc=$?
 if [ "$live_rc" -eq 1 ] && jq -e '.live == false and (.reason | contains("cannot read the pinned Claude Code version"))' <<<"$live_out" >/dev/null; then echo "  ok: live hooks and no readable pin: not live (#0-365)"
