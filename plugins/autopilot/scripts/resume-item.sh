@@ -60,6 +60,20 @@ git cat-file -e "refs/heads/$branch:.ai/work/$item/progress.md" 2>/dev/null \
 git diff --quiet "$base" "refs/heads/$branch" -- plugins 2>/dev/null; rc=$?
 [ "$rc" -eq 0 ] || [ "$rc" -eq 1 ] || refuse "cannot compare plugins of $branch with the base commit"
 [ "$rc" -eq 0 ] || refuse "the branch $branch's plugins differs from the base commit, so the guard would refuse the run's factory scripts after the switch: merge main into it, then resume"
+# The rest of what steers a running session from its working tree (backlog #0-398): every agent the workflow starts
+# reads CLAUDE.md as it starts, Claude Code applies a change of .claude/skills/ within the running session (its docs),
+# and the agents read the human-owned rules of .ai/rules/. A branch made before main changed one of them would run the
+# rest of its item by the older text. Not .ai/plan/ (it moves on main between a start and a resume, and no agent of a
+# run is steered by it), nor the state (git's directory, untracked); CLAUDE.md outside its agent-editable blocks only,
+# which are the implementer's. The session's own --settings file is read once at its start (measured on Claude Code
+# 2.1.358, ADR-0052), so .claude/ is compared for its skills and for the next session. factory_scripts_intact
+# (hooks/_lib.sh) compares plugins/ alone on purpose: during a run no agent can change these (the path gate), so they
+# differ from the base only on a resumed branch, which this refuses before the switch.
+git diff --quiet "$base" "refs/heads/$branch" -- .ai/rules .claude 2>/dev/null; rc=$?
+[ "$rc" -eq 0 ] || [ "$rc" -eq 1 ] || refuse "cannot compare .ai/rules and .claude of $branch with the base commit"
+[ "$rc" -eq 0 ] || refuse "the branch $branch's .ai/rules or .claude differs from the base commit, so its agents would follow older rules after the switch: merge main into it, then resume"
+claude_md_outside_blocks_differ "$base" "refs/heads/$branch" \
+    && refuse "the branch $branch's CLAUDE.md differs from the base commit outside its agent-editable blocks, so its agents would follow older instructions after the switch: merge main into it, then resume"
 
 # facts_of <item>: {modules, touchesUnread, risk, complexity, autopilot} from the base commit, read as start-item.sh reads the item
 # (one parser of the backlog), never from the branch, whose BACKLOG.md an agent may have edited.
