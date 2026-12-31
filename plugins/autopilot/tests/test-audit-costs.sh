@@ -96,15 +96,18 @@ rm .git/autopilot/state.json
 expect_jq "no history at all" "$($COSTS "$since")" '.period.runs == 0 and .previous.runs == 0 and .period.median.tokens == "not measured"'
 if out=$($COSTS ../x); then fail "a date that is not one passed: $out"; else expect_jq "a date that is not one" "$out" '.error | test("usage")'; fi
 
-echo "audit-costs.sh: 200 long runs (more than one argument may hold on Linux)"
-for i in $(seq 200); do entry "$(day 2)" "0-$i" shipped "L-$i" ""; done | jq -s '{consecutiveBlocked: 0, shippedSinceAudit: 0, lastAudit: null, history: .}' > .git/autopilot/state.json
+echo "audit-costs.sh: a full history of long runs (more than one argument may hold on Linux)"
+# As many runs as state.sh keeps, read from it, so that a limit changed there alone fails here.
+cap=$(sed -n 's/.*\[-\([0-9]*\):\].*/\1/p' "$SRC/plugins/autopilot/scripts/state.sh" | sort -u)
+[[ $cap =~ ^[0-9]+$ ]] || { fail "state.sh names no one limit of its history: '$cap'"; cap=200; }
+for i in $(seq "$cap"); do entry "$(day 2)" "0-$i" shipped "L-$i" ""; done | jq -s '{consecutiveBlocked: 0, shippedSinceAudit: 0, lastAudit: null, history: .}' > .git/autopilot/state.json
 calls=(); for i in $(seq 40); do calls+=("review-general|general r$i with a long label to fill the line|Review|$i|10|5"); done
 trace L-1 1000 "${calls[@]}"
-for i in $(seq 2 200); do sed "s/\"L-1\"/\"L-$i\"/" "$traces/L-1.json" > "$traces/L-$i.json"; done
-expect_jq "every one is counted" "$($COSTS "$since")" "$P | .measured == 200 and .rounds == {\"40\": 200} and .perStage.Review.calls == 8000"
+for i in $(seq 2 "$cap"); do sed "s/\"L-1\"/\"L-$i\"/" "$traces/L-1.json" > "$traces/L-$i.json"; done
+expect_jq "every one is counted" "$($COSTS "$since")" "$P | .measured == $cap and .rounds == {\"40\": $cap} and .perStage.Review.calls == 40 * $cap"
 expect_jq "a full history that begins after a period does cut it" "$($COSTS "$since")" '.period.historyCut == true and .previous.historyCut == true'
 jq '.history |= .[1:]' .git/autopilot/state.json > short.json && cp .git/autopilot/state.json full.json && mv short.json .git/autopilot/state.json
-expect_jq "a history of 199 runs lost none, wherever it begins" "$($COSTS "$since")" '.period.runs == 199 and .period.historyCut == false'
+expect_jq "a history one run short of full lost none, wherever it begins" "$($COSTS "$since")" ".period.runs == $cap - 1 and .period.historyCut == false"
 mv full.json .git/autopilot/state.json
 jq --arg t "$(day 15)" '.history[0].t = $t' .git/autopilot/state.json > state.new && mv state.new .git/autopilot/state.json
 expect_jq "one that begins before the period does not" "$($COSTS "$since")" '.period.historyCut == false and .previous.historyCut == true'
