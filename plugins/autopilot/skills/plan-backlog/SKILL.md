@@ -26,7 +26,7 @@ The owner approves the queue by merging it; until then nothing changes for the a
    asked for, run `check-queue.sh` again, show the table again. Repeat until the owner approves.
 8. Once the owner approves, stop with the next step named: `/autopilot:review <digits>` (the owner's review skill,
    `plugins/autopilot/skills/review`, on the uncommitted diff of the branch; propose the digits with one line why), then
-   the owner's ship step (the command the product's `CLAUDE.md` names, or the owner's own commit, push and PR; backlog
-   #0-372 AC7); never commit, push or open the PR yourself, nor offer to (the owner, 2026-12-03). The ship step stays on the `plan/<date>` branch of step 2, runs no tests (no module changed), stages `.ai/plan/queue.md BACKLOG.md`,
+   the owner's ship step (`/autopilot:ship`, unless the product's `CLAUDE.md` names its own; backlog
+   #0-372 AC7, #0-397); never commit, push or open the PR yourself, nor offer to (the owner, 2026-12-03). The ship step stays on the `plan/<date>` branch of step 2, runs no tests (no module changed), stages `.ai/plan/queue.md BACKLOG.md`,
    commits `docs(plan): execution queue <date>` and opens the PR of that title with the table as its body.
    The queue takes effect for the autopilot when the PR is merged.

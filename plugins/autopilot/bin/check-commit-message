@@ -2,7 +2,7 @@
 # ============================================================
 # Whether a commit message keeps the format of plugins/autopilot/rules/commit-format.md (backlog #0-396
 # AC2), before the commit exists: guard-commit.sh runs it on every commit of an autopilot agent, and the owner's
-# ship step is to run it on theirs (backlog #0-396's last step). Found only after the commit, a bad message needs the
+# ship step runs it on theirs (/autopilot:ship, backlog #0-397). Found only after the commit, a bad message needs the
 # branch's history rewritten, which no agent may do; so there is no copy of this in CI.
 #
 #   check-commit-message [--require-backlog]             the message on stdin, the paths of the index (git add's)

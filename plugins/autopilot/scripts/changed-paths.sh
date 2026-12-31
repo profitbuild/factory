@@ -12,8 +12,8 @@
 # beyond the core's, the reasons only that stack knows to stop for the owner) is the configured profile's paths script
 # (plugins/autopilot/profiles/<profile>/), whose `dimensions` and `humanReasons` the workflow reads by those names.
 #   changed-paths.sh [--working-tree] [base-ref] [since-sha]
-# --working-tree: the configuration and profile as the working tree has them, not as the base does: for the manual
-# /autopilot:review only (run-tests.sh --working-tree), where the change under review may be the configuration itself; refused
+# --working-tree: the configuration and profile as the working tree has them, not as the base does: for the owner's
+# /autopilot:review and /autopilot:ship only (run-tests.sh --working-tree), where the change under review may be the configuration itself; refused
 # while an autopilot run holds the lock, as run-tests.sh refuses it, and while a /autopilot:seed-bugs run is recorded (a run reads
 # them from its base commit).
 # With since-sha, "delta" lists what changed since that commit (for review rounds 2+), and "deltaOutsideTests" those
@@ -29,9 +29,9 @@ set -uo pipefail
 
 config_ref=base
 if [ "${1:-}" = --working-tree ]; then
-    [ -f "$STATE_DIR/LOCK" ] && { jq -n '{error:"--working-tree is for the manual /autopilot:review only; an autopilot run holds the lock"}'; exit 1; }
+    [ -f "$STATE_DIR/LOCK" ] && { jq -n '{error:"--working-tree is for /autopilot:review and /autopilot:ship only; an autopilot run holds the lock"}'; exit 1; }
     # A /autopilot:seed-bugs run holds no lock, but its record (review round 1 of #0-345): its gate reads the base's configuration.
-    [ -f "$STATE_DIR/SEED" ] && { jq -n '{error:"--working-tree is for the manual /autopilot:review only; a /autopilot:seed-bugs run is recorded (SEED)"}'; exit 1; }
+    [ -f "$STATE_DIR/SEED" ] && { jq -n '{error:"--working-tree is for /autopilot:review and /autopilot:ship only; a /autopilot:seed-bugs run is recorded (SEED)"}'; exit 1; }
     config_ref=tree; shift
 fi
 base=${1:-$(base_ref)}

@@ -65,9 +65,11 @@ A round that finds something is followed by fixes as further commits and a new `
 **Until incident-platform's stage 4.5 for the format of the pull request description**, which moves here once the
 dispatcher opens the pull requests (#0-256), **and until stage 5 for the rest**, which moves here with the rules of
 the review. Their source is incident-platform: its
-[`CLAUDE.md`](https://github.com/profitbuild/incident-platform/blob/main/CLAUDE.md) ("Conventions") and its skill
-[`/myship`](https://github.com/profitbuild/incident-platform/blob/main/.claude/skills/myship/SKILL.md); read them there,
-since this file does not copy them. In one sentence: Conventional Commits with a scope, a body that says what
+[`CLAUDE.md`](https://github.com/profitbuild/incident-platform/blob/main/CLAUDE.md) ("Conventions") and the format of a
+commit message, [`rules/commit-format.md`](plugins/autopilot/rules/commit-format.md) of the plugin here. The plugin's
+`/autopilot:ship` does not run in this repository, which has no `.factory/autopilot.json` and so no gate for it:
+the owner commits, pushes and opens the pull request, and this repository's CI is the gate. In one sentence:
+Conventional Commits with a scope, a body that says what
 and why, and the number from incident-platform's backlog, and a description with `## Summary`, the tests, and
 `## Notes for reviewers`.
 

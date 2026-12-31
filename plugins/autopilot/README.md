@@ -109,11 +109,12 @@ cases and each check on the made-up product, in the same CI.
     - one issue with the stop label, opened and closed once: the preflight refuses while it sees none in any state,
       since it could not tell "no stop" from "may not read issues" (incident-platform backlog #0-330 AC4).
 11. **The owner's ship step.** `/autopilot:ready`, `/autopilot:plan-backlog` and `/autopilot:review` end by naming the
-    owner's ship step: name its command in `CLAUDE.md` if the product has one; without one, the owner commits on the
-    skill's branch, pushes and opens the pull request, the `## Ready check` section in its body for `/ready`
-    (incident-platform backlog #0-372 AC7). The factory's own commits are scoped `autopilot` (`chore(autopilot): start backlog #0-N`).
+    owner's ship step: `/autopilot:ship`, which commits, runs the gate and the secret scan on that commit, and only then
+    pushes, opens the pull request and closes the item (incident-platform backlog #0-397). It pre-approves no command. It
+    needs, in `CLAUDE.md`, the prefixes of the owner's branches and the commits' types and scopes; a product with a ship
+    step of its own names it there, and the skills then name that one (incident-platform backlog #0-372 AC7). The factory's own commits are scoped `autopilot` (`chore(autopilot): start backlog #0-N`).
     A commit's message has one format, `rules/commit-format.md`: `guard-commit.sh` holds an agent's to it, and the ship
-    step is to run `plugins/autopilot/bin/check-commit-message` on the owner's (backlog #0-396's last step), the message on stdin and the staged paths
+    step runs `plugins/autopilot/bin/check-commit-message` on the owner's, the message on stdin and the staged paths
     read from the index (`check-commit-message <commit>` judges one that exists; incident-platform backlog #0-396).
     Before it, `/autopilot:challenge` has a subagent review the change independently: a frozen patch and a fixed brief,
     `skills/challenge/brief.md`, with no summary of the change; its whole report is shown, then the session's summary

@@ -221,7 +221,7 @@ echo "review/aaaaaaaa $(git rev-parse HEAD) $(git rev-parse HEAD)" > .git/autopi
 expect "--working-tree during a /seed-bugs run: stop" '.status == "stop" and (.summary[0] | test("a /autopilot:seed-bugs run is recorded")) and (.summary[0] | startswith("--working-tree"))' ok --working-tree manual 8
 rm -f .git/autopilot/SEED
 : > .git/autopilot/LOCK
-expect "--working-tree while an autopilot run holds the lock: stop" '.status == "stop" and (.summary[0] | test("manual /autopilot:review only")) and (.summary[0] | startswith("--working-tree"))' ok --working-tree manual 3
+expect "--working-tree while an autopilot run holds the lock: stop" '.status == "stop" and (.summary[0] | test("/autopilot:review and /autopilot:ship only")) and (.summary[0] | startswith("--working-tree"))' ok --working-tree manual 3
 rm -f .git/autopilot/LOCK
 echo "// uncommitted" >> oncall-service/src/main/java/x/A.java
 expect "--working-tree builds the modules of uncommitted changes too" '.status == "pass" and .modules == "notification-service,oncall-service"' ok --working-tree manual 4
@@ -256,6 +256,10 @@ export SCAN_MODE=broken
 expect "a scan that cannot run: stop, never a pass" '.status == "stop" and (.summary[0] | test("the secret scan could not run \\(exit 2\\): ::error::no betterleaks"))' ok 0-1 6-7
 expect "--working-tree: a scan that cannot run is a line of the summary" \
     '.status == "pass" and any(.summary[]; test("the secret scan did not run \\(exit 2\\)"))' ok --working-tree manual 9
+# /autopilot:ship's order (backlog #0-397): the commit, then --working-tree on the clean tree, then the push.
+export SCAN_MODE=found
+expect "--working-tree on a clean tree: a secret in a commit of the branch stops" \
+    '.status == "stop" and .artifact == null and (.summary[0] | test("generic-api-key"))' ok --working-tree ship 1
 branch README.md
 export SCAN_MODE=found
 expect "nothing to build, but a finding: stop" '.status == "stop" and .artifact == null and (.summary[0] | test("generic-api-key"))' ok 0-1 6-8

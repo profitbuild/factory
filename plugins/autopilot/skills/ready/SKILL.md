@@ -47,8 +47,8 @@ run is decided here.
    impact (`ready.md` point 11) goes into Touches or the criteria. Touch nothing else in the file.
 5. Show the owner the item's diff, and stop there with the next step named: `/autopilot:review <digits>`
    (the owner's review skill, `plugins/autopilot/skills/review`, on this uncommitted diff; propose the digits with one line why,
-   e.g. `/autopilot:review 16`), then the owner's ship step: the command the product's `CLAUDE.md` names for shipping a
-   reviewed change, or, where it names none, the owner's own commit, push and PR; never commit, push or open the PR
+   e.g. `/autopilot:review 16`), then the owner's ship step,
+   `/autopilot:ship`, unless the product's `CLAUDE.md` names its own (backlog #0-397); never commit, push or open the PR
    yourself, nor offer to (the owner, 2026-12-03). The ship step runs
    no tests (no module changed), commits `docs(backlog): ready #0-N for the autopilot` on this branch and opens the
    PR of that title (backlog #0-372 AC7: this step named one product's own command, which another product has not). `ready` takes effect for the picker only once it is on the base branch.
