@@ -201,6 +201,36 @@ expect 2 "fail never"                    "$G" -- "$(bash_call './mvnw verify -fn
 expect 2 "fail never, long"              "$G" -- "$(bash_call './mvnw verify --fail-never')"
 expect 2 "exec plugin"                   "$G" -- "$(bash_call './mvnw exec:java')"
 expect 2 "another settings.xml"          "$G" -- "$(bash_call './mvnw -s evil.xml verify')"
+# A closed form, judged on the words bash passes to Maven (backlog #0-423): it was a list of what to refuse, matched on the
+# command's text, and most of the refused forms below passed it.
+for c in './mvnw -q test -pl incident-service -am -Dtest=IncidentFsmTest' './mvnw -q verify -pl shared,auth-service -am' \
+    './mvnw -B -ntp clean verify' './mvnw -o -e test-compile -pl :shared' './mvnw dependency:tree -pl shared' './mvnw package' \
+    './mvnw test -Dtest=A*Test -Dsurefire.failIfNoSpecifiedTests=false' "./mvnw test '-Dtest=ATest#one+two'" \
+    './mvnw "verify" -pl "shared"' './mvnw compile validate'; do
+    expect 0 "the closed form: $c" "$G" -- "$(bash_call "$c")"
+done
+for c in './mvnw -q org.codehaus.gmaven:groovy-maven-plugin:2.1.1:execute -Dsource="x"' \
+    './mvnw org.codehaus.gmaven:groovy-maven-plugin:execute' './mvnw org.codehaus.mojo:exec-maven-plugin:3.5.0:exec' \
+    './mvnw org.codehaus.mojo:exec-maven-plugin:exec' './mvnw org.apache.maven.plugins:maven-antrun-plugin:3.1.0:run' \
+    './mvnw org.apache.maven.plugins:maven-antrun-plugin:run' './mvnw org.codehaus.gmavenplus:gmavenplus-plugin:3.0.2:execute' \
+    './mvnw org.codehaus.gmavenplus:gmavenplus-plugin:execute' './mvnw org.apache.maven.plugins:maven-scm-plugin:2.1.0:checkin' \
+    './mvnw org.apache.maven.plugins:maven-scm-plugin:checkin' './mvnw scm:checkin' './mvnw com.example:any-maven-plugin:1.0:run' \
+    './mvnw org.apache.maven.plugins:maven-surefire-plugin:test' './mvnw "exec:exec"' './mvnw ex""ec:exec' './mvnw ex\ec:exec' \
+    './mvnw test exec:exec@id' './mvnw deploy' './mvnw install' './mvnw versions:set' './mvnw verif?' \
+    './mvnw verify -D skipTests' './mvnw verify --define skipTests' './mvnw verify -D"skipTests"' './mvnw verify -Dskip"Tests"' \
+    './mvnw verify -D' './mvnw verify -DtestFailureIgnore' './mvnw verify -sevil.xml' './mvnw verify "-s" evil.xml' \
+    './mvnw verify -f /tmp/other/pom.xml' './mvnw verify --file=/tmp/x.xml' './mvnw verify -Pother' './mvnw verify -amd' \
+    './mvnw verify -pl' './mvnw verify -pl -sevil.xml' './mvnw verify -pl "a b"' './mvnw' './mvnw -q' \
+    'mvn verify' './mvn? exec:exec' '/tmp/x/mvnw verify' 'MAVEN_ARGS=-DskipTests ./mvnw verify' 'timeout 60 ./mvnw verify -D skipTests' \
+    "sh -c './mvnw verify -D skipTests'" 'cd shared && ./mvnw verify -D skipTests' './mvnw verify | tail -5' \
+    './mvnw verify $OPTS' './mvnw verify -Dmaven.ext.class.path=x.jar' './mvnw antrun:run' './mvnw groovy:execute' \
+    './mvnw verify -Dfailsafe.skip' './mvnw verify -Dcheckstyle.skip' './mvnw verify -Denforcer.skip' './mvnw verify -DskipITs'; do
+    expect 2 "outside the closed form: $c" "$G" -- "$(bash_call "$c")"
+done
+for c in 'git add mvnw' 'git grep -n mvnw -- README.md' 'git log --oneline -5' 'ls mvnw' \
+    'git commit -m "docs: say when ./mvnw verify runs, never with -DskipTests"' 'git status --short && git diff HEAD'; do
+    expect 0 "no Maven run: $c" "$G" -- "$(bash_call "$c")"
+done
 expect 0 "owner's session: lets -DskipTests through" env -u FACTORY_SESSION "$G" -- "$(jq -cn '{permission_mode: "default", tool_name: "Bash", tool_input: {command: "./mvnw -DskipTests install"}}')"
 
 D="$HOOKS/profile-hook.sh"

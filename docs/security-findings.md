@@ -26,6 +26,40 @@ leak, and how its security features are built (incident-platform backlog #0-417)
 
 ---
 
+## SF-2026-06: an agent could skip the tests, or run any Maven plugin, past the build guard
+
+- **Date:** 2026-12-31 (found and fixed).
+- **State:** fixed by incident-platform backlog #0-423, in the pull request that adds this entry; a product has the fix
+  once its pin moves to it.
+
+### Context
+The independent review of factory#63 found that a plugin's goal named by its coordinates passed the `spring-boot`
+profile's `guard-maven.sh`. The analysis of that item, by the owner's session, found the wider cause.
+
+### Situation
+- The guard keeps an unattended agent from making a failing test pass by not running it, and from running through Maven
+  a program no hook reads, a `git commit -n` among them, which skips the secret scan before a commit.
+- It was a list of what to refuse, matched on the command's text. Maven and bash both take other spellings of the same
+  thing: a goal by its coordinates, a goal in quotes, a plugin the list did not name, a property after a space, an
+  option with its value attached, another POM.
+
+### Evidence
+- **Measured on 2026-12-31,** by giving command texts to the session's Bash guards, none run: of the forms tried that
+  should have been refused, only the plain `exec:java` was. The new cases of `hooks/test-hooks.sh` fail on the old guard.
+- **Measured on Maven 3.9.16:** a property after a space sets `skipTests`, and an attached settings file is read.
+- **Reasoned:** that a plugin's goal then runs a program was not tried.
+
+### Assessment
+Medium. The test gate runs the build again with its own command, so a skipped test did not reach a pull request as a
+passed one, and what a commit holds is scanned before a push and in CI.
+
+### Fix (2026-12-31)
+- The guard reads the command's words as bash passes them and lets one closed form through: a few options, `-pl`,
+  `-Dtest`, `-Dsurefire.failIfNoSpecifiedTests`, the phases up to `verify` that an agent needs, and `dependency:tree`.
+- **What stays open:** a test an agent writes is code, and the build runs it (incident-platform backlog #0-116).
+
+---
+
 ## SF-2026-05: on a resumed run the item's risk was the picker's word alone
 
 - **Date:** 2026-12-31 (found and fixed).
@@ -197,7 +231,8 @@ git accepts through the guard.
   `git_grep_unsafe`'s (review rounds 1 and 3 of factory#63). One rule passes both and can still commit unseen:
   `Bash(./mvnw *)`, rule 4's exemption for #0-116, runs the build's own code, and a Maven goal can run
   `git commit -n`; the profile's `guard-maven.sh` refuses the goals it names, and what such a commit holds is still
-  scanned before a push and in CI (the independent review of factory#63).
+  scanned before a push and in CI (the independent review of factory#63). Since SF-2026-06 that guard lets a few goals
+  through instead; a test the build runs can still commit so.
 - **Weaker there than before:** `guard-tests.sh` refused the text `--no-verify` in any command, so it caught such a hidden
   commit when it was written with that option in full, though not with `-n` in a cluster. The text match was not kept: it
   is the list this fix replaces, and it refused plain searches for the option's name.
