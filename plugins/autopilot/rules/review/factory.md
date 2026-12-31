@@ -36,9 +36,12 @@ a new channel, a new combination of powers).
   the diff changes, which of the three it has after the change; name the three and the agent.
 - **FAC-S02 The network.** Only an agent whose definition names `WebFetch` fetches, and only what
   `plugins/autopilot/hooks/webfetch-allowlist.sh` allows: `https`, a host *and* path prefix, no query string. An entry is a
-  path prefix nobody else can write under, never a whole host. A host opened in `.devcontainer/init-firewall.sh` is
-  open to every process of the container and by IP, so to every site on the same addresses. `WebSearch` stays
-  denied. A new external service is `NEEDS_HUMAN` (`_common.md`). Backed by: `check-hook-entries.rb` (only the
+  path prefix nobody else can write under, never a whole host (`_config.sh` refuses one, backlog #0-358, and no more than
+  that: `github.com/s` passes it and opens every account whose name starts with `s`; who can write under a prefix is
+  yours to judge). On GitHub `<owner>/<repo>/blob/` is not such a prefix: it also serves the commits
+  of anyone's fork, by their sha. Nor is `blob/v`: `v<anything>-<n>-g<sha>`, a name of the form `git describe` prints,
+  is served as that commit though no such tag exists (SF-2026-03). A host opened in `.devcontainer/init-firewall.sh` is
+  open to every process of the container and by IP, so to every site on the same addresses. `WebSearch` stays denied. A new external service is `NEEDS_HUMAN` (`_common.md`). Backed by: `check-hook-entries.rb` (only the
   verifier names `WebFetch`, none `WebSearch`, backlog #0-390), `check-web-access.sh` (the hook in the plugin's `hooks.json` with no option, its mode chosen
   by the session, backlog #0-346, the autopilot's allow
   rules equal the hook's hosts, the firewall opens each) and the hook's own tests (`test-hooks.sh`). Check: a new or

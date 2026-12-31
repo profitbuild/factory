@@ -26,6 +26,48 @@ leak, and how its security features are built (incident-platform backlog #0-417)
 
 ---
 
+## SF-2026-03: nothing refused a whole host in the verifier's fetch list
+
+- **Date:** 2026-12-04 (found), 2026-12-30 (fixed).
+- **State:** fixed by incident-platform backlog #0-358, in the pull request that adds this entry; a product has the fix
+  once its pin moves to it.
+
+### Context
+Found by the security review of the change that moved the verifier's fetch list into the product's configuration
+(incident-platform backlog #0-346, step 4a.2b).
+
+### Situation
+- The verifier is the one agent that fetches pages. `hooks/webfetch-allowlist.sh` lets it read only what starts with an
+  entry of `verifierDomains` in `.factory/autopilot.json`, read from the base. An entry is to be a host and a path that
+  nobody else can write under (`rules/review/factory.md` FAC-S02).
+- The validator (`scripts/_config.sh`) asked only for a host and its `/`, so `github.com/` was valid. With it the verifier
+  could be sent to any page of that host, among them text a stranger wrote to be quoted as evidence.
+- No agent could add such an entry: `.factory/` is the owner's. The threat is a slip of the owner's that review misses.
+
+### Evidence
+- **Measured on 2026-12-29**, in a scratch copy of incident-platform whose list and verifier definition both said
+  `github.com/`: `check-web-access.sh` and `check-autopilot-config.sh` found nothing wrong. With the fix the second one
+  refuses it, and passes the product's six entries.
+- **A path can look like the vendor's and not be.** GitHub serves `<owner>/<repo>/blob/<sha>/…` for a commit of anyone's
+  fork: the head of an open pull request from a fork of `spring-projects/spring-boot` answered 200 under the vendor's
+  own address, with the changed file. No entry in use has this form; one had been proposed (backlog #0-355).
+- **Nor does a prefix that starts with a version hold it back.** Measured on 2026-12-31 with the same commit:
+  `blob/vfoo-0-g<sha>/README.adoc` answered 200, though there is no tag `vfoo` (`blob/vnosuchref/` answered 404), and
+  GitHub's API resolves that name to the fork's commit. Git reads `<anything>-<n>-g<sha>`, the form `git describe` prints,
+  as the sha at its end. This pull request's first text called `blob/v` safe; its independent review found that it is not.
+  Whether a whole tag and its slash (`blob/v3.5.16/`) holds is not measured.
+
+### Assessment
+- **Low.** No whole host was ever in the list.
+- **What held:** the owner alone writes the file, and FAC-S02's review reads each new entry.
+
+### Fix (2026-12-30)
+- `scripts/_config.sh` and `schemas/autopilot.schema.json` take one pattern: after the host, a first part of the path that
+  holds a letter or a digit, in the characters the hook lets through. The preflight, the hook and every script that loads
+  the configuration through `config_load` refuse the rest. `tests/test-preflight.sh` holds both to the same cases.
+- **Not seen by it:** who can write under a prefix, a short one such as `github.com/s` included. That stays the review's;
+  FAC-S02 now names that and the `blob/` cases.
+
 ## SF-2026-02: an agent could commit past the pre-commit secret scan
 
 - **Date:** 2026-12-13 (found), 2026-12-27 (fixed).

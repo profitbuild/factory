@@ -173,9 +173,9 @@
       "uniqueItems": true,
       "items": {
         "type": "string",
-        "pattern": "^[a-z0-9.-]+\\.[a-z]+/"
+        "pattern": "^[a-z0-9][a-z0-9.-]*\\.[a-z]+/[A-Za-z0-9._~+-]*[A-Za-z0-9][A-Za-z0-9._~/+-]*$"
       },
-      "description": "The URL prefixes the verifier may fetch (host and path). The hook, the settings and the devcontainer's firewall hold the same list (check-web-access.sh)."
+      "description": "The URL prefixes the verifier may fetch: a host and the start of a path, never a whole host. The hook, the settings and the devcontainer's firewall hold the same list (check-web-access.sh)."
     },
     "secretScan": {
       "type": "object",
