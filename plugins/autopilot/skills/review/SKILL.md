@@ -78,10 +78,9 @@ $ARGUMENTS, the steps below change as follows; everything else in them holds.
   `review-architecture` add, every time: "this is factory code: also read `plugins/autopilot/rules/review/factory.md` and judge
   the whole change by its `FAC-S`/`FAC-A` rules".
 - **Step 5.** The commit is the pull request's head, and the gate's artifact is `<dir>/gate-r1.json`.
-- **Step 6.** As below. After a clean review of a pull request that changes the factory's code (its scripts, hooks,
-  checks, `bin/`, workflows, the steps of its skills and agents), the next step is `/autopilot:challenge factory#<n>`,
-  and its findings, when taken, get a further round (backlog #0-424); a pull request of text alone (a description,
-  documentation) goes on as follows. Then the pull request leaves draft (`gh pr ready`, from `factory`'s container),
+- **Step 6.** As below. After a clean review of a pull request that changes the factory's code (which changes count:
+  `factory`'s CONTRIBUTING.md, step 4), the next step is `/autopilot:challenge factory#<n>`, and its findings, when
+  taken, get a further round (backlog #0-424); a pull request of text alone goes on as follows. Then the pull request leaves draft (`gh pr ready`, from `factory`'s container),
   and the owner approves and merges it (`factory`'s CONTRIBUTING.md).
 
 ## Step 2: Confirm there's something to review, and always gate-check 4/5
