@@ -43,7 +43,7 @@ HINT="Read a file with the Read tool. Search with git grep -n -e <pattern> -e <o
 case "$mode" in
     --gh-read)   HINT="$HINT Also allowed here: gh pr list/view/diff, gh issue list/view, gh run list/view." ;;
     --picker)    HINT="$HINT Also allowed here: gh pr list --state open --json number,title,headRefName,isDraft --limit 300 (that form only) and ls .ai/work/0-<n>; nothing that switches, creates or commits a branch: the workflow does that (start-item.sh, resume-item.sh)." ;;
-    --architect) HINT="$HINT Also allowed here: git add of .ai/decisions/ and .ai/work/ paths, and git commit -m \"<subject>\" [-m \"<body>\"] --trailer \"Co-Authored-By: <name> <noreply@anthropic.com>\"." ;;
+    --architect) HINT="$HINT Also allowed here: git add of .ai/decisions/ and .ai/work/ paths, and git commit -m \"<subject>\" [-m \"<body>\"] --trailer \"Backlog: #0-<n>\" --trailer \"Co-Authored-By: <name> <noreply@anthropic.com>\" (plugins/autopilot/rules/commit-format.md)." ;;
     '') ;;
     # Fails closed on a mode it does not know (FAC-S04): `--k8s` is gone (backlog #0-182), and a hooks.json entry
     # that still passes it, or a typo, must not leave its agent with no guard of its own.
