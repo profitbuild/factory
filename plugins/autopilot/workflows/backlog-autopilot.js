@@ -209,8 +209,7 @@ const NOTIFIED = answerOf({ sent: { type: 'boolean' }, reason: { type: 'string' 
 const STARTED = answerOf({ branch: { type: 'string' }, workDir: { type: 'string' }, head: { type: 'string' } })
 const RESUMED = answerOf({ branch: { type: 'string' }, item: { type: 'string' }, head: { type: 'string' },
   modules: { type: ['array', 'null'], items: { type: 'string' } }, touchesUnread: { type: ['string', 'null'] },
-  risk: { type: ['string', 'null'] }, complexity: { type: ['string', 'null'] },
-  autopilot: { type: ['string', 'null'] } })   // backlog #0-226
+  risk: { type: ['string', 'null'] }, complexity: { type: ['string', 'null'] } })   // backlog #0-226
 const CLEANED = answerOf({ pr: { type: 'number' }, branch: { type: 'string' }, item: { type: 'string' },
   deletedLocal: { type: 'boolean' }, remoteLeft: { type: 'boolean' } })   // cleanup-merged.sh, backlog #0-326
 // `result` is the local model's answer: `claude -p --output-format json`'s text, or its whole output if it has none.
@@ -950,9 +949,9 @@ async function main() {
     // Unread, it is said and the run goes on: scope is a measurement (backlog #0-226).
     touchedModules = resumed.modules ?? null
     measureScope()
-    // An item that is not `ready` on the base commit is high risk too: next-item.sh, which refuses it, does not run here,
-    // and the picker's word alone must not open the way to an auto-merge (SF-2026-05).
-    onBase = resumed.autopilot === 'ready' ? resumed : { ...resumed, risk: null }
+    // Whether the item may run at all (ready, Open, its dependencies done) resume-item.sh has decided, by next-item.sh's
+    // own rule: it refuses the resume above (backlog #0-428, SF-2026-05).
+    onBase = resumed
     record.source = 'resumed'
     record.resumed = { plan: 'skipped', touchesUnread: touchedModules ? null : (resumed.touchesUnread ?? 'resume-item.sh gave no modules') }
     if (!touchedModules) log(`the scope of #${resumeId} is not measured: ${record.resumed.touchesUnread}`)

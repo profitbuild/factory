@@ -135,7 +135,7 @@ const DEFAULTS = {
   // resume-item.sh <base> <branch> answers the branch it switched to and its item (backlog #0-215).
   'ops:resume-item.sh': ({ prompt }) => {
     const m = prompt.match(/resume-item\.sh '[0-9a-f]{40}' '([a-z]+\/(0-\d+)-[^']+)'/)
-    return m ? { ok: true, branch: m[1], item: m[2], head: SHA('d'), modules: ['incident-service'], touchesUnread: null, risk: 'low', complexity: 'low', autopilot: 'ready' }
+    return m ? { ok: true, branch: m[1], item: m[2], head: SHA('d'), modules: ['incident-service'], touchesUnread: null, risk: 'low', complexity: 'low' }
       : { ok: false, reasons: ['usage'] }
   },
 }
@@ -239,7 +239,7 @@ test('scope: a resume whose Touches cannot be read goes on, not measured, with t
 test("resume: risk and complexity are low only when the base commit's backlog says so too (#0-226)", async () => {
   // As on a fresh run: the picker's copy alone (low, in DEFAULTS) opened the way to an auto-merge and to the light implementer.
   const args = { ...RESUME, shadow: false }
-  const facts = { modules: ['incident-service'], touchesUnread: null, risk: 'low', complexity: 'low', autopilot: 'ready' }
+  const facts = { modules: ['incident-service'], touchesUnread: null, risk: 'low', complexity: 'low' }
   const low = await run({ args, answers: resumedWith(facts) })
   assert.equal(low.outcome.mode, 'auto-merge'); assert.equal(recordOf(low.calls).implementer, 'implementer-light')
   for (const [label, fields] of Object.entries({ high: { risk: 'high', complexity: 'high' }, unreadable: { risk: null, complexity: null },
@@ -248,11 +248,6 @@ test("resume: risk and complexity are low only when the base commit's backlog sa
     assert.equal(outcome.outcome, 'SHIPPED', label); assert.equal(outcome.mode, 'risk-high', label)
     assert.match(calls.find((c) => c.key === 'shipper').prompt, /risk-high: true\. merge: false\./, label)
     assert.equal(recordOf(calls).implementer, 'implementer', label)
-  }
-  // An item the owner did not set ready there is never merged by the autopilot, whatever the picker let through.
-  for (const autopilot of ['human-only', '', null, undefined]) {
-    const { outcome } = await run({ args, answers: resumedWith({ ...facts, autopilot }) })
-    assert.equal(outcome.outcome, 'SHIPPED', String(autopilot)); assert.equal(outcome.mode, 'risk-high', String(autopilot))
   }
   // The picker's own "high" still counts.
   const picker = await run({ args, answers: { ...resumedWith(facts), picker: { ...DEFAULTS.picker, risk: 'high' } } })
@@ -1020,6 +1015,8 @@ test("a resume's arguments are checked before anything moves; a refused switch s
     // runs on main, where guard-factory-scripts.sh lets the unlock, the return and the notification through.
     [{ ok: false, reasons: ["the branch fix/0-1-an-item's plugins/autopilot differs from the base commit, so the guard would refuse the run's factory scripts after the switch: merge main into it, then resume"] },
       /: the branch fix\/0-1-an-item's plugins\/autopilot differs from the base commit, .*: merge main into it, then resume$/],
+    // Backlog #0-428: so is an item a fresh run would refuse; the picker is not asked.
+    [{ ok: false, reasons: ['#0-1 cannot be resumed: waits for #0-9'] }, /: #0-1 cannot be resumed: waits for #0-9$/],
     [{ error: 'resume-item.sh: Permission denied', exitCode: 126 }, /: resume-item\.sh: Permission denied$/],
     [{ ok: true, branch: 'fix/0-1-other', item: '0-1', head: SHA('d') }, /: no answer$/],
     [{ ok: true, branch: 'fix/0-1-an-item', item: '0-2', head: SHA('d') }, /: no answer$/],

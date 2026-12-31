@@ -90,8 +90,17 @@ Low while shadow mode is on, as the owner merges every pull request; it would ha
   asks both copies, as on a fresh run.
 - An item it cannot read there, or that is not `Autopilot: ready` there, counts as high: the run goes on and the owner
   merges.
-- **What stays open:** the item's status, its type and its dependencies are still checked by the picker alone on a
-  resume. A diff that touches a human-owned path stops at the path gate, resumed or not.
+- **What stayed open:** the item's status, its type and its dependencies were not read in code on a resume. A diff that
+  touches a human-owned path stops at the path gate, resumed or not.
+
+### Fix of what stayed open (2026-12-31, incident-platform backlog #0-428)
+- **Corrected:** this entry said that the picker checks the three. It checks the dependencies only; the status and a
+  design type were checked by nobody. Measured: a design item, one on hold, one with an open dependency and one with a
+  human-owned path in its Touches each resumed as risk low.
+- `resume-item.sh` refuses, before it switches to the branch, an item that a fresh run would refuse, by the same rule
+  (`WHY_JQ`), and one it cannot read on the base commit. Only the lock is left out: the item's own branch holds it.
+- This replaces the second point of the fix above: such an item no longer runs as high risk, it does not run. The owner
+  puts it right on the base branch first, then resumes.
 
 ---
 
