@@ -656,7 +656,8 @@ lower_ascii() {
 #     where the plugin loads from (#0-354). Not for `git add`, which only stages: `git add .` is how a change is
 #     staged, and a protected file cannot be changed to be staged;
 #   - `git add -f`/`--force` (any abbreviation, `-f` in a cluster), which stages ignored files, the product's local
-#     secrets among them;
+#     secrets among them (one line of the shipper's secret scan, not the control: `.gitignore` is not protected, and
+#     an emptied one lets `git add .` stage them too);
 #   - a glob, quoted or not (git expands a quoted one itself; for `git add` only one that can reach a dot directory),
 #     git's pathspec magic (`:(glob)`, `:/`), a backslash in a word git reads (its pathspec's glob escape), and
 #     `--pathspec-from-file`: paths no word shows; and `git -C`, `--git-dir`, `--work-tree`, `--config-env` and
@@ -764,9 +765,9 @@ git_path_unsafe() {
             esac
             if [ "$sub" = add ]; then
                 case "$w" in
-                    --f|--fo|--for|--forc|--force|--force=*) echo "git add $w stages ignored files, which hold the product's local secrets (an .env file): no agent adds an ignored file (backlog #0-235)"; return 0 ;;
+                    --f|--fo|--for|--forc|--force|--force=*) echo "git add $w stages ignored files, which no review reads and which may hold the product's local secrets (an .env file): no agent adds an ignored file (backlog #0-235)"; return 0 ;;
                     --*) continue ;;
-                    -*f*) echo "git add $w holds -f, which stages ignored files, which hold the product's local secrets (an .env file): no agent adds an ignored file (backlog #0-235)"; return 0 ;;
+                    -*f*) echo "git add $w holds -f, which stages ignored files, which no review reads and which may hold the product's local secrets (an .env file): no agent adds an ignored file (backlog #0-235)"; return 0 ;;
                 esac
             fi
             # An option's value is a word of its own: the branch of `checkout -b`, the source of `restore -s`, a mode.

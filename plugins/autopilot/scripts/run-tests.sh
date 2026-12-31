@@ -82,10 +82,13 @@ tree_state() {
 }
 
 if [ "$working_tree" = true ]; then
-    [ -f "$RUNS_DIR/LOCK" ] && stop "" "--working-tree is for the manual /autopilot:review only; an autopilot run (it holds $RUNS_DIR/LOCK) tests commits"
+    # Before the configuration is read or its secret scan run (both from the working tree, which a run never reads): the
+    # lock and the seed record are in the run's state directory since backlog #0-236 (review round 1 of factory#68,
+    # arc-3b71: these two still named .ai/runs/, so they never fired and only changed-paths.sh's later refusal held).
+    [ -f "$STATE_DIR/LOCK" ] && stop "" "--working-tree is for the manual /autopilot:review only; an autopilot run (it holds the lock, $STATE_DIR/LOCK) tests commits"
     # Nor during a /autopilot:seed-bugs run (review round 2 of #0-345): it reads the working tree's configuration, which a run
     # never does; changed-paths.sh --working-tree refuses the same.
-    [ -f "$RUNS_DIR/SEED" ] && stop "" "--working-tree is for the manual /autopilot:review only; a /autopilot:seed-bugs run is recorded in $RUNS_DIR/SEED"
+    [ -f "$STATE_DIR/SEED" ] && stop "" "--working-tree is for the manual /autopilot:review only; a /autopilot:seed-bugs run is recorded in $STATE_DIR/SEED"
 else
     # The gate tests a commit, not a working tree: uncommitted changes would be tested but never reviewed.
     [ -n "$(git status --porcelain --untracked-files=normal -- . ':!.ai/runs')" ] && \

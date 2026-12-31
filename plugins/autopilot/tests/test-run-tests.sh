@@ -218,10 +218,10 @@ artifact "--working-tree records dirty: true" '.dirty == true and .totals.tests 
 expect "--working-tree: a build that adds an untracked file: stop" '.status == "stop" and (.summary[0] | test("changed the working tree"))' untracked --working-tree manual 2
 rm -f generated.txt
 echo "review/aaaaaaaa $(git rev-parse HEAD) $(git rev-parse HEAD)" > .git/autopilot/SEED
-expect "--working-tree during a /seed-bugs run: stop" '.status == "stop" and (.summary[0] | test("a /autopilot:seed-bugs run is recorded"))' ok --working-tree manual 8
+expect "--working-tree during a /seed-bugs run: stop" '.status == "stop" and (.summary[0] | test("a /autopilot:seed-bugs run is recorded")) and (.summary[0] | startswith("--working-tree"))' ok --working-tree manual 8
 rm -f .git/autopilot/SEED
 : > .git/autopilot/LOCK
-expect "--working-tree while an autopilot run holds the lock: stop" '.status == "stop" and (.summary[0] | test("manual /autopilot:review only"))' ok --working-tree manual 3
+expect "--working-tree while an autopilot run holds the lock: stop" '.status == "stop" and (.summary[0] | test("manual /autopilot:review only")) and (.summary[0] | startswith("--working-tree"))' ok --working-tree manual 3
 rm -f .git/autopilot/LOCK
 echo "// uncommitted" >> oncall-service/src/main/java/x/A.java
 expect "--working-tree builds the modules of uncommitted changes too" '.status == "pass" and .modules == "notification-service,oncall-service"' ok --working-tree manual 4

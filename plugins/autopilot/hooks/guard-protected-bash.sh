@@ -25,6 +25,7 @@
 #            Review round 1 of #0-346 (sec-5e1a): .ai/runs/plugin-hooks-live, the record the preflight and
 #            plugin-live.sh trust as proof that the plugin's hooks are loaded (factory-ops-bash.sh and plugin-probe.sh,
 #            hooks, write it), the same way.
+#            (Since backlog #0-236 these records are in git's directory, .git/autopilot, under the entry .git/.)
 # A command that only reads (git diff/log/show, cat, grep, ls, head, tail, wc) passes.
 # Also refused, whatever the verb: commands naming a secret (docker/.env, docker/secrets, application-local,
 # credentials files, gh/ssh config) and `git diff --no-index`, which reads any file around the Read denies.

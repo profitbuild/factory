@@ -310,6 +310,19 @@ date +%s > .git/autopilot/plugin-hooks-live
 NO_HOOKS_LIVE=1 expect "a fresh record that names no session stops (#0-353)" "$green" "$(has "the plugin's hooks are not live in this session")"
 # Backlog #0-236: the run's state is under .git/, which only the protected entry keeps from the agents' tools.
 FACTORY_PROTECTED_ENTRIES='plugins/:.claude/' expect "entries without .git/ stop (#0-236)" "$green" "$(has "do not hold .git/, where the run's state is")"
+# Review round 1 of factory#68 (arc-9c24): the state's places before #0-236 are not passed over in silence.
+for legacy in .ai/STOP .ai/runs/LOCK .ai/runs/state.json; do
+    mkdir -p .ai/runs && echo x > "$legacy"
+    expect "a $legacy left from before #0-236 stops (arc-9c24)" "$green" "$(has "$legacy is the run's state in its place before backlog #0-236")"
+    rm -f "$legacy"
+done
+# Review round 1 of factory#68 (security): a linked worktree's state directory is outside the root's .git/.
+wt="$WORK/linked-wt"
+git worktree add -q --detach "$wt" HEAD
+wt_out=$(cd "$wt" && RUNS=$green PATH="$WORK/bin:$PATH" env -u CLAUDE_CODE_EXECPATH plugins/autopilot/scripts/preflight.sh)
+if jq -e '.ok == false and any(.reasons[]; test("run the autopilot in a plain clone of its own"))' <<<"$wt_out" >/dev/null; then ok "a linked worktree stops: its state is outside the root's .git/"
+else fail "a linked worktree: $wt_out"; fi
+git worktree remove --force "$wt"
 FACTORY_SESSION='' expect "a session without FACTORY_SESSION stops" "$green" "$(has "FACTORY_SESSION is not autopilot")"
 FACTORY_SETTINGS_SHA256='' expect "a session without settings.autopilot.json stops" "$green" \
     "$(has "the session was not started with .claude/settings.autopilot.json")"

@@ -37,8 +37,11 @@ cases and each check on the made-up product, in the same CI.
    And ignore what a run writes for people to read: `.ai/runs/` in `.gitignore` (`/autopilot:challenge` and the gate
    write under it; unignored, a new run would see the last one's files as part of the change). The state the plugin
    trusts (the lock, the breaker's state, the stop switch) is in git's own directory, `.git/autopilot/` in a plain
-   clone (backlog #0-236), which needs no ignore line: `.git/` must be in the product's protected paths, which the
-   preflight checks.
+   clone (backlog #0-236), which needs no ignore line: `.git/` must be in the product's protected paths, and the run a
+   plain clone of its own (not a linked worktree), both of which the preflight checks. **Upgrading from a plugin before
+   #0-236:** move `.ai/STOP`, `.ai/runs/LOCK` and `.ai/runs/state.json`, if they exist, into that directory
+   (`d=$(git rev-parse --git-path autopilot) && mkdir -p "$d" && mv .ai/runs/state.json "$d/"`, and the same for the
+   others); until then the preflight stops every run and names them.
 2. **The marketplace, under the product's own name.** `plugins/.claude-plugin/marketplace.json`:
    ```json
    { "name": "<your-product>", "owner": { "name": "<you>" },

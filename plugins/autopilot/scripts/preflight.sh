@@ -112,6 +112,18 @@ today=$(date -u +%F)
 run_id=$(date -u +%Y%m%d-%H%M%S)
 
 [ -f "$STOP_FILE" ] && add "STOP file present ($STOP_FILE): $(head -c 300 "$STOP_FILE" | tr '\n' ' ')"
+# The state's old places (backlog #0-236, review round 1 of factory#68, arc-9c24): a stop switch, a lock or a breaker's
+# state left in the working tree by a plugin before #0-236, or a stop made there by an old instruction, would be passed
+# over in silence, so a run the owner or the breaker stopped would start, and its breaker would count from zero. Each
+# stops the run until the owner moves it, as the reason says.
+for legacy in .ai/STOP .ai/runs/LOCK .ai/runs/state.json; do
+    [ -e "$legacy" ] && add "$legacy is the run's state in its place before backlog #0-236, which no run reads: move it to the state directory (mv $legacy \"$STATE_DIR/\"), or remove it if it is stale"
+done
+# The state is protected as a path under the repository's .git/ (the protected entry, the deny rules): in a linked
+# worktree or a clone whose git directory is elsewhere (--separate-git-dir), `git rev-parse --git-path` names a place
+# outside it (review round 1 of factory#68, security). A run takes a clone of its own.
+[ "$STATE_DIR" = "$FACTORY_ROOT/.git/autopilot" ] \
+    || add "the run's state directory is $STATE_DIR, not $FACTORY_ROOT/.git/autopilot: run the autopilot in a plain clone of its own (not a linked worktree, nor a clone whose git directory is elsewhere), where the protected entry .git/ covers it (backlog #0-236)"
 # Personal allow rules would merge into the dontAsk session and widen what agents may run.
 [ -f .claude/settings.local.json ] && add ".claude/settings.local.json exists: its allow rules would apply to the autopilot; move it out of the workspace (it is personal, see docs/ai-factory.md)"
 

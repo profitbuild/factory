@@ -1665,6 +1665,7 @@ if [ "$live_rc" -eq 1 ]; then echo "  ok: a script that runs outside a Claude Co
 expect 0 "a probe in another session"                  "${OWNER[@]}" "$PROBE" -- "$(bash_call 'plugins/autopilot/scripts/plugin-live.sh' | sed 's/test-session-1/test-session-2/')"
 live_out=$(cd "$WORK/repo" && plugins/autopilot/scripts/plugin-live.sh); live_rc=$?
 if [ "$live_rc" -eq 1 ]; then echo "  ok: ... is not this session's proof (#0-353)"; else echo "::error::another session's probe read as live here"; failures=$((failures+1)); fi
+expect 2 "a probe whose session id holds a character outside [A-Za-z0-9-]" "${OWNER[@]}" "$PROBE" -- "$(bash_call 'plugins/autopilot/scripts/plugin-live.sh' | sed 's/test-session-1/test_session 1/')"
 expect 2 "a probe whose input names no session"        "${OWNER[@]}" "$PROBE" -- '{"tool_name":"Bash","tool_input":{"command":"plugins/autopilot/scripts/plugin-live.sh"}}'
 # Only what this block copied goes (the guard of factory scripts compares plugins/ with the base, untracked files too).
 (cd "$WORK/repo" && git clean -fdq -- plugins)

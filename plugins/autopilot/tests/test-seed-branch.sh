@@ -134,7 +134,7 @@ else fail "base message: $(git log -1 --format=%B "$base")"; fi
 echo "seed-branch.sh: the seed record (backlog #0-172)"
 if [ "$(cat .git/autopilot/SEED 2>/dev/null)" = "$B1 $base $head" ]; then ok "the run is recorded in .git/autopilot/SEED: branch, base, head"
 else fail "seed record: $(cat .git/autopilot/SEED 2>/dev/null)"; fi
-if [ -z "$(git status --porcelain)" ]; then ok "the record leaves the branch clean (.ai/runs/ is gitignored)"; else fail "the record dirties the tree"; fi
+if [ -z "$(git status --porcelain)" ]; then ok "the record leaves the branch clean (it is in git's directory, #0-236)"; else fail "the record dirties the tree"; fi
 
 echo "seed-check.sh: the tree the panel runs on"
 check() {   # check <name> <reason regex | ok> <args...>
