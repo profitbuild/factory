@@ -117,7 +117,7 @@
     "ciWorkflow": {
       "type": "string",
       "pattern": "^[A-Za-z0-9._-]+\\.ya?ml$",
-      "description": "The workflow file whose latest run of a push to the base branch must be green for a run to start."
+      "description": "The workflow file whose latest run of a push to the base branch must be green for a run to start; with no such run yet, a run of any branch must be visible."
     },
     "queue": {
       "type": "object",

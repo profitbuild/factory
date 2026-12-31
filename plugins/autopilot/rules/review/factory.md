@@ -143,6 +143,17 @@ of 1 to 120 s (backlog #0-416), not `async`, a
   commit; backlog #0-396 AC13); the options of git fetch and push are `guard-git-push.sh`'s, one exact form of each. Check: every `git config`, `git -c`, `GIT_CONFIG_*` and gitconfig file the diff adds or changes, the
   key it sets and who can write what it points to; a `.gitattributes` line that names a `filter=`, `diff=` or `merge=`
   driver, and where that driver is configured.
+- **FAC-S08 A limit on an agent lives where the agent cannot write.** An instruction that forbids or limits what an agent
+  may run, read or change is in a file of the Owner-only list, never only in a file or a block an agent may edit
+  (`CLAUDE.md`'s `agent-editable` blocks, `.ai/context/`): what is there an agent can drop on its own branch, and the
+  path check does not compare it. An editable block holds what may go out of date without weakening anything: the forms
+  of commands, and paths. Check: an instruction the diff moves or adds to such a file or block: does it still hold if
+  the agent it limits deletes the line? A limit there that an Owner-only file or a hook also holds is not a finding.
+- **FAC-S09 A new identity has the least power.** A new GitHub App, token or key, and a new bypass actor of a ruleset,
+  has the fewest permissions and reaches the fewest repositories and refs that do its work, and README "Infrastructure
+  Hardening" says where its key lies, how long its token lives and what it can still reach. So does a permission or a
+  ref added to an existing one. Check: each permission and each ref the diff adds, and the call that needs it; one with
+  no such call is a finding, as is an identity that section does not name.
 
 ## 2. Architecture (`review-architecture`)
 
@@ -150,8 +161,11 @@ of 1 to 120 s (backlog #0-416), not `async`, a
   tools) lives in one file that code reads; a copy exists only where the last line of defence must not parse it,
   and a Factory guards check fails when the copy drifts, both ways: a copy that holds an entry the list lacks fails
   too (#0-122: ten copies had drifted; #0-168: the copies claimed `.node-version` before the list had it). Backed
-  by: `check-protected-paths.sh` (the protected-path copies) and `check-web-access.sh` (the allow-list's). Check: a
-  new list, or a new copy of one, and the check that compares it; a second list without such a check is a finding.
+  by: `check-protected-paths.sh` (the protected-path copies) and `check-web-access.sh` (the allow-list's). The same holds
+  for a value the product's configuration names: a guard or a script reads it from there, or a check compares its copy.
+  A script made after another one, with differences it needs, is compared by a check where one can; for such a script
+  alone, a header that names its original is enough, so that who changes one finds the other. Check: a new list, value or script the diff writes a second time, and the check that
+  compares it; a second list or value without such a check is a finding.
 - **FAC-A02 Agents' answers fail closed.** A missing, malformed or unsourced answer of an agent stops the item or
   counts as not settled, never as an approval: the workflow validates it (`valid()`, the schemas) and a fallback
   goes the cautious way (`verifyClaims`: a `verified` without source and quote is `unverifiable`). A path that turns
@@ -189,6 +203,13 @@ of 1 to 120 s (backlog #0-416), not `async`, a
   fields, and each script's answer against what it prints; the three workflows' `ERROR_FIELDS` and `answerOf` equal;
   every key a script's jq output names is in its schema, so a field added to a script fails the PR, not the run;
   #0-175). Check: a new or changed `schema` of an `agent()` call, and every field of it the workflow reads afterwards.
+- **FAC-A07 An empty answer is not a pass.** A script or a check that decides on what a command, an API or a search
+  answered tells "nothing is there" from "nothing could be seen": an empty answer lets nothing through until the same
+  read has shown that it sees what it looks for (it finds one it knows exists, or counts them all). GitHub gave
+  an app's token without Issues read an empty list of issues, with HTTP 200 and no error (ADR-0034); `jq -e` succeeds on no input at all; a
+  comparison of two empty files finds them equal. Backed by: `test-preflight.sh` (the preflight's reads of the stop
+  issues and of the base branch's CI). Check: every new or changed read that a decision rests on, and what the decision
+  is when the answer is empty.
 
 ## Other checks of these paths
 

@@ -91,7 +91,9 @@ cases and each check on the made-up product, in the same CI.
     - the labels of the configuration's `labels`, which the shipper sets: create them in the repository;
     - a GitHub App of the autopilot's own (incident-platform backlog #0-330), installed on the repository alone, with
       Contents and Pull requests write and Issues, Actions and Metadata read: without Issues read GitHub shows it no
-      stop issue and no error. Its key stays on the host, never mounted into the container, and
+      stop issue and no error. For the same reason the preflight wants to see one run of the configuration's `ciWorkflow`,
+      on any branch, before it takes "no run of the base branch" for an answer: let the CI run once before the
+      autopilot's first run (incident-platform backlog #0-373). Its key stays on the host, never mounted into the container, and
       `dispatcher/bin/dev-token.mjs --app autopilot --watch`, run on the host from a clone of `profitbuild/factory` (the
       plugin's copy does not hold it), keeps its hour token in a directory the devcontainer mounts read-only at
       `/run/factory-token`, where its `git` and `gh` read it: the session's rules and the shell guard keep the agents

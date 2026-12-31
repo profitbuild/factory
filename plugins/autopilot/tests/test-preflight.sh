@@ -68,7 +68,9 @@ case "$cmd" in
             | jq -r "$jq_expr" ;;
     "pr list") echo '[]' | jq -r "$jq_expr" ;;
     "label list") jq -n '[{name:"autopilot"},{name:"shadow"},{name:"blocked"},{name:"risk-high"},{name:"needs-decision"},{name:"autopilot-stop"}]' | jq -r "$jq_expr" ;;
-    "run list") printf '%s' "$RUNS" | jq --arg b "$branch" --arg e "$event" --argjson n "$limit" \
+    "run list")
+        [ -n "$branch" ] || [ "${RUNS_ANY-}" != fail ] || refused
+        printf '%s' "$RUNS" | jq --arg b "$branch" --arg e "$event" --argjson n "$limit" \
                     '[.[] | select(($b == "" or .headBranch == $b) and ($e == "" or .event == $e))] | .[:$n]' | jq -r "$jq_expr" ;;
     *) echo "gh stub: unexpected '$cmd'" >&2; exit 1 ;;
 esac
@@ -161,7 +163,13 @@ expect "a passing run names the configured base branch and labels" "[$(push comp
     '.ok == true and .baseBranch == "main" and .labels.autopilot == "autopilot" and .labels.needsDecision == "needs-decision"'
 expect "a red push to main stops" "[$(push completed failure)]" \
     '.ok == false and (.reasons | index("latest CI run on main: completed/failure"))'
-expect "no run of main yet passes (the \"\" arm, not an unknown status)" "[]" '.ok == true and .reasons == []'
+# "None" counts only from a read that shows it can see the workflow's runs (backlog #0-373 AC5).
+expect "no run of main yet passes when the workflow has a run of another branch" "[$(branchpr completed success)]" \
+    '.ok == true and .reasons == []'
+expect "no run of any branch stops: the token may not see them" "[]" \
+    '.ok == false and (.reasons | length) == 1 and (.reasons[0] | contains("is visible, on any branch"))'
+RUNS_ANY=fail expect "... and so does a second read that fails" "[$(branchpr completed success)]" \
+    '.ok == false and (.reasons | length) == 1 and (.reasons[0] | contains("is visible, on any branch"))'
 expect "a run of main in progress passes (the next preflight decides)" "[$(push in_progress "")]" '.ok == true'
 expect "a queued run of main passes" "[$(push queued "")]" '.ok == true'
 expect "a status gh does not document stops" "[$(push mystery "")]" \
@@ -417,6 +425,32 @@ for entry in example.org/security- example.org/a example.org/docs/3.5/; do
     with_config ".verifierDomains += [\"$entry\"]" "a host and the start of a path is accepted: $entry" "$green" '.ok == true'
     if [ "$(jq -n --arg e "$entry" --arg p "$schema_domains" '$e | test($p)')" = true ]; then ok "... and the schema accepts it: $entry"
     else fail "the schema's pattern refuses $entry"; fi
+done
+# The pattern of a branch name is written three times: the validator's, the schema's and the workflow's, which reads the
+# preflight's answer (backlog #0-373 AC2, FAC-A01). Each is read at its source and asked about the same names.
+schema_branch=$(jq -er '.properties.baseBranch.pattern' "$SRC/plugins/autopilot/schemas/autopilot.schema.json") \
+    || { fail "the schema has no pattern for baseBranch"; schema_branch='.'; }
+workflow_branch=$(sed -n 's/.*!\/\(.*\)\/\.test(pre\.baseBranch).*/\1/p' "$SRC/plugins/autopilot/workflows/backlog-autopilot.js")
+[ -n "$workflow_branch" ] || { fail "the workflow has no pattern for baseBranch"; workflow_branch='.'; }
+branch_re() { node -e 'process.exit(new RegExp(process.argv[1]).test(process.argv[2]) ? 0 : 1)' -- "$1" "$2"; }
+# config_branch <name> — the validator's answer, on the product's configuration with that base branch.
+config_branch() {
+    mkdir -p "$WORK/branch/.factory"
+    jq --arg b "$1" '.baseBranch = $b' .factory/autopilot.json > "$WORK/branch/.factory/autopilot.json" || return 2
+    # shellcheck source=../scripts/_config.sh
+    (cd "$WORK/branch" && . "$SRC/plugins/autopilot/scripts/_config.sh" && config_load) 2>/dev/null
+}
+for entry in main release/3.x _x .x x-; do
+    if config_branch "$entry" && branch_re "$schema_branch" "$entry" && branch_re "$workflow_branch" "$entry"; then
+        ok "the validator, the schema and the workflow accept the branch $entry"
+    else fail "the validator, the schema and the workflow do not all accept the branch $entry"; fi
+done
+for entry in '' -x /x a..b 'a b' 'a;b' 'a~1' $'main\nx' $'x y\nmain'; do
+    name=$(printf '%q' "$entry")
+    if config_branch "$entry"; then fail "the validator accepts the branch $name"
+    elif branch_re "$schema_branch" "$entry"; then fail "the schema accepts the branch $name"
+    elif branch_re "$workflow_branch" "$entry"; then fail "the workflow accepts the branch $name"
+    else ok "the validator, the schema and the workflow refuse the branch $name"; fi
 done
 with_config '.profile = "quarkus"' "a profile the plugin does not hold stops" "$green" "$(has "no profile for the configuration: no profile quarkus")"
 printf '#!/bin/sh\nexit 1\n' > "$WORK/bin/docker"

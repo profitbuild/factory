@@ -8,7 +8,8 @@
 # (.factory/autopilot.json, backlog #0-344) on the base commit is missing or invalid; the current branch is not the
 # configured base branch (main here) or cannot fast-forward to its origin; an open issue carries the configured stop
 # label (`autopilot-stop` here), or no issue, open or closed, ever did (backlog #0-330: the token may not see them); gh's
-# token is not a GitHub App's that reaches this repository alone (backlog #0-330); the latest run of the configured CI workflow on a push to the base branch did not succeed (or has a status gh does not document); the circuit breaker
+# token is not a GitHub App's that reaches this repository alone (backlog #0-330); the latest run of the configured CI workflow on a push to the base branch did not succeed (or has a status gh does not document),
+# or there is none and no run of any branch is visible either (backlog #0-373: the token may not see them); the circuit breaker
 # tripped (FACTORY_MAX_BLOCKED consecutive BLOCKED items); an audit is due (FACTORY_AUDIT_EVERY shipped items
 # since the last one); the daily merge limit is reached (FACTORY_MAX_MERGES_PER_DAY); one of those three limits is
 # not set (they come from settings.autopilot.json's env, with no default); another run holds the lock (refreshed less
@@ -296,9 +297,14 @@ if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
         # No run at all prints nothing (`// empty`), so it reaches the "" arm, not `*` as "null/null".
         ci=$(gh run list --workflow "$(config_get .ciWorkflow)" --branch "$main_branch" --event push --limit 1 --json status,conclusion --jq '.[0] // empty | "\(.status)/\(.conclusion)"' 2>/dev/null || echo "?")
         case "$ci" in
-            # Green, or no run of main yet. A token without Actions read could get the same empty answer; dev-token.mjs
-            # mints none (it asks for the app's permissions exactly), which is all that tells the two apart (#0-330).
-            completed/success|"") ;;
+            completed/success) ;;
+            # No run of main yet, or a token that may not see runs: without Issues read GitHub answered an app's token
+            # with no issues and no error (#0-330), and what it does for runs is not measured. So the workflow has to
+            # show a run of any branch before "none" counts (#0-373).
+            "")
+                seen=$(gh run list --workflow "$(config_get .ciWorkflow)" --limit 1 --json databaseId --jq 'length' 2>/dev/null || echo "?")
+                is_int "$seen" && [ "$seen" -gt 0 ] \
+                    || add "no run of $(config_get .ciWorkflow) is visible, on any branch: gh's token may not read Actions, and then a red $main_branch would go unseen; a new product lets it run once first (plugins/autopilot/README.md; backlog #0-373)" ;;
             completed/*) add "latest CI run on $main_branch: $ci" ;;
             "?") add "could not read CI status of $main_branch" ;;
             requested/*|queued/*|pending/*|waiting/*|in_progress/*) ;;  # not finished: the next preflight decides
