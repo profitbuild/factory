@@ -10,7 +10,7 @@
 # every run, backlog #0-209), it is not of type
 # design, its type has a branch prefix (.factory/autopilot.json branchPrefixes; backlog #0-195, #0-344), its **Touches:** names no path of .ai/rules/protected-paths.md (such an item could only end
 # BLOCKED at the implementer, as #0-42 did; backlog #0-122), every `**Depends on:**` is in BACKLOG-DONE.md, and no open PR or local branch holds it (a branch
-# name containing "/<id>-" is a lock; a BLOCKED item keeps its draft PR open).
+# name holding "/<id>-", alone or in a run "/<id>-<id>-", is a lock, LOCKED_BY_JQ; a BLOCKED item keeps its draft PR open).
 # Before any choice, check-queue.sh must pass on the base: besides the queue, it refuses every `ready` item whose
 # **Touches:** names a module the configuration does not know or does not balance its parentheses (backlog #0-201), so
 # no path below (manual, follow-up, High bug, queue, priority) starts such an item; one such item stops every run

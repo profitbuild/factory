@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # ============================================================
 # The approved queue as it stands now: what is done, what is in progress and where, what can start, and what waits and
-# on what (backlog #0-403). For the owner, who runs up to two sessions beside each other and the autopilot: a command,
-# no model (the owner types `! plugins/autopilot/bin/autopilot-backlog`), so its answer is the same every time and costs
+# on what (backlog #0-403). For the owner, who runs sessions beside each other and the autopilot: a command, no model
+# (the owner types `! plugins/autopilot/bin/autopilot-backlog`), so its answer is the same every time and costs
 # nothing.
 #
 #   autopilot-backlog [n]     the next n open groups of the queue (default 1)
@@ -11,26 +11,35 @@
 # line), never the working tree: the queue the owner approved, as next-item.sh reads the run's base:
 #   - .ai/plan/queue.md, BACKLOG.md and BACKLOG-DONE.md, through _backlog.sh only (one parser of each file);
 #   - the open pull requests' head branches here, and the local branches (worktrees' too): a name holding /0-N- is
-#     item 0-N in progress, by next-item.sh's lock (LOCKED_BY_JQ);
+#     item 0-N in progress, and so is each item of a run, /0-N-0-M-, by next-item.sh's lock (LOCKED_BY_JQ);
 #   - the open pull requests' titles of the repository .factory/plugin.pin names (the plugin's own, whose branches
-#     carry no item): a title naming "backlog #0-N" is item 0-N in progress (TITLE_ITEMS_JQ).
+#     are not read): a title naming "backlog #0-N" is item 0-N in progress (TITLE_ITEMS_JQ);
+#   - the clones beside this one, the directories next to its root, of this repository or of the plugin's (backlog
+#     #0-422): each session works in a clone of its own, and nothing else shows its work before it is pushed, nor
+#     between the merge in the plugin's repository and the pull request that moves the pin. A clone that is not on its
+#     base branch has in progress the items its branch names, or, when the branch names none (or HEAD is detached, as in
+#     a rebase), those its directory names: the branch first, since a directory is reused for the next item. Only the
+#     clone's HEAD and its origin's address are read, with --git-dir: git runs no program that clone's configuration
+#     names for them, as `git status` would (core.fsmonitor). A clone git cannot read is named, never skipped silently.
+#     The autopilot's own lock reads none of this: a clone left behind never holds the autopilot back.
 # It writes nothing: no file, no ref (no fetch: run `git fetch` first for the newest), no state of the autopilot.
 #
 # A group is the queue's Group column; a row with none is a group of its own. A group is open while a row of it is not
 # done; n counts open groups. Four states, and unknown when GitHub does not answer, are worked out here and stored
 # nowhere:
 #   done          in BACKLOG-DONE.md's table
-#   in progress   a branch or pull request names it (said which)
+#   in progress   a branch, a pull request or a clone beside this one names it (said which)
 #   can start     a ready item: next-item.sh's own rule (WHY_JQ); a human-only one: Open, its dependencies done, not
 #                 in progress
 #   waits         anything else, with why
-# GitHub not answering makes every row that no local branch holds "unknown", never "can start" (fail closed). The
+# GitHub not answering makes every row that no local branch or clone holds "unknown", never "can start" (fail closed). The
 # queue and the backlog are first checked by check-queue.sh, as next-item.sh checks them before why(): when it refuses
 # them, the autopilot starts nothing, so neither does this view: it prints check-queue.sh's errors, each naming its row
 # or item, and exits 1 (#0-403 AC8; review round 1 of factory#55: a copy of part of its checks here had already fallen
 # behind it, and showed "can start" for a ready item the autopilot refuses). Two rows in progress or able to start
 # whose Touches name one file are a warning (#0-403 AC11): two sessions would write it at once. Only the queue's rows
-# are compared: work outside it (a High bug, a follow-up) on a /0-N- branch is not.
+# are compared: work outside it (a High bug, a follow-up) on a /0-N- branch is not. The warning is a reason to look, not
+# a ban: what keeps two items apart is a shared behaviour (rules/planning.md, "Touches"; backlog #0-420).
 # ============================================================
 set -uo pipefail
 
@@ -92,25 +101,54 @@ if pin=$(git show "$base:.factory/plugin.pin" 2>/dev/null); then
         plugin_prs=$(jq -R -s 'split("\n") | map(select(length > 0) | split("\t") | {number: .[0], title: (.[1:] | join("\t"))})' <<<"$lines")
     fi
 fi
+
+# The clones beside this one (the header says what is read and why). An address is compared as <owner>/<name> on GitHub,
+# whatever its form, and is never printed: it can hold a credential.
+repository() { sed -E 's#^(https://([^/@]*@)?github\.com/|(ssh://)?git@github\.com[:/])##; s#/$##; s#\.git$##' <<<"$1"; }
+own_repo=$(repository "$(git config --get remote.origin.url 2>/dev/null)")
+clones=
+unread=
+for dir in "$root"/../*/; do
+    dir=${dir%/}
+    [ -e "$dir/.git" ] || continue
+    [ "$dir" -ef "$root" ] && continue
+    name=${dir##*/}
+    branch=$(git --git-dir="$dir/.git" symbolic-ref --quiet --short HEAD 2>/dev/null); rc=$?
+    # 1 is a detached HEAD, which names no branch; anything above is git failing.
+    if [ "$rc" -gt 1 ]; then unread="$unread${unread:+, }$name"; continue; fi
+    of=$(repository "$(git --git-dir="$dir/.git" config --get remote.origin.url 2>/dev/null)")
+    [ -n "$of" ] || continue
+    [ "$of" = "$own_repo" ] || [ "$of" = "$plugin_repo" ] || continue
+    trunk=$(git --git-dir="$dir/.git" symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null) || trunk=${head#refs/remotes/}
+    [ "$branch" = "${trunk#origin/}" ] && continue
+    clones="$clones$(jq -nc --arg name "$name" --arg branch "$branch" '{name: $name, branch: $branch}')"$'\n'
+done
+clones=$(jq -sc . <<<"$clones")
 local_branches=$(git for-each-ref --format='%(refname:short)' refs/heads/)
 locks=$(printf '%s\n%s\n' "$heads" "$local_branches" | sed '/^$/d' | jq -R . | jq -s .)
 
 # shellcheck disable=SC2016 # jq's variables, not the shell's
 view=$(printf '%s' "$backlog" | jq -r --argjson 'done' "$done_ids" --argjson q "$queue" --argjson locks "$locks" \
       --argjson prs "$plugin_prs" --arg repo "$plugin_repo" --argjson unknown "$unknown" --argjson n "$n" \
-      --argjson shared "$shared" --argjson prefixOf "$BRANCH_PREFIX_OF" \
+      --argjson shared "$shared" --argjson clones "$clones" --arg unread "$unread" --argjson prefixOf "$BRANCH_PREFIX_OF" \
       --arg base "$base" --arg head "$head" --arg when "$when" '
   . as $items
   | ($items | map({key: .id, value: .}) | from_entries) as $byId
   | '"$LOCKED_BY_JQ"'
     '"$WHY_JQ"'
     '"$TITLE_ITEMS_JQ"'
+    '"$DIRECTORY_ITEMS_JQ"'
     def prLock($id): [$prs[] | select(any(.title | titleItems[]; . == $id))] | first // null;
+    def cloneOf($id): [$clones[]
+        | select((.branch | branchItems) as $named
+                 | any((if $named == [] then (.name | directoryItems) else $named end)[]; . == $id))] | first // null;
     def state($id):
       ($byId[$id]) as $it
       | if isDone($id) then {s: "done"}
         elif lockedBy($id) != null then {s: "in progress", note: "branch \(lockedBy($id))"}
         elif prLock($id) != null then {s: "in progress", note: "\($repo)#\(prLock($id).number)"}
+        elif cloneOf($id) != null
+          then (cloneOf($id) | {s: "in progress", note: "clone \(.name) (\(if .branch == "" then "no branch" else .branch end))"})
         elif $unknown then {s: "unknown", note: "GitHub did not answer"}
         elif $it.autopilot == "human-only" then
           ([$it.dependsOn[] | select(isDone(.) | not) | "#" + .]) as $open
@@ -144,9 +182,11 @@ view=$(printf '%s' "$backlog" | jq -r --argjson 'done' "$done_ids" --argjson q "
           + ([$rows[] | select(.g == $g)
               | "\n  \(.s | mark) #\(.item)  \(($byId[.item].title // "(done)")[0:72])\n      \(.s)\(if .note then ": " + .note else "" end)"]
              | join(""))] | join(""))
-    + (if ($warnings | length) > 0 then "\n\nWarning: the same file in two items at once\n" + ($warnings | map("  " + .) | join("\n")) else "" end)
-    + "\n\n✓ done  ▶ in progress (a branch or pull request names it)  ○ can start  · waits  ? unknown (GitHub did not answer)"
-    + "\nNot seen: a branch whose name holds no /0-N-, a pull request of the plugin'"'"'s repository whose title names no \"backlog #0-N\", and work not pushed in another clone (the autopilot'"'"'s)."
+    + (if ($warnings | length) > 0 then "\n\nWarning: the same file in two items at once (a reason to look, not a ban)\n" + ($warnings | map("  " + .) | join("\n")) else "" end)
+    + "\n\n✓ done  ▶ in progress (a branch, a pull request or a clone beside this one names it)  ○ can start  · waits  ? unknown (GitHub did not answer)"
+    + (if $unread == "" then "" else "\nNot read, git cannot open it: \($unread)." end)
+    + "\nNot seen: a branch whose name holds no /0-N-, in a clone whose directory names no item either; a pull request of the plugin'"'"'s repository whose title names no \"backlog #0-N\"; and work not pushed from another machine or directory."
+    + "\nA clone left on the branch of an open item shows it in progress until it is back on its base branch."
     + (if $repo == "" then "\nNo .factory/plugin.pin naming a GitHub repository: the plugin'"'"'s pull requests are not read."
        else "\nA title of \($repo) is matched by its item alone: another product'"'"'s pull request for its own #0-N marks this #0-N in progress too." end)') \
     || die "cannot work out the view"

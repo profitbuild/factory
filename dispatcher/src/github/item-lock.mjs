@@ -5,8 +5,8 @@
  *  - one of its own tasks holds it: a task of that item still running with a branch, the one kind `run --resume
  *    <branch>` takes up. A running task with no branch does not hold it: a run killed before its branch was made
  *    leaves one running for ever, and the next run must start (#0-277 AC13);
- *  - an open pull request holds it: its head branch contains `/<id>-` (factory/feat/0-278-x, feat/0-278-x; not
- *    feat/0-2780-x), the lock next-item.sh reads, so that the owner's path and the dispatcher's lock each other.
+ *  - an open pull request holds it: its head branch names it after a slash, `/<id>-`, alone or in a run of items
+ *    (factory/feat/0-278-x, fix/0-277-0-278-x; not feat/0-2780-x), the lock next-item.sh reads, so that the owner's path and the dispatcher's lock each other.
  *    The rule's cases are plugins/autopilot/tests/fixtures/item-lock-branches.tsv, the one file both sides' tests read
  *    (a copy of incident-platform's until its backlog #0-393).
  * The open pull requests are listed with builder-app's token, every page, each through the retry helper (#0-261):
@@ -30,12 +30,15 @@ export const MAX_PULL_PAGES = 30;
 
 const ITEM = /^[0-9]+-[0-9]+$/;
 
-/** Whether the head branch `branch` holds the item `item` (0-N): it contains `/<id>-`. */
+/**
+ * Whether the head branch `branch` holds the item `item` (0-N): it contains `/<id>-`, or `/<id>-<id>-` with the item
+ * anywhere in the run (incident-platform backlog #0-422: a branch names every item it works on).
+ */
 export function branchHoldsItem(branch, item) {
   if (!ITEM.test(item ?? '')) {
     throw new TypeError('branchHoldsItem: item must be a backlog item, 0-N');
   }
-  return branch.includes(`/${item}-`);
+  return new RegExp(`/(?:0-[0-9]+-)*${item}-`).test(branch);
 }
 
 /**
@@ -111,6 +114,6 @@ export function refuseHeldByPull({ item, heads }) {
   const count = heads.filter((branch) => branchHoldsItem(branch, item)).length;
   if (count > 0) {
     throw new ItemLockError(`the item ${item} is held by ${count} open pull request${count === 1 ? '' : 's'} (a head `
-      + `branch containing /${item}-): the run is refused`);
+      + 'branch naming it): the run is refused');
   }
 }
