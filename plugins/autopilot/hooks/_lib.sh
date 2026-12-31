@@ -412,7 +412,9 @@ COMMIT_FORM='git commit -m "<subject>" [-m "<body>"]... [--trailer "<key>: <valu
 # none matches one of them, so `dontAsk` refuses it (`$'..'` and `$".."` are refused by redirect_unsafe too). An allow rule that would match one needs this check to read it first,
 # and check-agent-commands.rb's rules 4 and 5 fail on one together (rule 4: a program not judged safe, a wrapper or an
 # interpreter among them; rule 5: an assignment or a wrapper first, git with an option or a pattern for its
-# subcommand, a git subcommand that may commit; backlog #0-396 AC13).
+# subcommand, a git subcommand that may commit; backlog #0-396 AC13). One allow rule passes both, the build's: it runs
+# the build's own code, and a goal of the build can run `git commit -n` (#0-116); the stack profile's build guard refuses
+# the goals it names, and a push is still scanned.
 commit_unsafe() {
     local cmd=$1 text='[^"\$`]+' plain words w first why rc git=0 nl=$'\n' tab=$'\t'
     local trailer=${2:-$text} form="write the commit as one command of its own, $COMMIT_FORM, with no \", \\, \$ or backtick inside the quotes"

@@ -87,6 +87,11 @@ says "... says so" out "the subject ends in (backlog #…)"
 expect 1 "... (Backlog #0-25), and a space after"       $'fix: x (Backlog #0-25) \n\nWhy: y.\n\n- z'
 expect 0 "a number that is the content stays"           $'docs(backlog): add #0-395\n\nWhy: y.\n\n- z'
 expect 0 "(backlog #0-25) inside the subject"           $'fix: x (backlog #0-25) and y\n\nWhy: y.\n\n- z'
+# The independent review of factory#63: the item at the end in other spellings.
+for subj in 'fix: x (backlog 0-25)' 'fix: x (BACKLOG #0-25)' 'fix: x (backlog #0-25).' 'fix: x [backlog #0-25]' \
+            'fix: x (backlog #0-25, #0-26)'; do
+    expect 1 "a subject ending in the item: $subj"     "$subj"$'\n\nWhy: y.\n\n- z'
+done
 expect 1 "an empty subject"                             $'\n\nWhy: y.\n\n- z'
 expect 1 "a second line that is not empty"              $'fix: x\nmore\n\nWhy: y.\n\n- z'
 expect 1 "an unknown trailer"                           $'fix: x\n\nWhy: y.\n\n- z\n\nBacklog: #0-25\nADR: 0042'
@@ -116,6 +121,25 @@ stage docs/.ai/x.md
 expect 1 "a .ai/ below the root is code"                'docs: x'
 git reset -q
 expect 1 "nothing staged: a code commit"                'docs: x'
+# The independent review of factory#63: a move into .ai/ stages both paths, and a path outside ASCII stays under .ai/.
+git mv svc/A.java .ai/A.java || exit 1
+expect 1 "a code file moved under .ai/: a code commit" $'chore(autopilot): move\n\nBacklog: #0-25'
+says "... asks for the Why:" out "no Why: line"
+git commit -q -m 'chore(autopilot): move' -m 'Why: y.' -m '- z' --trailer 'Backlog: #0-25' || exit 1
+"$CHECK" HEAD >"$WORK/out" 2>&1; rc=$?
+if [ "$rc" -eq 0 ]; then ok "... and the commit, read from the history, agrees"; else fail "the moved commit: expected exit 0, got $rc: $(cat "$WORK/out")"; fi
+git mv .ai/A.java svc/A.java && git commit -q -m 'chore: back' || exit 1
+echo a > .ai/work/notatka-ł.md && git add .ai/work/notatka-ł.md || exit 1
+expect 0 "a path outside ASCII under .ai/ is technical" $'docs(autopilot): note\n\nBacklog: #0-25' --require-backlog
+git commit -q -m 'docs(autopilot): note' --trailer 'Backlog: #0-25' || exit 1
+"$CHECK" --require-backlog HEAD >"$WORK/out" 2>&1; rc=$?
+if [ "$rc" -eq 0 ]; then ok "... and so is its commit"; else fail "the commit of .ai/work/notatka-ł.md: expected exit 0, got $rc: $(cat "$WORK/out")"; fi
+
+echo "a line that begins with #"
+stage svc/A.java
+hashed=$(printf '%s\n\n%s\n\n%s\n%s\n' 'fix: x' 'Why: y.' '- z' '#0-204 takes the rest.' | git interpret-trailers --trailer 'Backlog: #0-25') || exit 1
+expect 1 "git puts the trailers above it"               "$hashed"
+says "... and the reason says why" out "a line that begins with #, which git reads as a comment"
 
 echo "the length"
 stage svc/A.java

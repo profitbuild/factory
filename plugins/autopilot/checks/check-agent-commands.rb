@@ -37,12 +37,15 @@
 #      (`A=1 git commit *`), a program of _lib.sh's WRAPPER_PROGRAMS (read from there, one list), or a pattern other
 #      than the factory's scripts' (`*`, `./*`, `src/*`, `/usr/bin/*`): Claude Code's `*` matches `../` too, so a
 #      directory bounds a pattern only where a hook refuses `..` and resolves the path, and only factory-ops-bash.sh
-#      does, for plugins/autopilot/scripts/; or when it is git and its second word is not a subcommand of GIT_NO_HIDDEN_COMMIT: a closed list, so
-#      an option before the subcommand (`git -c`), a pattern (`git *`) or a subcommand nobody judged fails until it is.
-#      Rule 4 asks whether a rule can remove a path, this whether it can commit unseen: a prefix judged for the first
-#      (git rebase, say) is not judged for the second. The two hold together, not rule 5 alone: a wrapper this list does
-#      not know (`stdbuf`, an interpreter) passes rule 5 and fails rule 4, whose SAFE_PREFIXES is closed; and the options of git fetch and push are guard-git-push.sh's, which lets
-#      one exact form of each through.
+#      does, for plugins/autopilot/scripts/; or when it is git and its second word is not a subcommand of
+#      GIT_NO_HIDDEN_COMMIT: a closed list, so an option before the subcommand (`git -c`), a pattern (`git *`) or a
+#      subcommand nobody judged fails until it is. Rule 4 asks whether a rule can remove a path, this whether it can
+#      commit unseen: a prefix judged for the first (git rebase, say) is not judged for the second. The two hold
+#      together, not rule 5 alone: a wrapper this list does not know (`stdbuf`, an interpreter) passes rule 5 and fails
+#      rule 4, whose SAFE_PREFIXES is closed; and the options of git fetch and push are guard-git-push.sh's, which lets
+#      one exact form of each through. One rule passes both and can still commit unseen, rule 4's exemption
+#      `./mvnw *`: it runs the build's own code, and a Maven goal can run `git commit -n` (#0-116: no rule bounds it);
+#      the profile's guard-maven.sh refuses the goals it names, and a push is still scanned (guard-git-push.sh, CI).
 # Which agents: every definition whose `tools:` holds Bash (none named: every tool) has a list, follows another's
 # (ALSO_FOR), or is in EXEMPT with its reason; an exemption that names no such agent, or one that has a list after all,
 # is stale and fails, as check-hook-entries.rb's UNGUARDED (backlog #0-186). A list that names no command fails.
@@ -455,7 +458,7 @@ Dir.mktmpdir('agent-commands') do |repo|
 end
 
 if @failures.empty?
-  puts "Agent commands: #{checked} command form(s) of #{lists.size} definition(s) (#{lists.keys.sort.join(', ')}) pass their hooks and an allow rule of the two settings files, no deny rule, none of a refused family; #{EXEMPT.size} agent(s) with Bash exempt with a reason; of #{rule_sources.count { |r, _| r == 'Bash' || r.start_with?('Bash(') }} Bash allow rule(s), #{EXEMPT_RULES.size} exempt with a reason and none of the others runs a program that removes a path it does not name; none runs a commit guard-commit.sh does not see.#{if HOOKS_FOR.nil? then '' elsif HOOKS_FOR.empty? then ' Hooks run for no agent (--hooks-for none).' else " Hooks run for #{HOOKS_FOR.join(', ')} only (--hooks-for)." end}"
+  puts "Agent commands: #{checked} command form(s) of #{lists.size} definition(s) (#{lists.keys.sort.join(', ')}) pass their hooks and an allow rule of the two settings files, no deny rule, none of a refused family; #{EXEMPT.size} agent(s) with Bash exempt with a reason; of #{rule_sources.count { |r, _| r == 'Bash' || r.start_with?('Bash(') }} Bash allow rule(s), #{EXEMPT_RULES.size} exempt with a reason and none of the others runs a program that removes a path it does not name; none runs a commit guard-commit.sh does not see but the build's own (./mvnw, #0-116).#{if HOOKS_FOR.nil? then '' elsif HOOKS_FOR.empty? then ' Hooks run for no agent (--hooks-for none).' else " Hooks run for #{HOOKS_FOR.join(', ')} only (--hooks-for)." end}"
 else
   @failures.each { |f| puts Annotation.error(f) }
   exit 1

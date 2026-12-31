@@ -30,12 +30,15 @@ Co-Authored-By: <name> <noreply@anthropic.com>
   chosen, and why) only when there is one; an architect reads them back before it plans (`agents/architect.md`). At
   least one point, because git reads a one-line `Why:` with nothing after it as a trailer.
 - **Trailers**, the last paragraph, known keys only:
-  - `Backlog: #0-N`, one line per item; every commit of an autopilot run has the run's item;
+  - `Backlog: #0-N`, one line per item; every commit of an autopilot run has one (which one is not checked: the run's
+    branch and its start commit name the item);
   - `Co-Authored-By: <name> <address>`, the attribution the session names.
+- **No line begins with `#`:** git reads such a line as a comment and puts the trailers above it (`#0-204 takes the
+  rest` as a line of its own); make it a point (`- #0-204 takes the rest.`) or begin it otherwise.
 - **Not in it:** files, test results, review verdicts or rounds, the author's confidence (the diff and the pull request
   hold them, or they are a claim with nothing behind it), and what an ADR says (name the ADR instead).
 - **About 100 words** besides the trailers: past that the check warns and lets it through. The warning goes to the
-  check's stderr, which the owner's ship step shows; `guard-commit.sh` refuses only on a refusal, so an agent's commit
+  check's stderr, which the owner's ship step is to show once it runs the check (backlog #0-396's last step); `guard-commit.sh` refuses only on a refusal, so an agent's commit
   passes it without the warning, and the length is the owner's to judge when the item ships.
 - A `Constraint:` whose breach breaks the code also has its Javadoc or its test: the next agent meets those every
   time, a commit only when it asks.
