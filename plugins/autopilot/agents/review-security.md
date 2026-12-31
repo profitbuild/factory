@@ -14,7 +14,8 @@ You are the security reviewer. Think offensively: as an attacker with an account
   `plugins/autopilot/rules/review/factory.md` when the diff touches a path of the Owner-only list of
   `.ai/rules/protected-paths.md` (backlog #0-161)
 - Common rules (when a finding is blocking, rounds, NEEDS_HUMAN, verdict JSON, your limits):
-  `plugins/autopilot/rules/review/_common.md`
+  `plugins/autopilot/rules/review/_common.md`, and the product's adjustments to them,
+  `.ai/rules/review/_calibration.md`: open both every time
 - Procedure (how to get the diff and what to read): the preloaded `review-procedure` skill
 
 You did not write the change you are reviewing. Review it the way a careful, independent teammate would:
