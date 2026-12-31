@@ -67,8 +67,9 @@ the code, not after the review.
   `--amend` or `&&`: a hook refuses any other form. The whole command stays within 4,096 bytes, the longest the
   hooks read. Other hooks read the message as part of the command, so when one refuses a commit for something its
   message only names (a push, a secret file, a protected path), reword the message.
-- Commit locally on the item's branch with Conventional Commits and the scope the product's `CLAUDE.md` "Conventions"
-  names. Never push and never
+- Commit locally on the item's branch, the message in the format of `plugins/autopilot/rules/commit-format.md` (a
+  subject with the scope the product's `CLAUDE.md` "Conventions" names, `Why:`, the list, the `Backlog:` trailer; a
+  hook refuses any other, backlog #0-396). Never push and never
   open a PR — publishing is the shipper's job, outside the fix loop.
 
 ## Fix rounds

@@ -10,7 +10,8 @@
 # exemption, an exemption or an ALSO_FOR entry is stale, or a list line is not "- `<command>`"; and (backlog #0-235)
 # when an allow rule of either settings file, or of a preloaded skill's allowed-tools, runs a program outside
 # SAFE_PREFIXES (rm, find, python3, git clean, any git subcommand, a gh or git subcommand nobody judged, a bare Bash),
-# holds a shell operator, or an EXEMPT_RULES entry is stale.
+# holds a shell operator, or an EXEMPT_RULES entry is stale; and (backlog #0-396 AC13) when an allow rule runs a shell
+# or a wrapper, git with an option or a pattern for its subcommand, or a git subcommand that may commit unseen.
 # Each case runs on a copy of .claude/ with one change.
 # Needs ruby, jq and git.
 # Run: plugins/autopilot/checks/test-agent-commands.sh   (checks/run.sh runs it in profitbuild/factory's CI, on every
@@ -37,6 +38,7 @@ fresh() {
     cp -Rp "$SRC/plugins/autopilot/hooks" "$root/plugins/autopilot/"   # the guards are the plugin's (backlog #0-346)
     cp -Rp "$SRC/plugins/autopilot/agents" "$root/plugins/autopilot/"  # and the agents (backlog #0-347)
     cp -Rp "$SRC/plugins/autopilot/skills" "$root/plugins/autopilot/"  # and the skills the agents preload (step 4b.2)
+    cp -Rp "$SRC/plugins/autopilot/bin" "$root/plugins/autopilot/"     # and the message check guard-commit.sh runs (#0-396)
     # profile-hook.sh reads the configuration (scripts/_config.sh) and runs the profile's hooks (backlog #0-346 AC5).
     mkdir -p "$root/plugins/autopilot/scripts" "$root/.factory" && cp -p "$SRC/plugins/autopilot/scripts/_config.sh" "$root/plugins/autopilot/scripts/"
     cp -Rp "$SRC/plugins/autopilot/profiles" "$root/plugins/autopilot/" && cp -p "$SRC/.factory/autopilot.json" "$root/.factory/"
@@ -220,6 +222,41 @@ allowing settings.autopilot.json 'Bash(git status $(rm -rf x))'
 expect 1 "a substitution in the rule"               'its text holds a shell operator ("$(")'
 allowing settings.autopilot.json "$(printf 'Bash(git status\nrm -rf .ai/runs)')"
 expect 1 "a newline in the rule"                    'its text holds a shell operator ("\n")'
+# Rule 5 (backlog #0-396 AC13): an allow rule that would run a commit guard-commit.sh does not see. Rule 4 refuses most
+# of these too, for removal; each case reads rule 5's own words, so it fails without rule 5.
+allowing settings.autopilot.json 'Bash(env *)'
+expect 1 "a wrapper (env)"                          "the allow rule Bash(env *): it runs env, which runs another command"
+allowing settings.autopilot.json 'Bash(/bin/sh *)'
+expect 1 "a shell by its path"                      "the allow rule Bash(/bin/sh *): it runs sh, which runs another command"
+allowing settings.autopilot.json 'Bash(timeout 60 *)'
+expect 1 "a wrapper with an argument"               "it runs timeout, which runs another command"
+allowing settings.autopilot.json 'Bash(git *)'
+expect 1 "any git (rule 5)"                         "the allow rule Bash(git *): it runs git with any subcommand or option"
+allowing settings.autopilot.json 'Bash(git:*)'
+expect 1 "any git, as a prefix rule"                "the allow rule Bash(git:*): it runs git with any subcommand or option"
+allowing settings.autopilot.json 'Bash(git -c x=y commit *)'
+expect 1 "an option before git's subcommand"        "it runs git -c, git's option before its subcommand"
+allowing settings.autopilot.json 'Bash(*)'
+expect 1 "any program (rule 5)"                     "the allow rule Bash(*): its program is the pattern *, which may name a wrapper or git"
+allowing settings.autopilot.json 'Bash(A=1 git commit *)'
+expect 1 "an assignment before the program"         "the allow rule Bash(A=1 git commit *): it starts with A=1, an assignment before the program"
+# A pattern for the program: only the factory's scripts' passes (case 1), since `*` matches `../` and only
+# factory-ops-bash.sh refuses it there (review round 3 of factory#63).
+for r in 'Bash(/usr/bin/*)' 'Bash(g*)' 'Bash(./*)' 'Bash(.//*)' 'Bash(src/*)' 'Bash(plugins/autopilot/*)' 'Bash(../bin/*)' 'Bash(~/bin/*)' 'Bash(plugins/../../*)'; do
+    allowing settings.autopilot.json "$r"
+    expect 1 "a program pattern not the scripts': $r" "the allow rule $r: its program is the pattern"
+done
+# Rule 3 judges a listed commit with a body as a code commit, a path of code staged (backlog #0-396, review round 1 of
+# factory#63): an example that lost its Why: would pass as a technical commit, and the hook would refuse every run's.
+fresh
+ruby -e 'f = ARGV[0]; s = File.read(f, encoding: "UTF-8"); s.sub!(/ -m "Why: [^"]*"/, "") or abort; File.write(f, s)' \
+    "$root/plugins/autopilot/agents/implementer.md"
+expect 1 "a code commit's example without Why:"     "refused by guard-commit.sh (exit 2): BLOCKED by guard-commit.sh: the message does not keep the format of plugins/autopilot/rules/commit-format.md: no Why: line" implementer
+# A git subcommand nobody judged for a hidden commit (rule 4 refuses these too, for removal: each case reads rule 5's words).
+allowing settings.autopilot.json 'Bash(git rebase *)'
+expect 1 "git rebase (-x runs any command)"         "it runs git rebase, which is not in GIT_NO_HIDDEN_COMMIT"
+allowing settings.autopilot.json 'Bash(git submodule foreach *)'
+expect 1 "git submodule foreach"                    "it runs git submodule, which is not in GIT_NO_HIDDEN_COMMIT"
 fresh
 jq '.permissions.allow -= ["Bash(git mv *)"]' "$SRC/.claude/settings.autopilot.json" >"$root/.claude/settings.autopilot.json"
 expect 1 "a git exemption no longer allowed: stale" "EXEMPT_RULES names Bash(git mv *), which no allow rule holds"

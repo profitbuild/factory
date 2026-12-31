@@ -13,8 +13,9 @@
 #   2. .ai/work/<item>/ as a copy of the whole of .ai/work/_template/ (a file added to the template is copied too);
 #      progress.md gets the item's title line and the start's entry (`- [start] …`), `NEXT: architect`;
 #   3. the item's `**Status:** Open` becomes `**Status:** In progress — autopilot run <run id>` (that field only);
-#   4. one commit, `chore(autopilot): start backlog #<item>`, body `Autopilot run <run id>.`: code wrote it, so it has no
-#      Co-Authored-By trailer (which run and which agent wrote a factory commit is #0-212).
+#   4. one commit, `chore(autopilot): start backlog #<item>`, body `Autopilot run <run id>.`, trailer `Backlog: #<item>`
+#      (a technical commit of rules/commit-format.md, backlog #0-396): code wrote it, so it has no Co-Authored-By
+#      trailer (which run and which agent wrote a factory commit is #0-204's).
 # On any refusal after the branch exists, the tree goes back to main and the branch and the work directory are gone, so
 # a failed start leaves nothing that locks the item for the next run (next-item.sh skips an item whose branch exists);
 # if that cleanup itself fails, the reason names the branch left. A script killed half-way (factory-ops stopped after
@@ -128,6 +129,9 @@ changed=$(git diff --numstat -- BACKLOG.md) || undo "cannot read the change to B
 [ "$changed" = "$(printf '1\t1\tBACKLOG.md')" ] || undo "the status change touched more than one line of BACKLOG.md"
 
 git add BACKLOG.md ".ai/work/$item" || undo "cannot stage the start of #$item"
-git commit --quiet -m "chore(autopilot): start backlog #$item" -m "Autopilot run $run." || undo "cannot commit the start of #$item"
+# A technical commit of plugins/autopilot/rules/commit-format.md: the subject, the run, its item's trailer (backlog #0-396).
+# A script's commit is not seen by guard-commit.sh, so test-start-item.sh holds it to the format.
+git commit --quiet -m "chore(autopilot): start backlog #$item" -m "Autopilot run $run." --trailer "Backlog: #$item" \
+    || undo "cannot commit the start of #$item"
 head=$(git rev-parse HEAD) || undo "cannot read the start commit"
 jq -n --arg b "$branch" --arg w ".ai/work/$item" --arg h "$head" '{ok: true, branch: $b, workDir: $w, head: $h}'

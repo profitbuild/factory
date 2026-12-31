@@ -43,8 +43,9 @@ Your task names a **mode**:
 
 In every mode:
 
-- Commit locally with Conventional Commits and the scope `CLAUDE.md` "Conventions" names (`fix(orders-service): …`), body naming
-  `backlog #<item>`, and the `Co-Authored-By` trailer your session's attribution names, as
+- Commit locally in the format of `plugins/autopilot/rules/commit-format.md` (a subject with the scope `CLAUDE.md`
+  "Conventions" names, `Why:`, the list; a hook refuses any other, backlog #0-396), with `--trailer "Backlog: #<item>"`
+  and the `Co-Authored-By` trailer your session's attribution names, as
   `--trailer "Co-Authored-By: <name> <noreply@anthropic.com>"`, as every commit of an autopilot run (backlog #0-203). Never push, never open a PR — the shipper publishes
   once the loop is over.
 - You may run the tests you need (the form `CLAUDE.md` "Commands" gives for a test run in an autopilot session), but
@@ -106,7 +107,8 @@ goes into the list too.
 - `git add orders-service/src/main/java/com/example/A.java orders-service/src/test/java/com/example/ATest.java`
 - `git rm orders-service/src/main/java/com/example/Old.java`
 - `git mv orders-service/src/main/java/com/example/B.java orders-service/src/main/java/com/example/C.java`
-- `git commit -m "fix(orders-service): the subject" -m "Why, naming backlog #0-25." --trailer "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"`
+- `git commit -m "fix(orders-service): keep the queue version on a retry" -m "Why: a retry lost the version, so two workers took one order." -m "- The retry reads the version again before it writes." --trailer "Backlog: #0-25" --trailer "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"`
+- `git commit -m "docs(autopilot): record the proofs of backlog #0-25" --trailer "Backlog: #0-25" --trailer "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"`
 <!-- commands:end -->
 
 ## Answer (JSON)

@@ -1,0 +1,142 @@
+#!/usr/bin/env bash
+# ============================================================
+# Whether a commit message keeps the format of plugins/autopilot/rules/commit-format.md (backlog #0-396
+# AC2), before the commit exists: guard-commit.sh runs it on every commit of an autopilot agent, and the owner's
+# ship step is to run it on theirs (backlog #0-396's last step). Found only after the commit, a bad message needs the
+# branch's history rewritten, which no agent may do; so there is no copy of this in CI.
+#
+#   check-commit-message [--require-backlog]             the message on stdin, the paths of the index (git add's)
+#   check-commit-message [--require-backlog] <commit>    the message and the paths of that commit
+#
+# Refused (each reason one line on stdout, exit 1):
+#   - a subject that is empty, over 72 bytes, or ends in the item in brackets (`(backlog #…)`, in any case, with or
+#     without its `#`, in round or square brackets, a full stop after it); a second line that is not empty;
+#   - a trailer block with a line that is not `Backlog: #0-<n>` or `Co-Authored-By: <name> <address>` (a line that
+#     begins with `#` is git's comment, so git puts the trailers above it, and it is named as such);
+#   - with --require-backlog (an autopilot run: every commit of it is for one item), no `Backlog:` trailer; which item
+#     it names is not checked (the run's branch and start-item.sh's commit tie the run to its item);
+#   - a code commit with no `Why:` line or no point (`- `) after it.
+# A technical commit is the subject and its trailers: one whose paths are all under .ai/ or a BACKLOG*.md at the root
+# (the owner, 2026-12-27: known by its files, not by its agent; an implementer writes them too). With no path it is a
+# code commit. Past 100 words besides the trailers: a warning on stderr, exit 0 (the owner's choice, not a measure).
+# Exit 2: the message or the paths could not be read, or a merge commit (not judged).
+#
+# The trailer block is git's own reading (`git interpret-trailers --parse`): when git finds trailers, they are the last
+# paragraph, and every line of it must then be a known trailer. So a one-line `Why:` with no list after it, which git
+# reads as a trailer, is refused twice: an unknown key, and no `Why:` in the body. The subject counts bytes, whatever the
+# locale: a character outside ASCII counts more than one, so it refuses early, never late.
+# The paths are read with no rename detection (`git mv src/a.c .ai/a.c` is a code commit: both paths count) and
+# unquoted (core.quotePath=false: `.ai/notatka-ł.md` stays under .ai/); a path git still quotes (a `"`, a `\`, a
+# control character) reads as code, the stricter side.
+# Needs bash and git; bash 3.2 (macOS) included.
+# ============================================================
+set -uo pipefail
+
+require_backlog=0
+commit=
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --require-backlog) require_backlog=1 ;;
+        -*) echo "check-commit-message: unknown option $1" >&2; exit 2 ;;
+        *) [ -z "$commit" ] || { echo "check-commit-message: one commit at most" >&2; exit 2; }; commit=$1 ;;
+    esac
+    shift
+done
+
+if [ -n "$commit" ]; then
+    parents=$(git rev-list --parents -n 1 "$commit" --) || { echo "check-commit-message: no commit $commit" >&2; exit 2; }
+    case "$parents" in *' '*' '*) echo "check-commit-message: $commit is a merge commit, which is not judged" >&2; exit 2 ;; esac
+    msg=$(git log -1 --format=%B "$commit" --) || { echo "check-commit-message: cannot read the message of $commit" >&2; exit 2; }
+    paths=$(git -c core.quotePath=false diff-tree --no-renames --no-commit-id --name-only -r --root "$commit" --) || { echo "check-commit-message: cannot read the paths of $commit" >&2; exit 2; }
+else
+    msg=$(cat) || { echo "check-commit-message: cannot read the message" >&2; exit 2; }
+    paths=$(git -c core.quotePath=false diff --cached --no-renames --name-only) || { echo "check-commit-message: cannot read the paths of the index" >&2; exit 2; }
+fi
+trailers=$(printf '%s\n' "$msg" | git interpret-trailers --parse) || { echo "check-commit-message: git cannot read the trailers" >&2; exit 2; }
+
+reasons=()
+refuse() { reasons+=("$1"); }
+# The patterns, in variables: bash passes a quoted or escaped character of an inline [[ =~ ]] on as it likes, and GNU's
+# regex reads \< as a word's start.
+RE_SUBJECT_ITEM='[([][Bb][Aa][Cc][Kk][Ll][Oo][Gg][[:space:]]*#?[^])]*[])][.[:space:]]*$'
+RE_BACKLOG='^Backlog: (.*)$'
+RE_ITEM='^#0-[0-9]+$'
+RE_COAUTHOR='^Co-Authored-By: [^ ].* <[^ <>]+@[^ <>]+>$'
+RE_KEY='^[A-Za-z0-9-]+:'
+RE_WHY='^Why: .*[^[:space:]]'
+RE_POINT='^- .*[^[:space:]]'
+
+# The message as lines; the trailer block, when git sees one, is its last paragraph.
+lines=()
+while IFS= read -r l; do lines+=("$l"); done <<<"$msg" || exit 2
+n=${#lines[@]}
+while [ "$n" -gt 0 ] && [ -z "${lines[$((n - 1))]//[[:space:]]/}" ]; do n=$((n - 1)); done
+end=$n   # the body ends before the trailer block
+if [ -n "$trailers" ]; then
+    while [ "$end" -gt 1 ] && [ -n "${lines[$((end - 1))]//[[:space:]]/}" ]; do end=$((end - 1)); done
+fi
+
+subject=${lines[0]:-}
+if [ -z "${subject//[[:space:]]/}" ]; then refuse "no subject"
+else
+    [ "$(printf '%s' "$subject" | LC_ALL=C wc -c | tr -d ' ')" -le 72 ] || refuse "the subject is over 72 bytes: say what changes, shorter"
+    [[ $subject =~ $RE_SUBJECT_ITEM ]] && refuse "the subject ends in (backlog #…): name the item in a Backlog: trailer"
+fi
+[ "$n" -lt 2 ] || [ -z "${lines[1]}" ] || refuse "the second line is not empty: the subject is one line, then an empty line"
+
+backlog=0
+i=$end
+while [ "$i" -lt "$n" ]; do
+    l=${lines[$i]}
+    if [[ $l =~ $RE_BACKLOG ]]; then
+        [[ ${BASH_REMATCH[1]} =~ $RE_ITEM ]] || refuse "a Backlog: trailer that is not #0-<n>: $l"
+        backlog=1
+    elif [[ $l =~ $RE_COAUTHOR ]]; then :
+    elif [ "${l:0:1}" = '#' ]; then
+        refuse "a line that begins with #, which git reads as a comment, so the trailers went above it: begin it otherwise: $l"
+    elif [[ $l =~ $RE_KEY ]]; then
+        refuse "a trailer whose key is not Backlog or Co-Authored-By: $l"
+    else
+        refuse "a line in the trailer block that is not a trailer: $l"
+    fi
+    i=$((i + 1))
+done
+[ "$require_backlog" = 0 ] || [ "$backlog" = 1 ] || refuse "no Backlog: #0-<n> trailer: every commit of a run names its item"
+
+technical=0
+if [ -n "$paths" ]; then
+    technical=1
+    while IFS= read -r p; do
+        case "$p" in .ai/*) ;; BACKLOG*.md) case "$p" in */*) technical=0 ;; esac ;; *) technical=0 ;; esac
+    done <<<"$paths" || exit 2
+fi
+
+if [ "$technical" = 0 ]; then
+    why=0 point=0 i=1
+    while [ "$i" -lt "$end" ]; do
+        l=${lines[$i]}
+        if [ "$why" = 0 ]; then [[ $l =~ $RE_WHY ]] && why=1
+        else [[ $l =~ $RE_POINT ]] && point=1
+        fi
+        i=$((i + 1))
+    done
+    if [ "$why" = 0 ]; then
+        refuse "no Why: line: say the problem and its effect (a one-line Why: with nothing after it is read by git as a trailer)"
+    elif [ "$point" = 0 ]; then
+        refuse "no point (- …) after the Why: line: at least one, what the diff does not show by itself"
+    fi
+fi
+
+if [ "${#reasons[@]}" -gt 0 ]; then
+    printf '%s\n' "${reasons[@]}"
+    exit 1
+fi
+words=0
+i=0
+while [ "$i" -lt "$end" ]; do
+    read -r -a w <<<"${lines[$i]}" || exit 2   # split as words, never globbed
+    words=$((words + ${#w[@]}))
+    i=$((i + 1))
+done
+[ "$words" -le 100 ] || echo "check-commit-message: $words words besides the trailers, past about 100: shorten it if you can" >&2
+exit 0
