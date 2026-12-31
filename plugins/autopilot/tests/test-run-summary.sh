@@ -120,6 +120,29 @@ if grep -q "$GH_TOKEN_LIKE" <<<"$out"; then fail "a token-shaped string reached 
 check "a token-shaped path is redacted, not dropped" '(.calls[] | select(.agentId == "a1")) | .paths.read | index("[redacted]") != null' '.calls[0].paths'
 if grep -q "3f2a9c1d\|abc123\|example.com\|pr view 12\|mypassphrase\|hunter\|root" <<<"$out"; then fail "a command's argument reached the summary"; else ok "no command argument"; fi
 
+echo "== a value the split at spaces would take for a program or a subcommand"
+split=$WORK/wf_split; mkdir -p "$split"; meta implementer Implement > "$split/agent-s1.meta.json"
+i=0
+# shellcheck disable=SC2016  # commands as an agent writes them, nothing here expands
+for c in 'DB_PASSWORD="correct hunter2 staple" psql -h x' "DB_PASSWORD='correct hunter2 staple' psql" '(PASSWORD=hunter2 ./x)' \
+    'X=$(cat /etc/hunter2) ./run' 'X=`cat hunter2 x` ./run' 'X=a\ hunter2 ./run' 'X=(a hunter2 b)' 'X=${Y:-a hunter2 b} ./run' \
+    '"/opt/my hunter2" x' 'git --author="a hunter b" commit' 'git -c user.name=a\ hunter commit' \
+    'A=1 B=/tmp/x ./run hunter2' 'git --no-pager log -1'; do
+    i=$((i+1)); asst "s$i" "2026-11-16T10:00:01.000Z" claude-opus-5-5 1 1 "$(use "u$i" Bash "$(jq -cn --arg c "$c" '{command: $c}')")"
+done > "$split/agent-s1.jsonl"
+out=$("$SUMMARY" "$split")
+check "after a word that is not plain nothing is taken; plain prefixes and options still are" \
+    '.calls[0].commands == {"[other]": 9, "git": 2, "./run": 1, "git log": 1}' '.calls[0].commands'
+if grep -q "hunter" <<<"$out"; then fail "a piece of a value reached the summary"; else ok "no piece of a value"; fi
+
+echo "== a long run: more than one argument of a program may hold on Linux (128 KiB)"
+long=$WORK/wf_long; mkdir -p "$long"; meta implementer Implement > "$long/agent-l1.meta.json"
+paths=$(jq -cn '[range(60) | {type: "tool_use", id: "p\(.)", name: "Read", input: {file_path: "/workspace/\("d" * 80)/\(.)"}}]')
+asst l1 "2026-11-16T10:00:01.000Z" claude-opus-5-5 1 1 "$paths" > "$long/agent-l1.jsonl"
+for i in $(seq 2 30); do cp "$long/agent-l1.meta.json" "$long/agent-l$i.meta.json"; cp "$long/agent-l1.jsonl" "$long/agent-l$i.jsonl"; done
+out=$("$SUMMARY" "$long")
+check "every call is there" '.ok == true and .run.calls == 30 and .run.tokens.output == 30 and (.calls | tojson | length) > 131072' '.run'
+
 echo "== no journal"
 nj=$WORK/wf_no-journal; mkdir -p "$nj"; cp "$run"/agent-* "$nj/"
 out=$("$SUMMARY" "$nj")

@@ -22,7 +22,8 @@
 # commits of 27 runs (the same measurement). A commit older than the run (a resumed branch's) is in `commits.before`; one
 # no single call holds is in `commits.unplaced`. Placed at the run's end, since a branch rewritten later has other commits.
 #
-# The calls after this one (the push to the owner's phone) are not in the trace, and the call that runs it is not whole.
+# The calls after this one (the return to main, the pushes to the owner's phone) are not in the trace, and the call that
+# runs it is not whole.
 # Tested by plugins/autopilot/tests/test-run-trace.sh.
 # ============================================================
 set -uo pipefail
@@ -56,8 +57,10 @@ done
 [ "${#found[@]}" -eq 1 ] || unmeasured "${#found[@]} transcript directories name this run, so none is taken for it"
 
 summary=$("$FACTORY_SCRIPTS_DIR/run-summary.sh" "${found[0]}" 2>/dev/null)
-jq -e '.ok == true' <<<"$summary" >/dev/null 2>&1 \
-    || unmeasured "the transcripts could not be read: $(jq -r '.reason // "no reason"' <<<"$summary" 2>/dev/null || echo "no answer")"
+if ! jq -e '.ok == true' <<<"$summary" >/dev/null 2>&1; then
+    why=$(jq -r '.reason // empty' <<<"$summary" 2>/dev/null)   # nothing, and no error, for an empty answer
+    unmeasured "the transcripts could not be read: ${why:-run-summary.sh gave no answer}"
+fi
 
 # The branch's commits with their times, or null when they cannot be read. The lock's words, checked before git sees them.
 commits=null
@@ -71,6 +74,9 @@ jq -c --arg run "$run" --argjson commits "$commits" '
     # The seconds a call covers; null for one without a time, which then holds no commit.
     def span: if .startedMs == null then null
               else [(.startedMs / 1000 | floor), ((.startedMs + .durationMs) / 1000 | ceil)] end;
+    # No model answered: no assistant message at all, or only the one Claude Code writes itself for an error of the API
+    # (model <synthetic>, its usage all zeros), which run-summary.sh counts as a turn and names no model for.
+    def silent: .models == [];
     def holds($t): span as $s | $s != null and $s[0] <= $t and $t <= $s[1];
     .calls as $calls
     | ([$calls[] | select(.startedMs != null) | span[0]] | min) as $start
@@ -80,12 +86,12 @@ jq -c --arg run "$run" --argjson commits "$commits" '
                      in: [$calls[] | select(holds($c.t)) | .agentId]}] end) as $placed
     | {run: $run, measured: true, workflow: .run.id, startedAt: (.run.startedAt // nm),
        wallMs: (if $start == null then nm else .run.wallMs end),
-       tokens: (if ([$calls[] | select(.turns > 0)] | length) == 0 then nm else .run.tokens end),
-       callsWithoutTokens: ([$calls[] | select(.turns == 0)] | length),
+       tokens: (if ([$calls[] | select(silent | not)] | length) == 0 then nm else .run.tokens end),
+       callsWithoutTokens: ([$calls[] | select(silent)] | length),
        calls: [$calls[] | . as $call
          | {type, label: (.label // nm), stage: (.phase // nm),
             round: (((.label // "") | capture(" r(?<n>[0-9]+|acc|settle)$").n) // null),
-            models: (if .turns == 0 then nm else .models end), tokens: (if .turns == 0 then nm else .tokens end),
+            models: (if silent then nm else .models end), tokens: (if silent then nm else .tokens end),
             startedAt: (.startedAt // nm), durationMs: (if .startedMs == null then nm else .durationMs end),
             answered: (if .answered == null then nm else .answered end),
             commits: (if $placed == null then nm

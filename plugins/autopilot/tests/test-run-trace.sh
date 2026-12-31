@@ -122,6 +122,16 @@ rm -rf "$runs/wf_again"
 jq -c 'del(.message.usage)' "$d/agent-a1.jsonl" > "$WORK/kept" && cp "$d/agent-a1.jsonl" "$WORK/a1" && cp "$WORK/kept" "$d/agent-a1.jsonl"
 unmeasured "a transcript shape it does not know" "$($TRACE "$RUN")" "could not be read: agent-a1"
 cp "$WORK/a1" "$d/agent-a1.jsonl"
+RELAY=""
+call "$runs/wf_error" e1 architect Plan architect 2026-12-20T14:00:00.000Z 2026-12-20T14:00:05.000Z 0 0 "Autopilot run 20261220-140000."
+jq -c 'if .type == "assistant" then .message.model = "<synthetic>" | .message.usage |= map_values(0) else . end' "$runs/wf_error/agent-e1.jsonl" > "$WORK/kept" \
+    && cp "$WORK/kept" "$runs/wf_error/agent-e1.jsonl"
+expect_jq "a call that ended in an API error has no tokens, not zero" "$($TRACE 20261220-140000)" '.measured == true
+    and .tokens == "not measured" and .callsWithoutTokens == 1 and .calls[0].tokens == "not measured" and .calls[0].models == "not measured"'
+mv plugins/autopilot/scripts/run-summary.sh "$WORK/run-summary.kept"
+printf '#!/usr/bin/env bash\nexit 126\n' > plugins/autopilot/scripts/run-summary.sh; chmod +x plugins/autopilot/scripts/run-summary.sh
+unmeasured "a summary that gives no answer is named as the reason" "$($TRACE "$RUN")" "could not be read: run-summary.sh gave no answer"
+mv "$WORK/run-summary.kept" plugins/autopilot/scripts/run-summary.sh
 
 echo "state.sh record keeps the trace"
 traces=.git/autopilot/traces
