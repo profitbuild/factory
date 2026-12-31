@@ -981,7 +981,10 @@ run_branch() {
 # and a gate that the branch can rewrite is no gate. Prints a reason and returns 1 when they differ. The plugin's
 # directory too (backlog #0-345): the gate runs its profile's scripts (plugins/autopilot/profiles/<profile>/).
 # Its twin: plugins/autopilot/scripts/resume-item.sh makes the same comparison on a branch before it is checked out (backlog
-# #0-253, so a resume never switches to a branch this guard would refuse): change both together.
+# #0-253, so a resume never switches to a branch this guard would refuse): change both together. resume-item.sh also
+# compares .ai/rules/, .claude/ and CLAUDE.md outside its agent-editable blocks (backlog #0-398), which this does not:
+# during a run no agent can change them (the path gate stops it), so they differ from the base only on a resumed
+# branch, which it refuses before the switch, and comparing them here would cost every factory script's call.
 factory_scripts_intact() {
     local base; base=$(base_ref)
     git rev-parse --verify --quiet "$base" >/dev/null 2>&1 || { echo "base ref $base not found"; return 1; }

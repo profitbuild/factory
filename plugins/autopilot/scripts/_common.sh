@@ -115,6 +115,18 @@ clean_main_at() {
     [ "$(git rev-parse HEAD 2>/dev/null)" = "$1" ] || { echo "main is not at the base commit $1 the preflight recorded"; return 1; }
 }
 
+# claude_md_outside_blocks_differ <rev a> <rev b> — true when CLAUDE.md at the two revisions differs outside its
+# agent-editable blocks (the text, or the block markers themselves): only the blocks are the implementer's (CLAUDE.md,
+# "Commands"). A revision without CLAUDE.md reads as empty. The one reading of the blocks, for changed-paths.sh's
+# claudeMdOutsideBlocks and resume-item.sh (backlog #0-398).
+claude_md_outside_blocks_differ() {
+    local a=$1 b=$2
+    _cm_strip() { awk '/<!-- agent-editable:start/{skip=1} !skip{print} /<!-- agent-editable:end/{skip=0}'; }
+    _cm_markers() { grep -n 'agent-editable:' | sed 's/^[0-9]*://'; }
+    [ "$(git show "$a:CLAUDE.md" 2>/dev/null | _cm_strip)" != "$(git show "$b:CLAUDE.md" 2>/dev/null | _cm_strip)" ] \
+        || [ "$(git show "$a:CLAUDE.md" 2>/dev/null | _cm_markers)" != "$(git show "$b:CLAUDE.md" 2>/dev/null | _cm_markers)" ]
+}
+
 # is_int <value> — true for a non-negative integer
 is_int() { case "$1" in ''|*[!0-9]*) return 1 ;; *) return 0 ;; esac; }
 

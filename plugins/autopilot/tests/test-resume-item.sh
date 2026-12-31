@@ -195,5 +195,41 @@ if [ "$(jq -r .ok <<<"$out")" = false ] && jq -e '.reasons[0] | contains("plugin
     ok "a branch with the old plugin: refused before the switch"
 else fail "a branch with the old plugin: got $out (on $(git rev-parse --abbrev-ref HEAD))"; fi
 
+echo "resume-item: the rest of what steers the session, with plugins/ equal (backlog #0-398)"
+# A CLAUDE.md with an agent-editable block, on main before the branches below start.
+git switch -q main
+printf '# Rules\nOwner text.\n<!-- agent-editable:start commands -->\nmvn test\n<!-- agent-editable:end commands -->\n' > CLAUDE.md
+mkdir -p .claude/skills/s .ai/plan && printf 'skill\n' > .claude/skills/s/SKILL.md && printf 'queue\n' > .ai/plan/queue.md
+git add -A && git commit -qm steering-files
+# steer <n> <name> <want ok|refused> <reason text> <command that changes main>: a branch an earlier run started, then
+# main changes one file; the resume answers as wanted, and a refusal leaves a clean main.
+steer() {
+    local n=$1 name=$2 want=$3 why=$4 change=$5 moved out
+    git switch -q main && git switch -q -c "fix/$n-steer"
+    mkdir -p ".ai/work/$n" && printf '# #%s x\n' "$n" > ".ai/work/$n/progress.md"
+    git add -A && git commit -qm "start-$n"
+    git switch -q main
+    eval "$change"
+    git add -A && git commit -qm "main-changes-$n"
+    moved=$(git rev-parse HEAD)
+    out=$(run "$moved" "fix/$n-steer")
+    if [ "$want" = refused ]; then
+        if [ "$(jq -r .ok <<<"$out")" = false ] && jq -e --arg w "$why" '.reasons[0] | contains($w) and contains("merge main into it, then resume")' <<<"$out" >/dev/null \
+           && [ "$(git rev-parse --abbrev-ref HEAD)" = main ] && [ -z "$(git status --porcelain --untracked-files=all)" ]; then
+            ok "$name: refused before the switch"
+        else fail "$name: got $out (on $(git rev-parse --abbrev-ref HEAD))"; fi
+    else
+        if [ "$(jq -r .ok <<<"$out")" = true ] && [ "$(git rev-parse --abbrev-ref HEAD)" = "fix/$n-steer" ]; then ok "$name: resumed"
+        else fail "$name: got $out (on $(git rev-parse --abbrev-ref HEAD))"; fi
+    fi
+    git switch -q main
+}
+steer 0-40 "a rule of .ai/rules/ main narrowed"        refused ".ai/rules or .claude differs"  'printf "narrower\n" >> .ai/rules/protected-paths.md'
+steer 0-41 "a skill of .claude/skills/ main changed"   refused ".ai/rules or .claude differs"  'printf "newer\n" > .claude/skills/s/SKILL.md'
+steer 0-42 "CLAUDE.md outside its blocks"              refused "CLAUDE.md differs"             'sed -i.bak "s/Owner text./Owner text, narrowed./" CLAUDE.md && rm -f CLAUDE.md.bak'
+steer 0-43 "a block marker of CLAUDE.md moved"         refused "CLAUDE.md differs"             'sed -i.bak "s/agent-editable:end commands/agent-editable:end cmds/" CLAUDE.md && rm -f CLAUDE.md.bak'
+steer 0-44 "CLAUDE.md inside an agent-editable block"  ok      ""                              'sed -i.bak "s/^mvn test$/mvn verify/" CLAUDE.md && rm -f CLAUDE.md.bak'
+steer 0-45 ".ai/plan/ alone"                           ok      ""                              'printf "row\n" >> .ai/plan/queue.md'
+
 if [ "$failures" -gt 0 ]; then echo "$failures resume-item test(s) failed."; exit 1; fi
 echo "All resume-item tests passed."

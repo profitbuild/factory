@@ -96,10 +96,7 @@ build_config=$(match "$build_re")
 # CLAUDE.md: only its agent-editable blocks are the implementer's (CLAUDE.md, "Commands").
 claude_md=false
 if grep -qx 'CLAUDE.md' <<<"$files"; then
-    strip() { awk '/<!-- agent-editable:start/{skip=1} !skip{print} /<!-- agent-editable:end/{skip=0}'; }
-    markers() { grep -n 'agent-editable:' | sed 's/^[0-9]*://'; }
-    if [ "$(git show "$mb:CLAUDE.md" 2>/dev/null | strip)" != "$(git show HEAD:CLAUDE.md | strip)" ] \
-       || [ "$(git show "$mb:CLAUDE.md" 2>/dev/null | markers)" != "$(git show HEAD:CLAUDE.md | markers)" ]; then claude_md=true; fi
+    if claude_md_outside_blocks_differ "$mb" HEAD; then claude_md=true; fi
 fi
 profile=$(printf '%s\n' "$files" | profile_run paths diff "$base" "$mb")
 printf '%s' "$profile" | jq -e '(.modules|type == "array") and (.allModules|type == "boolean") and (.dimensions|type == "array")
