@@ -24,7 +24,9 @@ Run every command from the repository's root, one at a time. `<base>` is `baseBr
 
 ## 1. What is shipped
 
-`git fetch origin`; a fetch that fails stops here. Then `git status --short`, `git diff HEAD` and
+`git fetch origin`; a fetch that fails stops here. `git symbolic-ref --short refs/remotes/origin/HEAD` must print
+`origin/<base>`: the branch can change its own configuration, and everything below measures from `<base>`. Another
+branch, or none: show both to the owner and ask. Then `git status --short`, `git diff HEAD` and
 `git log --oneline origin/<base>..HEAD`. Three cases:
 - uncommitted changes: they are the change;
 - none, but commits `origin/<base>` does not have: the change is already committed, so step 3 only checks its messages;
@@ -35,8 +37,8 @@ Run every command from the repository's root, one at a time. `<base>` is `baseBr
 - **On `<base>`**: create the change's branch, `git switch -c <prefix>/<name>`: a prefix the product's `CLAUDE.md`
   names for the owner's branches (never `branchPrefixes` of the configuration, which are the autopilot's), then the
   number of every backlog item it works on, then a short kebab-case name (`fix/0-25-0-31-orders-queue-version`: the
-  queue's view and the owner's other sessions read from it that the items are taken; no item, no number). Commits already on the
-  local `<base>` that origin does not have: stop and ask.
+  queue's view and the owner's other sessions read from it that the items are taken; no item, no number).
+  Commits already on the local `<base>` that origin does not have: stop and ask.
 - **On any other branch**: stay on it. Stop and ask when its name does not fit the change or
   misses an item of it (a branch not yet pushed can be renamed, `git branch -m`), or when it is stale: when
   `git merge-base --is-ancestor origin/<base> HEAD` fails (the base moved on), or when it was pushed and
@@ -63,15 +65,17 @@ origin, merge commits aside; show the owner what it refuses, and rewrite one onl
 is the only thing that reads its commits before they are public:
 - **Whose commits.** `git log origin/<base>..HEAD --format=%ae%x20%ce`, against the address of
   `git var GIT_AUTHOR_IDENT`, without regard to case. An author or a committer who is not the owner (GitHub's own
-  `noreply@github.com` as the committer aside): name them, and ask before the gate runs.
+  `noreply@github.com` as the committer aside): name them, and ask before the gate runs. An address is
+  only what the committer wrote, so this finds another's honest commit, not a disguise: ship only a branch the owner made.
 - **Whose scanner.** `git diff --name-only origin/<base>...HEAD`. The gate takes the scan from the branch, so a change
-  under `.factory/`, or of the script `secretScan.command` names or beside it, can weaken the scan that clears it: say
-  which file, and ask before the gate runs.
+  under `.factory/` or `plugins/` (the gate's own scripts), or of the script `secretScan.command` names or beside it,
+  can weaken the scan that clears it: say which file, and ask before the gate runs.
 
 Then `plugins/autopilot/scripts/run-tests.sh --working-tree ship 1 origin/<base>`: the build and tests of the modules
 the branch changes, and the secret scan of its commits, against the base the pull request opens on (without it the gate
-takes origin's default branch, which may be another). With the tree clean the flag tests the commit; it is there so that a module the branch adds to the configuration is built too, which the base's
-configuration does not name. Give it time: it is a whole build.
+takes origin's default branch, which may be another). With the tree clean the flag tests the
+commit; it is there so that a module the branch adds to the configuration is built too, which the base's configuration
+does not name. Give it time: it is a whole build.
 
 Go on only when all three hold; otherwise **push nothing**:
 - `status` is `pass`;
