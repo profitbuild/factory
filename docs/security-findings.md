@@ -56,9 +56,12 @@ passed one, and what a commit holds is scanned before a push and in CI.
 ### Fix (2026-12-31)
 - The guard reads the command's words as bash passes them and lets one closed form through: a few options, `-pl`,
   `-Dtest`, `-Dsurefire.failIfNoSpecifiedTests`, the phases up to `verify` that an agent needs, and `dependency:tree`.
+- Any program before `./mvnw` is refused. The first version let one through that was no wrapper it knew (`stdbuf`),
+  trusting the session's allow rules; but Claude Code takes `stdbuf`, `timeout` and a few more off before it matches a
+  rule (its permissions page), so `Bash(./mvnw *)` would have allowed it. Found while checking the second review's claims.
 - **Weaker there than before:** the old guard refused the text `-DskipTests` in any command. The new one does not read a
-  Maven run behind a program that is no wrapper it knows (`stdbuf ./mvnw …`). No allow rule of the session matches such
-  a command, and `checks/check-agent-commands.rb` rules 4 and 5 keep it so.
+  Maven name that a glob puts together after the first word (`timeout 60 ./mv?w …`). The allow rule holds it: it asks
+  for the text `./mvnw`.
 - **What stays open:** the build's own code, a test an agent writes or a plugin's execution it binds to a phase in a POM
   (incident-platform backlog #0-116); and `-Dtest` with a pattern no test matches, which runs none and succeeds when
   `failIfNoSpecifiedTests` is `false`, as before. The test gate's own command runs every test.

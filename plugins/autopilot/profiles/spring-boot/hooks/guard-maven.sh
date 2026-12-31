@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # ============================================================
 # PreToolUse (Bash), the autopilot's session only (autopilot_only): an agent runs Maven in one closed form,
-#     ./mvnw [-q -B -ntp -am -o -e] [-pl <modules>] [-Dtest=<tests>] <phase>...
-# (MAVEN_FORM and the loop below have it whole), and any other Maven command is refused. An unattended agent under a
+#     ./mvnw [-q -B -ntp -am -o -e] [-pl <modules>] [-Dtest=<tests>] <goal>...
+# (MAVEN_FORM has it whole), and any other Maven command is refused. An unattended agent under a
 # failing test is tempted to make it pass by not running it; this hook removes the option (rule GEN-08,
 # plugins/autopilot/rules/implementation.md).
 #
@@ -12,8 +12,11 @@
 # with a space or a quote in it (`-D skipTests`, `-D"skipTests"`); `-sevil.xml`, `-f <another POM>`. The words are now read
 # as bash passes them (shell_words), and each is one of the few below or the command is refused.
 #
-# Not seen, and let through: Maven's name put together by an expansion (`./mv${x}nw`), or run by a program that is no wrapper of
-# _lib.sh's (`stdbuf ./mvnw`): no allow rule of the session matches one (check-agent-commands.rb's rules 4 and 5). And the
+# A program before `./mvnw` is refused, whatever it is: Claude Code takes some off before it matches an allow rule (`timeout`,
+# `nice`, `nohup`, `stdbuf`, `command`, `builtin`: its permissions page), so `stdbuf ./mvnw ...` is `Bash(./mvnw *)` to it.
+# Only the programs of the case below, which run nothing they are given, may name Maven.
+# Not seen, and let through: a name bash puts together, by an expansion (`./mv${x}nw`) or, after the first word, by a glob
+# (`timeout 60 ./mv?w`). The session's allow rule holds these: it asks for the text `./mvnw`, which they do not have. And the
 # build's own code: a test an agent writes, or a plugin's execution it binds to a phase in a POM (backlog #0-116).
 #
 # The spring-boot profile's half of what was the core's guard-tests.sh (backlog #0-346 AC5, step 4a.2b: Maven and Surefire are
@@ -35,7 +38,17 @@ cmd=$(json_get "$input" '.tool_input.command'); rc=$?
 json_checked "$rc" "the autopilot's hooks"
 [ -n "$cmd" ] || exit 0
 
-MAVEN_FORM='./mvnw [-q] [-B] [-ntp] [-am] [-o] [-e] [-pl <modules>] [-Dtest=<tests>] [-Dsurefire.failIfNoSpecifiedTests=<true|false>] <goal>..., a goal being clean, validate, compile, test-compile, test, package, verify or dependency:tree'
+# The words without a value: the refusal's text and the check below both read these.
+OPTIONS='-q -B -ntp -am -o -e'
+GOALS='clean validate compile test-compile test package verify dependency:tree'
+MAVEN_FORM="./mvnw [${OPTIONS// /] [}] [-pl <modules>] [-Dtest=<tests>] [-Dsurefire.failIfNoSpecifiedTests=<true|false>] <goal>..., a goal being one of ${GOALS// /, }"
+
+# one_of <word> <list> - 0 when the word is one of the list's, whole: a word that holds a space is none of them.
+one_of() {
+    local x
+    for x in $2; do [ "$1" = "$x" ] && return 0; done
+    return 1
+}
 
 refuse() {
     block "$1. An agent runs Maven as one command of its own, in this form only: $MAVEN_FORM. Fix a failing check instead of skipping it; if a test is wrong because the requirement changed, change it and say why in handoff.md (rule GEN-08)."
@@ -67,10 +80,9 @@ case "${list[0]}" in
     ./mvnw) ;;
     mvn|mvnw|*/mvn|*/mvnw) refuse "${list[0]} is not the product's ./mvnw" ;;
     *=*) refuse "an assignment before Maven's name (${list[0]%%=*}) changes what it runs" ;;
-    *)  # Another program: Maven's name is a path or a text to it (`git add mvnw`, a commit's message), unless it runs it.
-        first=${list[0]##*/}
-        is_wrapper "$first" && refuse "Maven run by $first"
-        exit 0 ;;
+    # Maven's name is a path or a text to these (`git add mvnw`, a commit's message): none runs it.
+    git|gh|ls|mkdir|jar|plugins/autopilot/scripts/*|./plugins/autopilot/scripts/*) exit 0 ;;
+    *) refuse "Maven's name behind ${list[0]}, which may run it" ;;
 esac
 
 goals=0 modules=0
@@ -80,13 +92,13 @@ for w in "${list[@]:1}"; do
         modules=0; continue
     fi
     case "$w" in
-        -q|-B|-ntp|-am|-o|-e) ;;
         -pl) modules=1 ;;
         # A glob here (a tab before the word) expands only into words that begin the same way, each one of them.
         -Dtest=?*|"$tab-Dtest="*) ;;
         -Dsurefire.failIfNoSpecifiedTests=true|-Dsurefire.failIfNoSpecifiedTests=false) ;;
-        clean|validate|compile|test-compile|test|package|verify|dependency:tree) goals=1 ;;
-        *) refuse "'${w#"$tab"}' is outside what an agent may pass to Maven" ;;
+        *)
+            if one_of "$w" "$GOALS"; then goals=1
+            elif ! one_of "$w" "$OPTIONS"; then refuse "'${w#"$tab"}' is outside what an agent may pass to Maven"; fi ;;
     esac
 done
 [ "$modules" = 0 ] || refuse "-pl names no module"
