@@ -182,8 +182,9 @@ for any other. Its answer per claim:
 Present each reviewer's findings under its own heading (`## General review`, `## Security review`,
 `## Performance review`, `## Migration review`, `## Kubernetes/build review`, `## Docs review`,
 `## Architecture review` — only for the ones that ran), then `## Verification` (one line per claim: verdict,
-claim, source or why). Say in one line which gated reviewers were added or skipped. Don't merge or re-rank
-findings across reviewers.
+claim, source or why). Say in one line which gated reviewers were added or skipped, and in one line what each reviewer
+said of the product's calibration (read, the base has none, the read failed), naming every reviewer that said nothing of
+it (backlog #0-425). Don't merge or re-rank findings across reviewers.
 
 Then one line: whether any reviewer raised a **blocking** finding per `plugins/autopilot/rules/review/_common.md` (data
 isolation, auth, shared security, startup-breaking migration/build, data loss — and any finding citing a
