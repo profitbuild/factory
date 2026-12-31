@@ -31,7 +31,8 @@ labels are the record.
   JSON of every round is in a `<details>` block), backlog items with `**Escaped from:**` in `escaped` (only those
   the owner vouched for; `unverifiedEscapes` count for nothing and are never read from the backlog files
   directly: backlog #0-129), seeded-defect
-  results, the run history.
+  results, the run history, and `costs`: tokens and time per stage and per agent (yours is `autopilot:review-<dimension>`), this
+  period beside the previous one (`rules/audit.md`, "Costs", says how to read them and what they cannot say).
 - The reviewer's criteria `.ai/rules/review/<dimension>.md`, `plugins/autopilot/rules/review/_common.md` and the
   product's `.ai/rules/review/_calibration.md` (open it every time: only the answer says whether there is one), its
   definition `plugins/autopilot/agents/review-<dimension>.md` (`.claude/agents/review-<dimension>.md` before backlog #0-347).
