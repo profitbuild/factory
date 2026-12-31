@@ -44,7 +44,8 @@ Co-Authored-By: <name> <noreply@anthropic.com>
 
 A commit whose staged paths are all under `.ai/` or are a `BACKLOG*.md` at the root: a run's start, plan, close and
 pull request record, a block's state, the owner's backlog edits. It is the subject and its trailers; a line of body
-(the run's id) may stand between them. Each records a stage of its own, so they stay commits of their own; a merge
+(the run's id) may stand between them, except in an agent's command list: there a technical commit's example is the
+subject and its trailers alone, since `check-agent-commands.rb` judges a listed commit with a body as a code commit. Each records a stage of its own, so they stay commits of their own; a merge
 title of `main` that is the pull request's keeps them out of the list a reader of `git log --first-parent` sees.
 
 ```

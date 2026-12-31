@@ -77,12 +77,13 @@ git accepts through the guard.
 - **Kept so by a check (2026-12-30, incident-platform backlog #0-396 AC13, from the review of the pin's pull request):**
   that no allow rule matches one of these was true and checked by nothing. `checks/check-agent-commands.rb` rule 5 now
   fails on an allow rule of the session, or of a skill an agent preloads, that starts with an assignment, runs a program
-  of `_lib.sh`'s `WRAPPER_PROGRAMS`, any program (a pattern outside a named directory of the working tree), git with an
+  of `_lib.sh`'s `WRAPPER_PROGRAMS`, any program (a pattern other than the factory's scripts': Claude Code's `*` matches `../`, and only
+  `factory-ops-bash.sh` refuses `..` and resolves the path, for `plugins/autopilot/scripts/`), git with an
   option or a pattern where its subcommand goes, or a git subcommand outside a closed list of those that run no commit
-  of their own. It holds with rule 4, not alone: a wrapper the list does not know (`stdbuf`, an interpreter) or a
-  pattern over a directory of code (`src/*`) passes rule 5 and fails rule 4's closed `SAFE_PREFIXES`, and the options
-  of git fetch and push (`--upload-pack`, `--receive-pack`) are `guard-git-push.sh`'s, which lets one exact form of each
-  through (review round 1 of factory#63).
+  of their own. It holds with rule 4, not alone: a wrapper the list does not know (`stdbuf`, an interpreter) passes
+  rule 5 and fails rule 4's closed `SAFE_PREFIXES`; the options of git fetch and push (`--upload-pack`,
+  `--receive-pack`) are `guard-git-push.sh`'s, which lets one exact form of each through, and `git grep -O` is
+  `git_grep_unsafe`'s (review rounds 1 and 3 of factory#63).
 - **Weaker there than before:** `guard-tests.sh` refused the text `--no-verify` in any command, so it caught such a hidden
   commit when it was written with that option in full, though not with `-n` in a cluster. The text match was not kept: it
   is the list this fix replaces, and it refused plain searches for the option's name.

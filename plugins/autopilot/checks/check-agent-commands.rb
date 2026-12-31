@@ -34,14 +34,14 @@
 #      `env git commit`), or that another git command runs (`git rebase -x`, `git -c core.hooksPath=… commit`, an
 #      alias), skips the pre-commit hook unseen, and only the allow rules keep it out (ADR-0075 as amended). So every
 #      `Bash(...)` allow rule that rule 4 reads, its exemptions included, fails when its first word is an assignment
-#      (`A=1 git commit *`), a program of _lib.sh's WRAPPER_PROGRAMS (read from there, one list), or a pattern outside a
-#      named directory of the working tree (`*`, `./*`, `/usr/bin/*`; `plugins/autopilot/scripts/*` runs a file of that
-#      directory); or when it is git and its second word is not a subcommand of GIT_NO_HIDDEN_COMMIT: a closed list, so
+#      (`A=1 git commit *`), a program of _lib.sh's WRAPPER_PROGRAMS (read from there, one list), or a pattern other
+#      than the factory's scripts' (`*`, `./*`, `src/*`, `/usr/bin/*`): Claude Code's `*` matches `../` too, so a
+#      directory bounds a pattern only where a hook refuses `..` and resolves the path, and only factory-ops-bash.sh
+#      does, for plugins/autopilot/scripts/; or when it is git and its second word is not a subcommand of GIT_NO_HIDDEN_COMMIT: a closed list, so
 #      an option before the subcommand (`git -c`), a pattern (`git *`) or a subcommand nobody judged fails until it is.
 #      Rule 4 asks whether a rule can remove a path, this whether it can commit unseen: a prefix judged for the first
 #      (git rebase, say) is not judged for the second. The two hold together, not rule 5 alone: a wrapper this list does
-#      not know (`stdbuf`, an interpreter) or a pattern over a directory of code (`src/*`) passes rule 5 and fails rule
-#      4, whose SAFE_PREFIXES is closed; and the options of git fetch and push are guard-git-push.sh's, which lets
+#      not know (`stdbuf`, an interpreter) passes rule 5 and fails rule 4, whose SAFE_PREFIXES is closed; and the options of git fetch and push are guard-git-push.sh's, which lets
 #      one exact form of each through.
 # Which agents: every definition whose `tools:` holds Bash (none named: every tool) has a list, follows another's
 # (ALSO_FOR), or is in EXEMPT with its reason; an exemption that names no such agent, or one that has a list after all,
@@ -168,10 +168,11 @@ EXEMPT_RULES = {
 # guard-commit.sh reads; `git push` runs the pre-push hook, which guard-git-push.sh and CI's scan stand behind.
 GIT_NO_HIDDEN_COMMIT = {
   'status' => 'reads', 'diff' => 'reads', 'log' => 'reads', 'show' => 'reads', 'rev-parse' => 'reads',
-  'merge-base' => 'reads', 'ls-files' => 'reads', 'blame' => 'reads', 'grep' => 'reads', 'branch' => 'lists or names a ref',
+  'merge-base' => 'reads', 'ls-files' => 'reads', 'blame' => 'reads', 'grep' => 'reads; -O runs a pager, which git_grep_unsafe (_lib.sh) refuses', 'branch' => 'lists or names a ref',
   'add' => 'stages', 'rm' => 'stages a removal', 'mv' => 'stages a move', 'fetch' => 'updates a remote ref; guard-git-push.sh lets only git fetch origin <base> through, so no --upload-pack',
   'push' => 'sends commits that exist; guard-git-push.sh lets only git push -u origin <branch> through, so no --receive-pack', 'switch' => 'moves HEAD to a branch', 'commit' => 'the commit guard-commit.sh reads'
 }.freeze
+FACTORY_SCRIPTS_DIR = 'plugins/autopilot/scripts/' # rule 5: the one directory a program pattern may name
 LIB_SH = File.join(ROOT, 'plugins', 'autopilot', 'hooks', '_lib.sh')
 WRAPPER_PROGRAMS = begin
   line = File.foreach(LIB_SH, encoding: 'UTF-8').find { |l| l.start_with?('WRAPPER_PROGRAMS=') }
@@ -293,11 +294,10 @@ def hidden_commit_refusal(rule)
   return 'it runs any program' if first.nil?
   return "it starts with #{first}, an assignment before the program, which commit_unsafe does not read (A=1 git commit -n)" if first.include?('=')
   if first.include?('*')
-    # A pattern under a named directory of the working tree (plugins/autopilot/scripts/*) runs a file of it, which
-    # rule 4 judges; any other pattern may name a wrapper or git (`*`, `g*`, `./*`, `/usr/bin/*`).
-    dir = first[0...first.index('*')]
-    named = dir.split('/').reject { |d| d.empty? || d == '.' }
-    return nil if dir.include?('/') && !dir.start_with?('/', '~') && !named.empty? && !named.include?('..')
+    # Claude Code's `*` matches `../` too (plugins/autopilot/scripts/../../../bin/sh), so a directory bounds a pattern
+    # only where a hook refuses `..` and resolves the path: factory-ops-bash.sh does, for the factory's scripts alone
+    # (guard-factory-scripts.sh lets only factory-ops name them). Any other pattern may name a wrapper or git.
+    return nil if first.sub(%r{\A\./}, '') == "#{FACTORY_SCRIPTS_DIR}*"
 
     return "its program is the pattern #{first}, which may name a wrapper or git"
   end
@@ -417,7 +417,8 @@ Dir.mktmpdir('agent-commands') do |repo|
   # guard-commit.sh holds a commit's message to the format, which knows a technical commit by its staged paths
   # (backlog #0-396): a list does not say what is staged, so the message does. A listed commit with a body (a second
   # -m) is a code commit, judged with a path of code staged, so an example that lost its Why: or its point fails here
-  # and not in every run; one with a subject alone is technical, judged with a path under .ai/ staged.
+  # and not in every run; one with a subject alone is technical, judged with a path under .ai/ staged. So a listed example of a technical
+  # commit is the subject alone, with no line of body (commit-format.md).
   FileUtils.mkdir_p(File.join(repo, '.ai', 'work', '0-25'))
   File.write(File.join(repo, '.ai', 'work', '0-25', 'progress.md'), "staged\n")
   system('git', '-C', repo, 'add', '.ai/work/0-25/progress.md', exception: true)

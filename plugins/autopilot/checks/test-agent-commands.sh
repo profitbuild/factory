@@ -240,10 +240,11 @@ allowing settings.autopilot.json 'Bash(*)'
 expect 1 "any program (rule 5)"                     "the allow rule Bash(*): its program is the pattern *, which may name a wrapper or git"
 allowing settings.autopilot.json 'Bash(A=1 git commit *)'
 expect 1 "an assignment before the program"         "the allow rule Bash(A=1 git commit *): it starts with A=1, an assignment before the program"
-# A pattern for the program: only a named directory of the working tree bounds it (the factory's scripts pass, case 1).
-for r in 'Bash(/usr/bin/*)' 'Bash(g*)' 'Bash(./*)' 'Bash(.//*)' 'Bash(../bin/*)' 'Bash(~/bin/*)' 'Bash(plugins/../../*)'; do
+# A pattern for the program: only the factory's scripts' passes (case 1), since `*` matches `../` and only
+# factory-ops-bash.sh refuses it there (review round 3 of factory#63).
+for r in 'Bash(/usr/bin/*)' 'Bash(g*)' 'Bash(./*)' 'Bash(.//*)' 'Bash(src/*)' 'Bash(plugins/autopilot/*)' 'Bash(../bin/*)' 'Bash(~/bin/*)' 'Bash(plugins/../../*)'; do
     allowing settings.autopilot.json "$r"
-    expect 1 "a program pattern outside the tree: $r" "the allow rule $r: its program is the pattern"
+    expect 1 "a program pattern not the scripts': $r" "the allow rule $r: its program is the pattern"
 done
 # Rule 3 judges a listed commit with a body as a code commit, a path of code staged (backlog #0-396, review round 1 of
 # factory#63): an example that lost its Why: would pass as a technical commit, and the hook would refuse every run's.
