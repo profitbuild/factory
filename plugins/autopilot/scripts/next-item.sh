@@ -4,7 +4,7 @@
 #   next-item.sh <base-sha>             choose
 #   next-item.sh <base-sha> <0-N>       check one item the owner named (args.item)
 #
-# Everything is read from the run's base commit (the sha in .ai/runs/LOCK), never from the working copy.
+# Everything is read from the run's base commit (the sha in the run's lock), never from the working copy.
 # An item can start when, on the base: it is in BACKLOG.md with `**Autopilot:** ready` and a status that starts with
 # Open (the condition start-item.sh starts it on: one that passes here and is refused there would be chosen again on
 # every run, backlog #0-209), it is not of type

@@ -34,8 +34,11 @@ cases and each check on the made-up product, in the same CI.
    `git show origin/<base>:plugins/autopilot/bin/autopilot-vendor | bash -s -- --check`. To update, move the pin, run it
    again, commit; the pull request names the commit and links it on the source's main branch (a commit id alone does
    not show where a commit was made: GitHub serves a fork's commit by its id through the source's URL too).
-   And ignore the runtime state the plugin writes: `.ai/runs/` and `.ai/STOP` in `.gitignore` (`/autopilot:challenge`
-   and the gate write under `.ai/runs/`; unignored, a new run would see the last one's files as part of the change).
+   And ignore what a run writes for people to read: `.ai/runs/` in `.gitignore` (`/autopilot:challenge` and the gate
+   write under it; unignored, a new run would see the last one's files as part of the change). The state the plugin
+   trusts (the lock, the breaker's state, the stop switch) is in git's own directory, `.git/autopilot/` in a plain
+   clone (backlog #0-236), which needs no ignore line: `.git/` must be in the product's protected paths, which the
+   preflight checks.
 2. **The marketplace, under the product's own name.** `plugins/.claude-plugin/marketplace.json`:
    ```json
    { "name": "<your-product>", "owner": { "name": "<you>" },

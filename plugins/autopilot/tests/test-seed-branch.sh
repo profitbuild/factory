@@ -4,7 +4,7 @@
 # in a temporary repository with an origin: the seed branch starts from main (so the evaluator stays main's), its base
 # reverts the change's code and its head brings it back, Markdown is not replayed, a rename is a deletion and an
 # addition, a merge commit is its whole pull request, and every refusal leaves the tree on a clean main without the
-# branch, and the run is recorded in .ai/runs/SEED until return-to-main.sh (#0-172); seed-check.sh confirms the
+# branch, and the run is recorded in .git/autopilot/SEED until return-to-main.sh (#0-172); seed-check.sh confirms the
 # seeder's uncommitted edit on that branch, in the change's files, and refuses anything else (a commit of its own
 # included, #0-172); seed-fold.sh makes the change and the edit one commit; nothing on the branch names the run (#0-177);
 # seed-compile.sh compiles the modules the edit reaches, offline, and fails the run on a plant that does not build (#0-181); and
@@ -100,9 +100,9 @@ git checkout -q -- svc/A.java
 mkdir -p .ai/audit/benchmark && printf '| row |\n' > .ai/audit/benchmark/results.md
 reason "an uncommitted results.md is not clean" "^the working tree is not clean$" "$B1" "$change"
 rm -f .ai/audit/benchmark/results.md
-mkdir -p .ai/runs && echo "R1 $(git rev-parse HEAD)" > .ai/runs/LOCK
+mkdir -p .git/autopilot && echo "R1 $(git rev-parse HEAD)" > .git/autopilot/LOCK
 refused "an autopilot run holds the lock" "holds the lock" "$B1" "$change"
-rm -f .ai/runs/LOCK
+rm -f .git/autopilot/LOCK
 printf 'local\n' > svc/C.java && git add svc/C.java && git commit -qm local
 refused "main ahead of origin/main" "not at origin/main" "$B1" "$change"
 git reset -q --hard origin/main
@@ -132,8 +132,8 @@ if [ "$(git log -1 --format=%B "$base")" = 'Revert "fix(svc): the change under t
 else fail "base message: $(git log -1 --format=%B "$base")"; fi
 
 echo "seed-branch.sh: the seed record (backlog #0-172)"
-if [ "$(cat .ai/runs/SEED 2>/dev/null)" = "$B1 $base $head" ]; then ok "the run is recorded in .ai/runs/SEED: branch, base, head"
-else fail "seed record: $(cat .ai/runs/SEED 2>/dev/null)"; fi
+if [ "$(cat .git/autopilot/SEED 2>/dev/null)" = "$B1 $base $head" ]; then ok "the run is recorded in .git/autopilot/SEED: branch, base, head"
+else fail "seed record: $(cat .git/autopilot/SEED 2>/dev/null)"; fi
 if [ -z "$(git status --porcelain)" ]; then ok "the record leaves the branch clean (.ai/runs/ is gitignored)"; else fail "the record dirties the tree"; fi
 
 echo "seed-check.sh: the tree the panel runs on"
@@ -178,7 +178,7 @@ git checkout -q -- svc/A.java && printf 'v2 planted\n' > svc/A.java
 check "a place the branch tracks, at a line it has" ok "$B1" "$base" "$head" "${T[@]}" BACKLOG.md:1 svc/A.java:1
 check "a place past the file's end" "BACKLOG\\.md has no line 2 \\(it has 1\\)" "$B1" "$base" "$head" "${T[@]}" BACKLOG.md:2
 check "a place git does not track" "nope\\.md is not a file the branch tracks" "$B1" "$base" "$head" "${T[@]}" nope.md:1
-check "a gitignored place" "is not a file the branch tracks" "$B1" "$base" "$head" "${T[@]}" .ai/runs/SEED:1
+check "a gitignored place" "is not a file the branch tracks" "$B1" "$base" "$head" "${T[@]}" .git/autopilot/SEED:1
 check "a symlink: its target is outside the tree's count" "svc/link is not a regular file \\(mode 120000\\)" "$B1" "$base" "$head" "${T[@]}" svc/link:1
 check "a directory" "svc is not a regular file \\(mode 040000\\)" "$B1" "$base" "$head" "${T[@]}" svc:1
 for place in ../x:1 a/../BACKLOG.md:1 /etc/passwd:1 BACKLOG.md:0 BACKLOG.md BACKLOG.md:1x "BACKLOG.md:1 x"; do
@@ -314,21 +314,21 @@ if [ "$(git show "$base:svc/M.java")" = m1 ] && [ "$(git show "$head:svc/M.java"
 else fail "merge base/head"; fi
 if [ "$(git log -1 --format=%s "$head")" = "feat(svc): the merged change" ]; then ok "under its pull request's subject"
 else fail "merge subject: $(git log -1 --format=%s "$head")"; fi
-if [ "$(cat .ai/runs/SEED)" = "$B4 $base $head" ]; then ok "a new run's record replaces the last one's"; else fail "record: $(cat .ai/runs/SEED)"; fi
+if [ "$(cat .git/autopilot/SEED)" = "$B4 $base $head" ]; then ok "a new run's record replaces the last one's"; else fail "record: $(cat .git/autopilot/SEED)"; fi
 # The run over, back on main: the record goes with it (#0-172). Left on the branch (a dirty tree), it stays.
 printf 'dirt\n' > svc/M.java
 out=$(plugins/autopilot/scripts/return-to-main.sh)
-if jq -e '.onMain == false' <<<"$out" >/dev/null && [ -f .ai/runs/SEED ]; then ok "left on the branch: the record stays"; else fail "dirty return: $out"; fi
+if jq -e '.onMain == false' <<<"$out" >/dev/null && [ -f .git/autopilot/SEED ]; then ok "left on the branch: the record stays"; else fail "dirty return: $out"; fi
 git checkout -q -- svc/M.java
 out=$(plugins/autopilot/scripts/return-to-main.sh)
-if jq -e '.onMain == true' <<<"$out" >/dev/null && [ ! -e .ai/runs/SEED ]; then ok "back on main: the record is gone"; else fail "return: $out"; fi
+if jq -e '.onMain == true' <<<"$out" >/dev/null && [ ! -e .git/autopilot/SEED ]; then ok "back on main: the record is gone"; else fail "return: $out"; fi
 git branch -D -q "$B4"
 
 echo "seed-branch.sh: a change that no longer applies"
 printf 'v3\n' > svc/A.java && git add -A && git commit -qm "fix(svc): later" && git push -q origin main 2>/dev/null && git fetch -q origin
-printf '%s %s %s\n' "$B9" "$change" "$change" > .ai/runs/SEED
+printf '%s %s %s\n' "$B9" "$change" "$change" > .git/autopilot/SEED
 refused "the change's code changed since" "no longer applies" "$B2" "$change"
-if [ ! -e .ai/runs/SEED ]; then ok "a refusal after the branch was made leaves no record"; else fail "a record after a refusal: $(cat .ai/runs/SEED)"; fi
+if [ ! -e .git/autopilot/SEED ]; then ok "a refusal after the branch was made leaves no record"; else fail "a record after a refusal: $(cat .git/autopilot/SEED)"; fi
 
 echo "seed-record.sh: a run's row in .ai/runs/benchmark/results.md"
 rows=.ai/runs/benchmark/results.md

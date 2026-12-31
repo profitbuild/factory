@@ -562,16 +562,17 @@ gh_label_unsafe() {
     return 0
 }
 
-# seed_record — the /autopilot:seed-bugs run on the checked-out branch (backlog #0-172): `<base> <head>` from .ai/runs/SEED
+# seed_record — the /autopilot:seed-bugs run on the checked-out branch (backlog #0-172): `<base> <head>` from the SEED record
+# in the run's state directory (state_dir, backlog #0-236)
 # (`<branch> <base> <head>`, written by plugins/autopilot/scripts/seed-branch.sh, removed by return-to-main.sh), when HEAD is
 # on the `review/<8 hex>` branch it names. Nothing on any other branch, so a record a crashed run left behind speaks
 # for its own branch only (seed-branch.sh refuses a branch that exists). Returns 2 when the record exists but cannot
 # be read, names a branch or commits that are not ones, or, on its branch, commits this repository does not hold
 # (security review round 1: a well-formed sha of no commit sent guard-migrations.sh to its "base not found" exception).
 seed_record() {
-    local root rec line branch base head on
-    root=$(git rev-parse --show-toplevel 2>/dev/null) || return 0
-    rec="$root/.ai/runs/SEED"
+    local dir rec line branch base head on
+    dir=$(state_dir) || return 0
+    rec="$dir/SEED"
     [ -e "$rec" ] || return 0
     [ -f "$rec" ] && [ -r "$rec" ] || return 2
     IFS= read -r line <"$rec" || [ -n "$line" ] || return 2
@@ -637,9 +638,9 @@ lower_ascii() {
     printf '%s' "$out"
 }
 
-# git_path_unsafe <command> — the reason a shell write by path could reach the gitignored runtime state (.ai/runs/LOCK,
-# state.json, the factory-ops marks, .ai/STOP; backlog #0-235, sec-4a1d) or a protected entry (backlog #0-372 AC9, which
-# took in #0-354), or nothing. The command is read as words (shell_words), each path argument resolved as git resolves
+# git_path_unsafe <command> — the reason a shell write by path could reach a protected entry (backlog #0-372 AC9, which
+# took in #0-354), the run's state among them (under .git/, an entry, since backlog #0-236; it was the gitignored
+# .ai/runs/ of the working tree, #0-235, sec-4a1d), or nothing. The command is read as words (shell_words), each path argument resolved as git resolves
 # it (runtime_path: `./`, `//`, `/./`, `..`), and the resolved path compared with the list's entries, so no spelling of a
 # path in the words of a plain `git` or `mkdir` reaches past it (a command over lines is the guard's to refuse; one led
 # by an assignment, or by a wrapper of WRAPPER_PROGRAMS, `builtin` or `stdbuf`, with git or mkdir among its words or in
@@ -648,13 +649,14 @@ lower_ascii() {
 # (#0-372 part a, whose review took three rounds of spellings). Read as words: `git add`, `rm`, `mv`, `checkout` and `restore` (whose path
 # arguments git reads; `git checkout -b`'s branch is a word like a path, harmless unless named after an entry), and
 # `mkdir`. What it refuses:
-#   - a path that is the runtime state or under .ai/runs, or a protected entry or under one, for every one of them (for
-#     `mkdir` under .ai/runs, where a run keeps its files, only the protected entries there);
+#   - a path that is a protected entry or under one, for every one of them (`git mv -f x .git/autopilot/LOCK` overwrote
+#     the lock, exit 0, git 2.54: it is under `.git/`);
 #   - for `rm`, `mv`, `checkout` and `restore`, which change the tree, a path that holds an entry (`.ai`, the root:
-#     `git mv . x`, `git checkout -- .`), and for `mv` one that holds the runtime state: `git mv x plugins` after
-#     `git mv plugins old` put a session's own hooks where the plugin loads from (#0-354). Not for `git add`, which
-#     only stages: `git add .` is how a change is staged, and a protected file cannot be changed to be staged;
-#   - `git add -f`/`--force` (any abbreviation, `-f` in a cluster), which stages ignored files, the runtime state;
+#     `git mv . x`, `git checkout -- .`): `git mv x plugins` after `git mv plugins old` put a session's own hooks
+#     where the plugin loads from (#0-354). Not for `git add`, which only stages: `git add .` is how a change is
+#     staged, and a protected file cannot be changed to be staged;
+#   - `git add -f`/`--force` (any abbreviation, `-f` in a cluster), which stages ignored files, the product's local
+#     secrets among them;
 #   - a glob, quoted or not (git expands a quoted one itself; for `git add` only one that can reach a dot directory),
 #     git's pathspec magic (`:(glob)`, `:/`), a backslash in a word git reads (its pathspec's glob escape), and
 #     `--pathspec-from-file`: paths no word shows; and `git -C`, `--git-dir`, `--work-tree`, `--config-env` and
@@ -762,9 +764,9 @@ git_path_unsafe() {
             esac
             if [ "$sub" = add ]; then
                 case "$w" in
-                    --f|--fo|--for|--forc|--force|--force=*) echo "git add $w stages ignored files, which the runtime state is (.ai/runs/LOCK, the factory-ops marks): no agent adds an ignored file (backlog #0-235)"; return 0 ;;
+                    --f|--fo|--for|--forc|--force|--force=*) echo "git add $w stages ignored files, which hold the product's local secrets (an .env file): no agent adds an ignored file (backlog #0-235)"; return 0 ;;
                     --*) continue ;;
-                    -*f*) echo "git add $w holds -f, which stages ignored files, which the runtime state is (.ai/runs/LOCK, the factory-ops marks): no agent adds an ignored file (backlog #0-235)"; return 0 ;;
+                    -*f*) echo "git add $w holds -f, which stages ignored files, which hold the product's local secrets (an .env file): no agent adds an ignored file (backlog #0-235)"; return 0 ;;
                 esac
             fi
             # An option's value is a word of its own: the branch of `checkout -b`, the source of `restore -s`, a mode.
@@ -782,7 +784,7 @@ git_path_unsafe() {
         case "$w" in
             "$tab"*|*[*?[]*)
                 if [ "$sub" != add ] || matches "${w#"$tab"}" '(^|/)[.]'; then
-                    echo "$sub with a glob (${w#"$tab"}), which could reach the runtime state or a protected path: name the paths (backlog #0-235, #0-372)"; return 0
+                    echo "$sub with a glob (${w#"$tab"}), which could reach a protected path: name the paths (backlog #0-235, #0-372)"; return 0
                 fi
                 continue ;;
         esac
@@ -796,22 +798,11 @@ git_path_unsafe() {
         [ -z "$rest" ] || { echo "$sub of $w, a path holding a byte other than printable ASCII, which a case-insensitive file system may fold into a protected name: name it in ASCII (backlog #0-372)"; return 0; }
         path=$(runtime_path "$w") || { echo "$sub of $w, a path that does not resolve inside the repository: name it relative to the root, without .. (backlog #0-235)"; return 0; }
         path=$(lower_ascii "$path") || return 2
-        if [ "$sub" != mkdir ]; then
-            case "$path" in
-                # The path is lowered above, so the stop switch is matched as `.ai/stop` (the independent review, finding 5).
-                .ai/runs|.ai/runs/*|.ai/stop) echo "git $sub of $w reaches the gitignored runtime state ($path), which no diff shows (backlog #0-235)"; return 0 ;;
-            esac
-        fi
         protected_entry_hit "$path" "$([ "$sub" = add ] || [ "$sub" = mkdir ] && echo inside || echo ancestor)"; rc=$?
         if [ "$rc" -eq 0 ]; then
             echo "$sub of $w reaches a human-owned path (${path:-the root}, .ai/rules/protected-paths.md): agents never change these; if the item needs it, stop and report NEEDS_HUMAN (backlog #0-372)"; return 0
         fi
         [ "$rc" -eq 1 ] || return 2
-        if [ "$sub" = mv ]; then
-            case "$path" in
-                ""|.ai) echo "git mv of $w moves the gitignored runtime state with it (.ai/runs/LOCK, the factory-ops marks, .ai/STOP), which no diff shows (backlog #0-235)"; return 0 ;;
-            esac
-        fi
     done
     return 0
 }
@@ -888,13 +879,36 @@ redirect_unsafe() {
     return 0
 }
 
-# The base an autopilot run compares against is the commit the preflight recorded in .ai/runs/LOCK
-# (`<runId> <sha>`), not a ref: a ref can be moved by the session (`git fetch . HEAD:refs/remotes/origin/main`,
+# state_dir — the directory of the run's state (the lock, the seed record, the record that the hooks are live): git's own
+# directory's `autopilot` (`git rev-parse --git-path autopilot`, .git/autopilot in a plain clone), which git never tracks,
+# stages or removes on a switch; plugins/autopilot/scripts/_common.sh's STATE_DIR is the same rule (backlog #0-236: in
+# .ai/runs/ of the working tree an agent reached it through git without naming it). Returns 1 outside a repository.
+state_dir() {
+    local d
+    d=$(git rev-parse --path-format=absolute --git-path autopilot 2>/dev/null) && [ -n "$d" ] || return 1
+    printf '%s\n' "$d"
+}
+
+# record_hooks_live <hook input> — the one writer of the record that the plugin's hooks saw a call (backlog #0-353 AC2):
+# `<epoch seconds> <session id>`, the session_id of the hook's input, which plugins/autopilot/scripts/_common.sh's
+# plugin_hooks_live accepts only for the session it runs in. Run by plugin-probe.sh for plugin-live.sh and by
+# factory-ops-bash.sh for the preflight. Returns 1 when it cannot write, or the input names no session.
+record_hooks_live() {
+    local sid dir rc
+    sid=$(json_get "$1" '.session_id'); rc=$?
+    [ "$rc" -eq 0 ] && [ -n "$sid" ] || return 1
+    case "$sid" in *[!A-Za-z0-9-]*) return 1 ;; esac
+    dir=$(state_dir) || return 1
+    mkdir -p "$dir" && printf '%s %s\n' "$(date +%s)" "$sid" > "$dir/plugin-hooks-live"
+}
+
+# The base an autopilot run compares against is the commit the preflight recorded in the run's lock (state_dir's LOCK,
+# `<runId> <sha>`), not a ref: a ref can be moved by the session (`git fetch . HEAD:refs/remotes/origin/main`,
 # a local branch named origin/main), a recorded sha cannot. Outside a run: $FACTORY_BASE_REF, origin's default branch (origin/HEAD), origin/main, main.
 base_ref() {
-    local root lock sha
-    root=$(git rev-parse --show-toplevel 2>/dev/null) || root=.
-    lock="$root/.ai/runs/LOCK"
+    local dir lock sha
+    lock=/nonexistent
+    dir=$(state_dir) && lock="$dir/LOCK"
     if [ -f "$lock" ]; then
         # The first line only, as the scripts' lock_field reads it (review of #0-415 part a's pin, security): every
         # line would make a two-line value of a lock written past the guards (#0-116), which failed closed but read
@@ -920,12 +934,12 @@ base_ref() {
 # every migration of a merged change is, P-19 was refused). Only this guard reads it: base_ref stays main's (or the
 # lock's) for every other check, factory_scripts_intact above all (architecture review round 1 of #0-172). The lock
 # comes first: seed-branch.sh refuses to start while an autopilot run holds it, and during a run a record an agent
-# wrote itself (.ai/runs/SEED is not denied to it) changes nothing. A record that cannot be read, or names a commit
+# wrote itself changes nothing. A record that cannot be read, or names a commit
 # that does not exist, is ignored (base_ref, the stricter answer); write-scope.sh --seed refuses on it.
 migration_base_ref() {
-    local root seed
-    root=$(git rev-parse --show-toplevel 2>/dev/null) || root=.
-    if [ ! -f "$root/.ai/runs/LOCK" ] && seed=$(seed_record) && [ -n "$seed" ]; then echo "${seed%% *}"; return; fi
+    local dir seed
+    dir=$(state_dir) || dir=/nonexistent
+    if [ ! -f "$dir/LOCK" ] && seed=$(seed_record) && [ -n "$seed" ]; then echo "${seed%% *}"; return; fi
     base_ref
 }
 
@@ -947,16 +961,16 @@ base_config() {
     config_load "$base"
 }
 
-# run_branch — the feature branch the workflow recorded for this run's item: the third field of .ai/runs/LOCK
+# run_branch — the feature branch the workflow recorded for this run's item: the third field of the lock (state_dir's LOCK)
 # (`<runId> <sha> <branch>`, written by plugins/autopilot/scripts/state.sh branch, backlog #0-131). Nothing outside a run,
 # or before the workflow recorded it. Like the sha, it is written by a factory script, which only factory-ops runs
 # (guard-factory-scripts.sh), and the autopilot refuses an agent's writes to the lock itself (its denies, and
 # guard-protected-bash.sh, git's --output included), except code run through the build (#0-116) and a command shaped
 # past the shell guard's text match (#0-167). Returns 2 when the lock exists but cannot be read.
 run_branch() {
-    local root lock
-    root=$(git rev-parse --show-toplevel 2>/dev/null) || root=.
-    lock="$root/.ai/runs/LOCK"
+    local dir lock
+    dir=$(state_dir) || return 0
+    lock="$dir/LOCK"
     [ -f "$lock" ] || return 0
     [ -r "$lock" ] || return 2
     awk 'NR == 1 { print $3 }' "$lock" || return 2

@@ -92,7 +92,7 @@ cd "$WORK/repo" || exit 1
 git init -q -b main
 # origin/HEAD names the configured base branch, as a clone sets it; the preflight holds it (backlog #0-372).
 git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
-printf '.ai/runs/\n.ai/STOP\n' > .gitignore
+printf '.ai/runs/\n' > .gitignore
 mkdir -p .claude
 printf '{"permissions":{"defaultMode":"dontAsk"},"env":{"FACTORY_MAX_BLOCKED":"2"}}\n' > .claude/settings.autopilot.json
 printf '{"permissions":{"deny":["Bash(gh pr merge *)"]}}\n' > .claude/settings.json
@@ -117,6 +117,11 @@ export FACTORY_DEVCONTAINER=1 FACTORY_BOT_LOGIN=bot GIT_AUTHOR_NAME=bot GIT_COMM
     GIT_AUTHOR_EMAIL=1+bot@users.noreply.github.com GIT_COMMITTER_EMAIL=1+bot@users.noreply.github.com \
     FACTORY_MAX_BLOCKED=2 FACTORY_AUDIT_EVERY=10 FACTORY_MAX_MERGES_PER_DAY=5 FACTORY_SETTINGS_SHA256="$settings_sha" \
     FACTORY_SESSION=autopilot
+# The protected entries the generated settings give the session (backlog #0-236: .git/ among them, where the state is),
+# and the session the hooks' record names (backlog #0-353): a fixed one, never the id of the session these tests run in.
+FACTORY_PROTECTED_ENTRIES=$(jq -r '.env.FACTORY_PROTECTED_ENTRIES // empty' "$real_settings") \
+    || { echo "::error::cannot read FACTORY_PROTECTED_ENTRIES from $real_settings"; exit 1; }
+export FACTORY_PROTECTED_ENTRIES CLAUDE_CODE_SESSION_ID=test-session-1
 # No login that gh keeps (backlog #0-330): the machine's own would refuse every case.
 export GH_CONFIG_DIR="$WORK/gh-config"
 mkdir -p "$GH_CONFIG_DIR" && printf 'git_protocol: https\n' > "$GH_CONFIG_DIR/config.yml"
@@ -126,7 +131,7 @@ mkdir -p "$GH_CONFIG_DIR" && printf 'git_protocol: https\n' > "$GH_CONFIG_DIR/co
 # $WAIT how long preflight waits for it to answer, in tenths of a second.
 run_preflight() {
     # The plugin's factory-ops hook let the preflight through just now (backlog #0-346), unless a case says otherwise.
-    [ -n "${NO_HOOKS_LIVE:-}" ] || { mkdir -p .ai/runs && date +%s > .ai/runs/plugin-hooks-live; }
+    [ -n "${NO_HOOKS_LIVE:-}" ] || { mkdir -p .git/autopilot && echo "$(date +%s) test-session-1" > .git/autopilot/plugin-hooks-live; }
     if [ -n "${EXEC:-}" ]; then
         RUNS=$1 PATH="$WORK/bin:$PATH" CLAUDE_CODE_EXECPATH=$EXEC FACTORY_CLAUDE_VERSION_WAIT=${WAIT:-100} \
             plugins/autopilot/scripts/preflight.sh
@@ -135,7 +140,7 @@ run_preflight() {
     else
         RUNS=$1 PATH="$WORK/bin:$PATH" env -u CLAUDE_CODE_EXECPATH plugins/autopilot/scripts/preflight.sh
     fi
-    rm -f .ai/runs/LOCK
+    rm -f .git/autopilot/LOCK
 }
 
 # expect <name> <runs JSON> <jq expression that must be true of preflight's output>
@@ -218,19 +223,19 @@ expect "a correct session passes" "$green" '.ok == true and .reasons == []'
 # Backlog #0-252 (review round 1, sec-3c8e): taking the lock removes every isolation record, so a record planted before
 # the run, under the run id it gets (a time), cannot be read as its probe; a symlink at the directory's own name goes,
 # not what it points to.
-mkdir -p .ai/runs/isolation && ln -sn review-general .ai/runs/isolation/20990101-000000
+mkdir -p .git/autopilot/isolation && ln -sn review-general .git/autopilot/isolation/20990101-000000
 expect "a passing session with an earlier isolation record passes" "$green" '.ok == true and .reasons == []'
-if [ ! -e .ai/runs/isolation ] && [ ! -L .ai/runs/isolation ]; then ok "... and removed the isolation records"
-else fail "a passing preflight left .ai/runs/isolation: $(find .ai/runs/isolation -maxdepth 1 2>&1 | head -3)"; fi
-mkdir -p "$WORK/planted" && ln -sn review-general "$WORK/planted/r" && ln -s "$WORK/planted" .ai/runs/isolation
+if [ ! -e .git/autopilot/isolation ] && [ ! -L .git/autopilot/isolation ]; then ok "... and removed the isolation records"
+else fail "a passing preflight left .git/autopilot/isolation: $(find .git/autopilot/isolation -maxdepth 1 2>&1 | head -3)"; fi
+mkdir -p "$WORK/planted" && ln -sn review-general "$WORK/planted/r" && ln -s "$WORK/planted" .git/autopilot/isolation
 expect "a symlink at the records' directory passes" "$green" '.ok == true and .reasons == []'
-if [ ! -L .ai/runs/isolation ] && [ -L "$WORK/planted/r" ]; then ok "... and removed the link, not what it points to"
-else fail "the records' symlinked directory: $(find .ai/runs/isolation "$WORK/planted" -maxdepth 1 2>&1 | head -4)"; fi
-mkdir -p .ai/runs/isolation && ln -sn review-general .ai/runs/isolation/20990101-000001
+if [ ! -L .git/autopilot/isolation ] && [ -L "$WORK/planted/r" ]; then ok "... and removed the link, not what it points to"
+else fail "the records' symlinked directory: $(find .git/autopilot/isolation "$WORK/planted" -maxdepth 1 2>&1 | head -4)"; fi
+mkdir -p .git/autopilot/isolation && ln -sn review-general .git/autopilot/isolation/20990101-000001
 FACTORY_DEVCONTAINER='' expect "a refused session takes no lock" "$green" "$(has "not in the devcontainer")"
-if [ -L .ai/runs/isolation/20990101-000001 ]; then ok "... and leaves the records alone (no run started)"
+if [ -L .git/autopilot/isolation/20990101-000001 ]; then ok "... and leaves the records alone (no run started)"
 else fail "a refused preflight removed the isolation records"; fi
-rm -rf .ai/runs/isolation
+rm -rf .git/autopilot/isolation
 FACTORY_DEVCONTAINER='' expect "outside the devcontainer stops" "$green" "$(has "not in the devcontainer")"
 FACTORY_BOT_LOGIN='' expect "no bot login stops" "$green" "$(has "FACTORY_BOT_LOGIN is not set")"
 GIT_AUTHOR_NAME=owner expect "the owner's git author stops" "$green" "$(has "GIT_AUTHOR_NAME is 'owner', not the bot 'bot'")"
@@ -285,18 +290,26 @@ for d in "$WORK/bin" $(printf '%s' "$PATH" | tr ':' ' '); do
     done
 done
 out=$(RUNS=$green PATH="$WORK/nocurl" env -u CLAUDE_CODE_EXECPATH plugins/autopilot/scripts/preflight.sh 2>/dev/null)
-rm -f .ai/runs/LOCK
+rm -f .git/autopilot/LOCK
 if printf '%s' "$out" | jq -e "$(has "curl is not installed")" >/dev/null 2>&1; then ok "no curl stops"
 else fail "no curl: not refused as such: $(printf '%s' "$out" | head -c 400)"; fi
 # Backlog #0-346: the plugin's hooks live in this session, and its marker set.
 NO_HOOKS_LIVE=1 expect "a session whose plugin hooks no hook saw (the installing session) stops" "$green" \
     "$(has "the plugin's hooks are not live in this session")"
-echo $(( $(date +%s) - 600 )) > .ai/runs/plugin-hooks-live
+echo "$(( $(date +%s) - 600 )) test-session-1" > .git/autopilot/plugin-hooks-live
 NO_HOOKS_LIVE=1 expect "a record of the hooks ten minutes old stops (another call's)" "$green" "$(has "the plugin's hooks are not live in this session")"
-echo 9999999999 > .ai/runs/plugin-hooks-live
+echo "9999999999 test-session-1" > .git/autopilot/plugin-hooks-live
 NO_HOOKS_LIVE=1 expect "a record from the future stops (one an item's code wrote, sec-5e1a)" "$green" "$(has "the plugin's hooks are not live in this session")"
-echo 'not-a-time' > .ai/runs/plugin-hooks-live
+echo 'not-a-time test-session-1' > .git/autopilot/plugin-hooks-live
 NO_HOOKS_LIVE=1 expect "a record that is not a time stops" "$green" "$(has "the plugin's hooks are not live in this session")"
+# Backlog #0-353 AC3: a fresh record of another session (a probe whose call another guard refused, then a session
+# without the plugin's hooks) is not this session's proof; nor is one that names no session.
+echo "$(date +%s) test-session-2" > .git/autopilot/plugin-hooks-live
+NO_HOOKS_LIVE=1 expect "a fresh record of another session stops (#0-353)" "$green" "$(has "the plugin's hooks are not live in this session")"
+date +%s > .git/autopilot/plugin-hooks-live
+NO_HOOKS_LIVE=1 expect "a fresh record that names no session stops (#0-353)" "$green" "$(has "the plugin's hooks are not live in this session")"
+# Backlog #0-236: the run's state is under .git/, which only the protected entry keeps from the agents' tools.
+FACTORY_PROTECTED_ENTRIES='plugins/:.claude/' expect "entries without .git/ stop (#0-236)" "$green" "$(has "do not hold .git/, where the run's state is")"
 FACTORY_SESSION='' expect "a session without FACTORY_SESSION stops" "$green" "$(has "FACTORY_SESSION is not autopilot")"
 FACTORY_SETTINGS_SHA256='' expect "a session without settings.autopilot.json stops" "$green" \
     "$(has "the session was not started with .claude/settings.autopilot.json")"
@@ -331,8 +344,8 @@ for timeout_var in BASH_DEFAULT_TIMEOUT_MS BASH_MAX_TIMEOUT_MS; do
     else fail "a longer $timeout_var: refused: $(printf '%s' "$out" | head -c 400)"; fi
 done
 FACTORY_MAX_BLOCKED=two expect "a limit that is not a number stops" "$green" "$(has "FACTORY_MAX_BLOCKED is not set to a number")"
-if [ -f .ai/STOP ]; then fail "a missing limit wrote .ai/STOP (the breaker ran against no limit)"; rm -f .ai/STOP
-else ok "... and a missing limit did not trip the breaker (no .ai/STOP)"; fi
+if [ -f .git/autopilot/STOP ]; then fail "a missing limit wrote .git/autopilot/STOP (the breaker ran against no limit)"; rm -f .git/autopilot/STOP
+else ok "... and a missing limit did not trip the breaker (no .git/autopilot/STOP)"; fi
 
 # The settings hash itself (settings-hash.sh): formatting and key order do not change it, its own field is left out,
 # any other change does change it.

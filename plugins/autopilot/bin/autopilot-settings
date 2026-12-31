@@ -21,7 +21,7 @@
 #      ADR-0070 amended): env.FACTORY_PROTECTED_RE, every entry but those the session runs, matched anywhere in the
 #      command (a directory as itself or what is under it: its name followed by `/`, a space, a separator, a quote, a
 #      glob or brace character, a parenthesis, a redirection, a backquote, `$`, a backslash or the end, every character that ends
-#      a shell word, so `.factory*`, `{.ai/runs/ops-calls,x}` and `.claude</dev/null` count too; and not right after
+#      a shell word, so `.factory*`, `{.git/autopilot,x}` and `.claude</dev/null` count too; and not right after
 #      `<` or `</`, so an XML tag of that name, a build file's `<plugins>` and `</plugins>`, is not the directory), and env.FACTORY_PROTECTED_RUN_RE, the entries the
 #      session's allow rules run (`Bash(./<entry> *)`, `Bash(./<entry>)` or `Bash(<entry> *)`, exactly: the build's
 #      wrapper; spelled otherwise it stays in the first pattern), matched only as the target of a write,

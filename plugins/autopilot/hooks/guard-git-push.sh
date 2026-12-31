@@ -8,7 +8,7 @@
 # run's own branch: a ruleset on a personal repository cannot say "this account, its own branches only".
 # Fixed (backlog #0-131): any feature branch was allowed, the owner's open PR included, so a commit the bot
 # pushed there was in the owner's PR (and an escape marker in it counted as the owner's, #0-129). The branch is
-# the third field of .ai/runs/LOCK, written by plugins/autopilot/scripts/state.sh when the workflow has validated the
+# the third field of the run's lock (_lib.sh's state_dir, backlog #0-236), written by plugins/autopilot/scripts/state.sh when the workflow has validated the
 # picker's answer (run_branch in _lib.sh); no lock, or no branch in it, refuses every push. Fails closed.
 # The base branch is the configuration's baseBranch as the base records it (base_config, backlog #0-346 step 4a.2b; it
 # was `main` here): read only for a command that fetches or pushes, and a configuration that cannot be read refuses it.
@@ -72,8 +72,8 @@ if finds "$cmd" '^git push -u origin [a-z]+/[A-Za-z0-9._-]+$'; then
     case "$branch" in
         "$base"|*/"$base"|HEAD|*:*|+*) ;;
         *)
-            recorded=$(run_branch) || block "cannot read the run's lock (.ai/runs/LOCK), so the push is refused"
-            [ -n "$recorded" ] || block "no branch is recorded for this run (.ai/runs/LOCK): the autopilot pushes only the branch the workflow recorded for its item (backlog #0-131)"
+            recorded=$(run_branch) || block "cannot read the run's lock, so the push is refused"
+            [ -n "$recorded" ] || block "no branch is recorded in this run's lock: the autopilot pushes only the branch the workflow recorded for its item (backlog #0-131)"
             [ "$branch" = "$recorded" ] && { scan_before_push "$branch"; exit 0; }
             block "the autopilot pushes only its own item's branch ($recorded), not $branch (backlog #0-131)" ;;
     esac

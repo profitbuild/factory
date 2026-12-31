@@ -19,15 +19,16 @@
 #      Claude Code's form: `*` any text, a trailing `:*` a prefix);
 #   3. every PreToolUse hook that would see the call exits 0: the Bash entries of the plugin's hooks.json (backlog
 #      #0-346; the `--agent` guards with the call's agent_type, in dontAsk mode, as the autopilot's session runs them),
-#      run in a throwaway repository whose `.ai/runs/LOCK` records the branch the list pushes
+#      run in a throwaway repository whose lock (`.git/autopilot/LOCK`, backlog #0-236) records the branch the list pushes
 #      (`fix/0-25-orders-queue-version`), as a run's lock does.
 #   4. no allow rule lets an agent run a program that can remove or move a path it does not name (backlog #0-235,
 #      ADR-0054): every `Bash(...)` allow rule of both settings files, and of the `allowed-tools` of every skill an
 #      autopilot agent preloads (`skills:`), starts with a prefix of SAFE_PREFIXES, or is in EXEMPT_RULES with its
 #      reason. A closed list, not a list of dangerous commands: a program nobody has judged (`rsync --delete`,
 #      `python3 -c`, `git clean`, `env rm`, a bare `Bash`) fails until it is. The runtime state the factory trusts
-#      (.ai/runs/LOCK, state.json, the factory-ops marks, .ai/STOP) is gitignored, so no diff shows its removal, and
-#      guard-protected-bash.sh only sees a command that names it: this list is what keeps `rm -rf .ai/runs` out.
+#      (the lock, state.json, the factory-ops marks, the stop switch) is in git's directory since backlog #0-236, out of
+#      every diff, and guard-protected-bash.sh only sees a command that names it: this list is what keeps a program
+#      that removes what it does not name (`rm -rf .git`, `find -delete`) out.
 #      An exemption whose rule is no longer allowed is stale and fails.
 #   5. no allow rule lets an agent run a commit that guard-commit.sh does not see (backlog #0-396 AC13): commit_unsafe
 #      (_lib.sh) reads a command's own words, so a commit that a shell or a wrapper runs (`sh -c "git commit -n"`,
@@ -140,6 +141,12 @@ SAFE_PREFIXES = {
   %w[git diff] => 'reads; its --output writes the file it names, which guard-protected-bash.sh refuses into a protected path after resolving // and /./ (a quoted or spliced option word is #0-167)',
   %w[git grep] => 'reads tracked files; -O/--open-files-in-pager, --no-index and --untracked are refused by git_grep_unsafe (_lib.sh, #0-123)',
   %w[git commit] => 'records the index',
+  # Exemptions until backlog #0-236 moved the run's state into git's directory, which git never tracks, stages or
+  # removes: a path git reads is one of the working tree, and git_path_unsafe (_lib.sh) refuses one into or holding a
+  # protected entry (`.git/` among them, so `git mv -f x .git/autopilot/LOCK` too), a glob, `-C` and the like.
+  %w[git add] => "stages the paths it names; -f, which would stage ignored files (the product's local secrets), is refused by git_path_unsafe",
+  %w[git rm] => 'removes the tracked paths it names, never one under git\'s directory, where the run\'s state is (#0-236)',
+  %w[git mv] => 'moves the tracked paths it names; one into a protected entry (.git/ among them) is refused by git_path_unsafe',
   ['git', 'fetch', 'origin', BASE_BRANCH] => "updates origin's base branch; guard-git-push.sh refuses another remote or a refspec into a ref (#0-131)",
   %w[git push -u origin] => "sends the run's branch, the only one guard-git-push.sh lets through (#0-131)",
   %w[gh pr create] => 'acts on GitHub', %w[gh pr edit] => 'acts on GitHub', %w[gh pr view] => 'reads GitHub',
@@ -151,20 +158,15 @@ SAFE_PREFIXES = {
   # below, and the allow rule that named it is gone, so the entry would have no rule left to stand for.
 }.freeze
 # Allow rules outside SAFE_PREFIXES, each with its reason.
-# git's commands that act on the working tree reach the gitignored runtime state, which lives in it: `git add` stages
-# it once .gitignore no longer names it (or with -f), `git rm`/`mv` then delete, move or overwrite it, `git switch`
-# overwrites it from a commit that tracks it. `git switch` is allowed as `git switch main` alone since backlog #0-391:
-# the session's hooks are files of the working tree, and any other form (a start point, --detach, --orphan, an older
-# branch, `git checkout -b`) could check out an older commit's plugins/ and its guards. git_path_unsafe (_lib.sh) refuses the plain forms, a heuristic
-# (review rounds 1-2 of #0-235); moving the state out of the working tree is backlog #0-236.
-GIT_TREE = "acts on the working tree, where the gitignored runtime state lives; git_path_unsafe (_lib.sh) refuses its plain forms (add -f, a path into or above the state), a heuristic until the state leaves the working tree: backlog #0-236"
-GIT_SWITCH = "the session's one form, the shipper's: main's plugins/ is the base's (the preflight fast-forwards main to origin/main, no allow rule moves it back, and the guards refuse an agent's writes to plugins/; code run through ./mvnw is outside this, #0-116), so the switch brings no older guards (backlog #0-391); it still overwrites or removes an ignored file from a commit that tracks it (one made after git add -f, refused, or a reviewed commit on main): open until the state leaves the working tree, backlog #0-236"
+# `git switch` is allowed as `git switch main` alone since backlog #0-391: the session's hooks are files of the working
+# tree, and any other form (a start point, --detach, --orphan, an older branch, `git checkout -b`) could check out an
+# older commit's plugins/ and its guards.
+GIT_SWITCH = "the session's one form, the shipper's: main's plugins/ is the base's (the preflight fast-forwards main to origin/main, no allow rule moves it back, and the guards refuse an agent's writes to plugins/; code run through ./mvnw is outside this, #0-116), so the switch brings no older guards (backlog #0-391); the run's state is in git's directory, which a switch never touches (backlog #0-236)"
 FACTORY_SCRIPTS = 'only factory-ops runs them (guard-factory-scripts.sh), as they are on the base commit, one call per run (ADR-0053); state.sh is what writes the lock; the one exception is the main session\'s exact `wait-merge.sh <pr> [--last]`, which reads GitHub and pushes through notify.sh, writing no path (backlog #0-326, #0-347)'
 EXEMPT_RULES = {
   'Bash(./mvnw *)' => "Maven runs the build's own code, which can remove any path; no rule can bound it: backlog #0-116",
   'Bash(plugins/autopilot/scripts/*)' => FACTORY_SCRIPTS,
   'Bash(./plugins/autopilot/scripts/*)' => FACTORY_SCRIPTS,
-  'Bash(git add *)' => GIT_TREE, 'Bash(git rm *)' => GIT_TREE, 'Bash(git mv *)' => GIT_TREE,
   "Bash(git switch #{BASE_BRANCH})" => GIT_SWITCH
 }.freeze
 # Rule 5 (backlog #0-396 AC13): git's subcommands that run no commit of their own, each with why. `git commit` is the one
@@ -283,7 +285,7 @@ def removal_refusal(rule)
   words = body.split(/\s+/).reject(&:empty?)
   fixed = words.take_while { |w| !w.include?('*') }
   return nil if SAFE_PREFIXES.keys.any? { |prefix| fixed.first(prefix.size) == prefix }
-  "it runs #{fixed.empty? ? 'any program' : fixed.join(' ')}, which is not in SAFE_PREFIXES: a program that can remove or move a path it does not name (rm -rf .ai/runs) is never allowed"
+  "it runs #{fixed.empty? ? 'any program' : fixed.join(' ')}, which is not in SAFE_PREFIXES: a program that can remove or move a path it does not name (rm -rf .git) is never allowed"
 end
 
 # Rule 5: why an allow rule may let an agent run a commit guard-commit.sh does not see, or nil when it cannot.
@@ -415,8 +417,8 @@ Dir.mktmpdir('agent-commands') do |repo|
   system('git', '-C', repo, '-c', 'user.name=check', '-c', 'user.email=check@example.invalid', 'commit', '-q',
          '-m', 'base', exception: true)
   head = Open3.capture2('git', '-C', repo, 'rev-parse', 'HEAD')[0].strip
-  FileUtils.mkdir_p(File.join(repo, '.ai', 'runs'))
-  File.write(File.join(repo, '.ai', 'runs', 'LOCK'), "check-run #{head} #{LOCK_BRANCH}\n")
+  FileUtils.mkdir_p(File.join(repo, '.git', 'autopilot'))
+  File.write(File.join(repo, '.git', 'autopilot', 'LOCK'), "check-run #{head} #{LOCK_BRANCH}\n")
   # guard-commit.sh holds a commit's message to the format, which knows a technical commit by its staged paths
   # (backlog #0-396): a list does not say what is staged, so the message does. A listed commit with a body (a second
   # -m) is a code commit, judged with a path of code staged, so an example that lost its Why: or its point fails here

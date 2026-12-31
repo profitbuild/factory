@@ -258,8 +258,10 @@ expect 1 "git rebase (-x runs any command)"         "it runs git rebase, which i
 allowing settings.autopilot.json 'Bash(git submodule foreach *)'
 expect 1 "git submodule foreach"                    "it runs git submodule, which is not in GIT_NO_HIDDEN_COMMIT"
 fresh
-jq '.permissions.allow -= ["Bash(git mv *)"]' "$SRC/.claude/settings.autopilot.json" >"$root/.claude/settings.autopilot.json"
-expect 1 "a git exemption no longer allowed: stale" "EXEMPT_RULES names Bash(git mv *), which no allow rule holds"
+# git's add, rm and mv are SAFE_PREFIXES since backlog #0-236 (the run's state left the working tree); the git
+# exemption left is the shipper's one switch.
+jq '.permissions.allow -= ["Bash(git switch main)"]' "$SRC/.claude/settings.autopilot.json" >"$root/.claude/settings.autopilot.json"
+expect 1 "a git exemption no longer allowed: stale" "EXEMPT_RULES names Bash(git switch main), which no allow rule holds"
 fresh
 jq '.permissions.allow -= ["Bash(./mvnw *)"]' "$SRC/.claude/settings.autopilot.json" >"$root/.claude/settings.autopilot.json"
 expect 1 "an exempt rule no longer allowed: stale"  "EXEMPT_RULES names Bash(./mvnw *), which no allow rule holds"

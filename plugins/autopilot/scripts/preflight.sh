@@ -3,7 +3,8 @@
 # Autopilot preflight. Prints one JSON object: {"ok": bool, "reasons": [...], "baseRef", "baseSha", "baseBranch", "labels",
 # "runId", "today", "state": {...}}. Exit 0 whenever it could decide (ok or not ok).
 #
-# Refuses to start when: .ai/STOP exists; the working tree is not clean; the product's configuration
+# Refuses to start when: the stop switch exists (STOP in the run's state directory, _common.sh's STOP_FILE:
+# `.git/autopilot/STOP` in a plain clone, backlog #0-236); the working tree is not clean; the product's configuration
 # (.factory/autopilot.json, backlog #0-344) on the base commit is missing or invalid; the current branch is not the
 # configured base branch (main here) or cannot fast-forward to its origin; an open issue carries the configured stop
 # label (`autopilot-stop` here), or no issue, open or closed, ever did (backlog #0-330: the token may not see them); gh's
@@ -19,7 +20,7 @@
 # .claude/settings.autopilot.json and .claude/settings.json (backlog #0-194, ADR-0052); its BASH_DEFAULT_TIMEOUT_MS or
 # BASH_MAX_TIMEOUT_MS is below 30 minutes (the test gate's answer, backlog #0-250).
 # Taking the lock, it removes the isolation probe's records of earlier runs (backlog #0-252).
-# The breaker and the audit trigger create .ai/STOP, so the owner has to clear them on purpose.
+# The breaker and the audit trigger create the stop switch, so the owner has to clear them on purpose.
 # ============================================================
 set -uo pipefail
 . "$(dirname "$0")/_common.sh"
@@ -36,7 +37,7 @@ plugin_hooks_live 120 && hooks_live=true
 # Fixed (backlog #0-194, ADR-0052): the three limits had defaults equal to the values settings.autopilot.json sets, so
 # a session started without that file ran with the same numbers and nothing showed it. They come from its `env` only
 # now; a limit that is not a number refuses, and the check it bounds is skipped rather than run against nothing (a
-# breaker compared with an empty limit would trip and write .ai/STOP). The lock's age keeps its default: it is not a
+# breaker compared with an empty limit would trip and write the stop switch). The lock's age keeps its default: it is not a
 # setting of the session.
 MAX_BLOCKED=${FACTORY_MAX_BLOCKED:-}
 AUDIT_EVERY=${FACTORY_AUDIT_EVERY:-}
@@ -110,7 +111,7 @@ fi
 today=$(date -u +%F)
 run_id=$(date -u +%Y%m%d-%H%M%S)
 
-[ -f .ai/STOP ] && add "STOP file present: $(head -c 300 .ai/STOP | tr '\n' ' ')"
+[ -f "$STOP_FILE" ] && add "STOP file present ($STOP_FILE): $(head -c 300 "$STOP_FILE" | tr '\n' ' ')"
 # Personal allow rules would merge into the dontAsk session and widen what agents may run.
 [ -f .claude/settings.local.json ] && add ".claude/settings.local.json exists: its allow rules would apply to the autopilot; move it out of the workspace (it is personal, see docs/ai-factory.md)"
 
@@ -247,6 +248,13 @@ fi
 # the session's marker of settings.autopilot.json is FACTORY_SESSION, which the guards of its own read.
 [ "${FACTORY_SESSION:-}" = autopilot ] \
     || add "FACTORY_SESSION is not autopilot: start the session with claude --settings .claude/settings.autopilot.json (backlog #0-346)"
+# The run's state is in git's directory (backlog #0-236), which only the product's protected entry `.git/` keeps the
+# agents' shell and file tools out of (hooks/_lib.sh's git_path_unsafe, the protected-path guards and the denies
+# autopilot-settings writes from it): a session whose entries lack it would leave the lock open to them.
+case ":${FACTORY_PROTECTED_ENTRIES:-}:" in
+    *:.git/:*) ;;
+    *) add "the session's protected entries (env.FACTORY_PROTECTED_ENTRIES) do not hold .git/, where the run's state is: add it to the product's protected paths and write the settings with plugins/autopilot/bin/autopilot-settings (backlog #0-236)" ;;
+esac
 [ "$hooks_live" = true ] \
     || add "the plugin's hooks are not live in this session (no factory-ops hook let this preflight through): the session that installs the plugin may run without them; start a new session (backlog #0-346)"
 
@@ -316,14 +324,14 @@ shipped=$(jq -r '.shippedSinceAudit' "$STATE_FILE")
 { is_int "$blocked" && is_int "$shipped"; } || { add "state file unreadable"; blocked=99; shipped=0; }
 if is_int "$MAX_BLOCKED" && [ "$blocked" -ge "$MAX_BLOCKED" ]; then
     add "circuit breaker: $blocked items BLOCKED in a row"
-    [ -f .ai/STOP ] || printf 'circuit breaker: %s items BLOCKED in a row (%s). Resolve them, then delete this file and run scripts/factory-admin/state-reset.sh blocked.\n' "$blocked" "$today" > .ai/STOP
+    [ -f "$STOP_FILE" ] || printf 'circuit breaker: %s items BLOCKED in a row (%s). Resolve them, then delete this file and run scripts/factory-admin/state-reset.sh blocked.\n' "$blocked" "$today" > "$STOP_FILE"
 fi
 if is_int "$AUDIT_EVERY" && [ "$shipped" -ge "$AUDIT_EVERY" ]; then
     add "audit due: $shipped items shipped since the last audit"
-    [ -f .ai/STOP ] || printf 'audit due: %s items shipped since the last audit (%s). Run /autopilot:audit <since> <date>, decide, run /autopilot:apply-audit, then delete this file.\n' "$shipped" "$today" > .ai/STOP
+    [ -f "$STOP_FILE" ] || printf 'audit due: %s items shipped since the last audit (%s). Run /autopilot:audit <since> <date>, decide, run /autopilot:apply-audit, then delete this file.\n' "$shipped" "$today" > "$STOP_FILE"
 fi
 
-lock="$RUNS_DIR/LOCK"
+lock="$STATE_DIR/LOCK"
 if [ -f "$lock" ]; then
     age_h=$(( ( $(date +%s) - $(stat -c %Y "$lock" 2>/dev/null || stat -f %m "$lock") ) / 3600 ))
     if [ "$age_h" -lt "$LOCK_HOURS" ]; then add "another run holds the lock: $(cat "$lock")"; fi
@@ -345,7 +353,7 @@ fi
 
 ok=true
 [ "${#reasons[@]}" -eq 0 ] || ok=false
-# Fixed (backlog #0-252, review round 1, sec-3c8e): the isolation check trusts the record .ai/runs/isolation/<run id>
+# Fixed (backlog #0-252, review round 1, sec-3c8e): the isolation check trusts the record isolation/<run id> (in the state directory)
 # that isolation-probe.sh makes, first one wins, and a run id is a time anyone can predict. A record made before this run
 # (by code of an earlier item's gate under the build, which no shell guard sees, #0-116) would win over the real probe. No
 # other run is alive once the lock is taken, so every record goes before it is: whatever is there then is this run's
@@ -353,8 +361,8 @@ ok=true
 # only a record newer than the lock.
 if [ "$ok" = true ]; then
     if [ -z "$base_sha" ]; then ok=false; reasons+=("could not resolve the base commit")
-    elif ! rm -rf "$RUNS_DIR/isolation" || [ -e "$RUNS_DIR/isolation" ] || [ -L "$RUNS_DIR/isolation" ]; then
-        ok=false; reasons+=("cannot clear $RUNS_DIR/isolation, the isolation probe's records, before the run (backlog #0-252)")
+    elif ! rm -rf "$STATE_DIR/isolation" || [ -e "$STATE_DIR/isolation" ] || [ -L "$STATE_DIR/isolation" ]; then
+        ok=false; reasons+=("cannot clear $STATE_DIR/isolation, the isolation probe's records, before the run (backlog #0-252)")
     else echo "$run_id $base_sha" > "$lock"; fi
 fi
 
