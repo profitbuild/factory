@@ -79,7 +79,7 @@ Backlog: #<item> — <title>. Autopilot run <runId>. Mode: <ship | shadow | risk
 Rounds: <n>. Tests: <PASS, modules, the totals of the last gate's artifact (`tests`/`failures`/`skipped`, read from `record.tests[].artifact`); the log and artifact paths are local-only>.
 Scope: <`scope.category`> — Touches <`scope.touches`> · plan <`scope.plan`> · diff <`scope.actual`>
 <· outside the plan: `scope.outsidePlan`, if any>. A measurement for the audit, not a verdict.
-Picked: <`source` from the record: queue row N | follow-up of #P | High bug (before the queue) | priority | manual>.
+Picked: <`source` from the record: queue row N | follow-up of #P | High bug (before the queue) | priority | manual | resumed>.
 Implementer: <`implementer`>. Rules planned: <`plannedRules`, ids>. Self-check: <`selfCheck` files, or "not needed">.
 
 <details><summary>Verdicts (JSON, one per reviewer and round)</summary>
@@ -143,6 +143,12 @@ once this PR is merged too, the autopilot takes them before the next queue row."
   optionally `human:introduced-<stage>` (`ready`, `queue`, `pick`, `plan`, `implement`, `review`, `settle`, `acceptance`,
   `ship`): where it started. The pipeline audit attributes cases itself; the label confirms or corrects it.
 ```
+
+**The `Scope:` line** (backlog #0-226, #0-228) is in every description, a BLOCKED draft's too: `scope.category` copied
+letter for letter right after `Scope: ` (`not-measured`, never "not measured"), as the audit reads that word and counts
+any other as unreadable. An empty prediction is `none`, and so is the diff when no test gate passed. When `record.resumed` is set, the plan is `skipped (resumed)`:
+no architect ran, which is not a plan that predicted nothing; and with a `touchesUnread`, Touches is
+`unread (<touchesUnread>)`.
 
 Then the attribution footer your session's instructions ask for, if any.
 

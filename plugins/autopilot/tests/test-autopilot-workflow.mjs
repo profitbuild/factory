@@ -135,7 +135,8 @@ const DEFAULTS = {
   // resume-item.sh <base> <branch> answers the branch it switched to and its item (backlog #0-215).
   'ops:resume-item.sh': ({ prompt }) => {
     const m = prompt.match(/resume-item\.sh '[0-9a-f]{40}' '([a-z]+\/(0-\d+)-[^']+)'/)
-    return m ? { ok: true, branch: m[1], item: m[2], head: SHA('d') } : { ok: false, reasons: ['usage'] }
+    return m ? { ok: true, branch: m[1], item: m[2], head: SHA('d'), modules: ['incident-service'], touchesUnread: null, risk: 'low', complexity: 'low', autopilot: 'ready' }
+      : { ok: false, reasons: ['usage'] }
   },
 }
 const approve = (dimension, extra = {}) => ({ dimension, verdict: 'APPROVE', blocking: [], nonBlocking: [], resolved: [],
@@ -192,6 +193,99 @@ test('scopeOf: every category of the three predictions', async () => {
   assert.deepEqual(s.touches, ['a', 'b'], 'sorted, without repeats')
   assert.equal(s.plan, null, 'an empty prediction is no prediction')
   assert.deepEqual(s.outsideTouches, ['c'])
+})
+
+test('scope: audit-data.sh knows every category scopeOf gives (#0-228)', () => {
+  // A category the reader does not know is `scope:unreadable`, a case of its own: the two lists must be one.
+  const body = SRC.slice(SRC.indexOf('function scopeOf('), SRC.indexOf('function valid('))
+  const given = [...new Set([...body.matchAll(/'([a-z]+(?:-[a-z]+)*)'/g)].map((m) => m[1]))].sort()
+  const reader = readFileSync(join(dirname(FILE), '../scripts/audit-data.sh'), 'utf8')
+  const list = reader.match(/def scope_categories: \[([^\]]*)\]/)?.[1] ?? ''
+  assert.ok(given.length >= 10, `the scan found ${given.length} categories: it no longer reads scopeOf`)
+  assert.deepEqual([...list.matchAll(/"([a-z-]+)"/g)].map((m) => m[1]).sort(), given)
+})
+
+// The record a shipper was given, in either mode: the first JSON object after its label.
+const recordOf = (calls) => {
+  const line = calls.findLast((c) => c.key === 'shipper').prompt.split('\n').find((l) => /^Review record/.test(l))
+  return JSON.parse(line.slice(line.indexOf('{')))
+}
+const RESUME = { branch: 'fix/0-1-an-item', item: '#0-1' }
+const resumedWith = (fields) => ({ 'ops:resume-item.sh': { ok: true, branch: RESUME.branch, item: '0-1', head: SHA('d'), ...fields } })
+
+test("scope: a resumed run is measured against the item's Touches, and says the plan was skipped (#0-226)", async () => {
+  const within = await run({ args: RESUME, answers: resumedWith({ modules: ['incident-service'], touchesUnread: null }) })
+  assert.equal(within.outcome.outcome, 'SHIPPED'); assert.equal(within.outcome.scope.category, 'within-touches')
+  const record = recordOf(within.calls)
+  assert.deepEqual(record.scope.touches, ['incident-service']); assert.equal(record.scope.plan, null)
+  assert.deepEqual(record.resumed, { plan: 'skipped', touchesUnread: null })
+  assert.equal(record.source, 'resumed'); assert.equal(within.outcome.picked, 'resumed')
+  const beyond = await run({ args: RESUME, answers: resumedWith({ modules: ['oncall-service'], touchesUnread: null }) })
+  assert.equal(beyond.outcome.scope.category, 'diff-outside-touches')
+  assert.deepEqual(beyond.outcome.scope.outsideTouches, ['incident-service'])
+})
+
+test('scope: a resume whose Touches cannot be read goes on, not measured, with the reason (#0-226)', async () => {
+  const why = 'unknown module "x" in Touches'
+  const unread = await run({ args: RESUME, answers: resumedWith({ modules: null, touchesUnread: why }) })
+  assert.equal(unread.outcome.outcome, 'SHIPPED'); assert.equal(unread.outcome.scope.category, 'not-measured')
+  assert.equal(recordOf(unread.calls).resumed.touchesUnread, why)
+  // An answer without the two fields is not a reason to stop either: scope is a measurement, never a gate.
+  const bare = await run({ args: RESUME, answers: resumedWith({}) })
+  assert.equal(bare.outcome.outcome, 'SHIPPED'); assert.equal(bare.outcome.scope.category, 'not-measured')
+  assert.match(recordOf(bare.calls).resumed.touchesUnread, /no modules/)
+})
+
+test("resume: risk and complexity are low only when the base commit's backlog says so too (#0-226)", async () => {
+  // As on a fresh run: the picker's copy alone (low, in DEFAULTS) opened the way to an auto-merge and to the light implementer.
+  const args = { ...RESUME, shadow: false }
+  const facts = { modules: ['incident-service'], touchesUnread: null, risk: 'low', complexity: 'low', autopilot: 'ready' }
+  const low = await run({ args, answers: resumedWith(facts) })
+  assert.equal(low.outcome.mode, 'auto-merge'); assert.equal(recordOf(low.calls).implementer, 'implementer-light')
+  for (const [label, fields] of Object.entries({ high: { risk: 'high', complexity: 'high' }, unreadable: { risk: null, complexity: null },
+    'not answered': { risk: undefined, complexity: undefined } })) {
+    const { outcome, calls } = await run({ args, answers: resumedWith({ ...facts, ...fields }) })
+    assert.equal(outcome.outcome, 'SHIPPED', label); assert.equal(outcome.mode, 'risk-high', label)
+    assert.match(calls.find((c) => c.key === 'shipper').prompt, /risk-high: true\. merge: false\./, label)
+    assert.equal(recordOf(calls).implementer, 'implementer', label)
+  }
+  // An item the owner did not set ready there is never merged by the autopilot, whatever the picker let through.
+  for (const autopilot of ['human-only', '', null, undefined]) {
+    const { outcome } = await run({ args, answers: resumedWith({ ...facts, autopilot }) })
+    assert.equal(outcome.outcome, 'SHIPPED', String(autopilot)); assert.equal(outcome.mode, 'risk-high', String(autopilot))
+  }
+  // The picker's own "high" still counts.
+  const picker = await run({ args, answers: { ...resumedWith(facts), picker: { ...DEFAULTS.picker, risk: 'high' } } })
+  assert.equal(picker.outcome.mode, 'risk-high')
+})
+
+test('scope: a BLOCKED run records a category, the measured one once a test gate passed (#0-228)', async () => {
+  const early = await run({ answers: { architect: { blocked: true, reason: 'ambiguous' } } })
+  assert.equal(early.outcome.outcome, 'BLOCKED')
+  assert.equal(recordOf(early.calls).scope.category, 'not-measured')
+  assert.equal(recordOf(early.calls).resumed, null, 'a fresh run is no resume')
+  // What was predicted by then is in it: "Touches none" would be false (the independent review of #0-228).
+  assert.deepEqual(recordOf(early.calls).scope.touches, DEFAULTS['ops:next-item.sh'].modules)
+  const planned = await run({ answers: { architect: { ...DEFAULTS.architect, modules: ['shared'] }, 'implementer-light': { blocked: true, reason: 'x' }, implementer: { blocked: true, reason: 'x' } } })
+  assert.equal(planned.outcome.outcome, 'BLOCKED')
+  assert.equal(recordOf(planned.calls).scope.category, 'not-measured'); assert.deepEqual(recordOf(planned.calls).scope.plan, ['shared'])
+  const atGate = await run({ args: RESUME, answers: { ...resumedWith({ modules: ['oncall-service'], touchesUnread: null }),
+    'ops:changed-paths.sh': { ...DEFAULTS['ops:changed-paths.sh'], needsHuman: true, protectedTouched: ['.claude/settings.json'] } } })
+  assert.equal(atGate.outcome.outcome, 'BLOCKED'); assert.deepEqual(recordOf(atGate.calls).scope.touches, ['oncall-service'])
+  const human = { 'review-security': approve('security', { verdict: 'NEEDS_HUMAN' }) }
+  const late = await run({ answers: human })
+  assert.equal(late.outcome.outcome, 'BLOCKED')
+  assert.equal(recordOf(late.calls).scope.category, 'consistent')
+  const resumed = await run({ args: RESUME, answers: { ...human, ...resumedWith({ modules: ['oncall-service'], touchesUnread: null }) } })
+  assert.equal(recordOf(resumed.calls).scope.category, 'diff-outside-touches')
+})
+
+test('scope: the areas of the last tested commit count, a fix after acceptance included (#0-228)', async () => {
+  const moved = movingBranch({ at: { [REVIEWED]: { areas: ['incident-service', 'docs'] } },
+    answers: { 'acceptance-reviewer': ({ n }) => (n === 1 ? { verdict: 'REJECT', criteria: [{ id: 'AC1', met: false }] } : DEFAULTS['acceptance-reviewer']) } })
+  const { outcome } = await run(moved)
+  assert.equal(outcome.outcome, 'SHIPPED'); assert.equal(outcome.scope.category, 'implementation-drift')
+  assert.deepEqual(outcome.scope.actual, ['docs', 'incident-service'])
 })
 
 test('valid: a verdict with every list, and blocking findings with id, ruleId and impact', async () => {
@@ -1338,6 +1432,13 @@ test('settle round: a test the panel accepts settles the claim, and the PR is no
   const gate = calls.find((c) => c.key === 'ops:run-tests.sh' && /'settle-0'/.test(c.prompt))
   assert.ok(gate, 'the round has a gate of its own'); assert.doesNotMatch(gate.prompt, /--clean/)
   assert.ok(!calls.some((c) => c.key === 'ops:run-tests.sh' && /'settle-1'/.test(c.prompt)), 'no fix-tests attempt in the round')
+})
+
+test('settle round: the scope is that of its commit, the one that ships (#0-228)', async () => {
+  const { claimId } = await helpers()
+  const { outcome } = await run({ answers: settling(claimId, { paths: { areas: ['incident-service', 'docs'] } }) })
+  assert.equal(outcome.outcome, 'SHIPPED'); assert.deepEqual(outcome.scope.actual, ['docs', 'incident-service'])
+  assert.equal(outcome.scope.category, 'implementation-drift')
 })
 
 test('settle round: AC6, a claim about the change\'s own behaviour, settled by a test (#0-415 AC6)', async () => {

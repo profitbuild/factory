@@ -209,6 +209,15 @@ jq -n --arg since "$since" --slurpfile prs "$prs_file" --slurpfile ready "$ready
       --argjson ownerIsAutopilot "$owner_is_autopilot" --slurpfile vouch "$vouch_file" \
       --argjson seeded "$seeded" --argjson seededClean "$seeded_clean" --argjson state "$state" --arg transcripts "$proj_dir" '
   def first_match($re): [match($re).captures[0].string] | first;
+  # Every category of scopeOf (backlog-autopilot.js); test-autopilot-workflow.mjs holds the two lists equal.
+  def scope_categories: ["consistent", "within-plan", "within-touches", "not-measured", "backlog-estimate-off", "plan-off",
+    "implementation-drift", "unclear-item", "diff-outside-plan", "diff-outside-touches"];
+  # The category of the "Scope:" line, null without one. Anything else on it is "unreadable", a signal of its own. Fixed
+  # (backlog #0-228): the first letters were taken as they stood, so "not measured." was the category "not", and "not
+  # recorded." the same: false cases (PR #581, PR #753).
+  # The first such line that names a category counts: the summary comes before the record and may hold one in prose.
+  def scope_of: [match("(?m)^Scope:[ \\t]*`?([a-z-]*)"; "g").captures[0].string]
+    | if length == 0 then null else (map(select(IN(scope_categories[]))) | first) // "unreadable" end;
   def item_of: (.headRefName // "") | first_match("/(0-[0-9]+)-");
   # When a run started, from the record of its PR ("Autopilot run <runId>", ship-record; the run id is the UTC time of preflight.sh,
   # %Y%m%d-%H%M%S), as an ISO time that compares with mergedAt as a string.
@@ -259,7 +268,7 @@ jq -n --arg since "$since" --slurpfile prs "$prs_file" --slurpfile ready "$ready
       | {pr: .number, url, item: (item_of), branch: .headRefName, draft: .isDraft,
          merged: (.mergedAt != null), labels: $labels, verifiedLabels, unverifiedLabels,
          rounds: ($body | first_match("(?m)^Rounds: ([0-9]+)") | if . == null then null else tonumber end),
-         scope: ($body | first_match("(?m)^Scope: ([a-z-]+)")),
+         scope: ($body | scope_of),
          acceptance: ($body | first_match("\"item\"\\s*:\\s*\"#0-[0-9]+\"[\\s\\S]*?\"verdict\"\\s*:\\s*\"([A-Z_]+)\"")),
          runStart: ($body | run_start)}
       | . + {signals: [
