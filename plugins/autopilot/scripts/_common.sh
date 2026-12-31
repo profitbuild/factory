@@ -127,6 +127,66 @@ claude_md_outside_blocks_differ() {
         || [ "$(git show "$a:CLAUDE.md" 2>/dev/null | _cm_markers)" != "$(git show "$b:CLAUDE.md" 2>/dev/null | _cm_markers)" ]
 }
 
+# The pinned Claude Code (backlog #0-249, ADR-0065), read from the checkout's .devcontainer/claude-code.pin, never
+# sourced. 2.1.295 is the floor of the pin itself (the hooks' onFailure, backlog #0-162).
+MIN_CLAUDE_CODE=2.1.295
+PIN_FILE=.devcontainer/claude-code.pin
+# version_at_least <x.y.z> <x.y.z> — the first is the second or newer, field by field as numbers.
+version_at_least() {
+    local IFS=.
+    # shellcheck disable=SC2206
+    local a=($1) b=($2) i
+    for i in 0 1 2; do
+        [ "${a[i]}" -gt "${b[i]}" ] && return 0
+        [ "${a[i]}" -lt "${b[i]}" ] && return 1
+    done
+    return 0
+}
+# claude_version <binary> — the first line its --version prints, or nothing when it has not answered within
+# FACTORY_CLAUDE_VERSION_WAIT tenths of a second (default 100): a binary that hangs must refuse, not hang the
+# caller (review round 2 of #0-249). Bash only, as macOS has no timeout(1).
+claude_version() {
+    local out pid i
+    out=$(mktemp) || return 1
+    "$1" --version >"$out" 2>/dev/null &
+    pid=$!
+    for ((i = 0; i < ${FACTORY_CLAUDE_VERSION_WAIT:-100}; i++)); do
+        kill -0 "$pid" 2>/dev/null || break
+        sleep 0.1
+    done
+    if kill -0 "$pid" 2>/dev/null; then
+        kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null; rm -f "$out"; return 1
+    fi
+    wait "$pid" 2>/dev/null
+    head -1 "$out"; rm -f "$out"
+}
+# claude_code_on_pin <what to do on another version> — one reason per line, nothing when the Claude Code running this
+# session (CLAUDE_CODE_EXECPATH, else claude on PATH) is the version the pin names and the pin is readable and no lower
+# than MIN_CLAUDE_CODE. The preflight's check since #0-249, and plugin-live.sh's since backlog #0-365: the owner's
+# sessions that load the plugin (its reviews, its skills) run its hooks too, and a Claude Code that updated itself on
+# the host changes what they receive before the autopilot's measurements (the hooks, the agents' tools) cover it.
+claude_code_on_pin() {
+    local fix=$1 pinned="" bin out
+    if [ "$(grep -c '^CLAUDE_CODE_VERSION=' "$PIN_FILE" 2>/dev/null)" = 1 ]; then
+        pinned=$(sed -n 's/^CLAUDE_CODE_VERSION=//p' "$PIN_FILE")
+    fi
+    if ! [[ "$pinned" =~ ^[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}$ ]]; then
+        echo "cannot read the pinned Claude Code version: $PIN_FILE must have one CLAUDE_CODE_VERSION=x.y.z line (backlog #0-249)"
+        pinned=""
+    elif ! version_at_least "$pinned" "$MIN_CLAUDE_CODE"; then
+        echo "the pinned Claude Code $pinned ($PIN_FILE) is older than $MIN_CLAUDE_CODE: it ignores the hooks' onFailure, so a hook that cannot start would let the call through (backlog #0-162)"
+    fi
+    bin=${CLAUDE_CODE_EXECPATH:-$(command -v claude 2>/dev/null)}
+    out=$([ -n "$bin" ] && claude_version "$bin")
+    if [[ "$out" =~ ^([0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6})([^0-9.]|$) ]]; then
+        if [ -n "$pinned" ] && [ "${BASH_REMATCH[1]}" != "$pinned" ]; then
+            echo "Claude Code ${BASH_REMATCH[1]} is running, not the pinned $pinned ($PIN_FILE): $fix (backlog #0-249, #0-365)"
+        fi
+    else
+        echo "cannot read the version of Claude Code (${bin:-no claude on PATH}): it must be the pinned ${pinned:-version} (backlog #0-249)"
+    fi
+}
+
 # is_int <value> — true for a non-negative integer
 is_int() { case "$1" in ''|*[!0-9]*) return 1 ;; *) return 0 ;; esac; }
 

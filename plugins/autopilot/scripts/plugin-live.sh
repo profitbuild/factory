@@ -10,7 +10,14 @@
 # ============================================================
 set -uo pipefail
 . "$(dirname "$0")/_common.sh"
-if plugin_hooks_live 60; then jq -n '{live: true}'; exit 0; fi
+if plugin_hooks_live 60; then
+    # The pinned Claude Code too (backlog #0-365): the hooks are live, but a version the pin does not name gives them
+    # input the autopilot's measurements do not cover, and a spike run on it decides a design for a version the
+    # autopilot does not run. The owner starts the session with the pinned binary (the product's docs say where).
+    why=$(claude_code_on_pin "start this session with the pinned Claude Code, as the product's docs say")
+    if [ -n "$why" ]; then jq -n --arg r "$why" '{live: false, reason: $r}'; exit 1; fi
+    jq -n '{live: true}'; exit 0
+fi
 # The probe records only a Bash call that is exactly this script's path (review round 2 of #0-346: a call joined to
 # another command with && read as "not live" in a session whose hooks were live), so the reason names that first.
 jq -n '{live: false, reason: "the plugin'"'"'s hooks are not live in this session, or no hook saw this call: run plugins/autopilot/scripts/plugin-live.sh alone, as its own Bash call (not joined to another command, not by an absolute path); if it still says so, this session runs without the plugin'"'"'s hooks (the session that installs the plugin may be one, or one whose marketplace was declined): start a new session in this repository, and accept the marketplace named in plugins/.claude-plugin/marketplace.json if Claude Code asks"}'

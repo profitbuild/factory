@@ -1628,6 +1628,13 @@ else echo "::error::factory-ops-bash.sh recorded the hooks live without FACTORY_
 
 echo "plugin-probe.sh and plugin-live.sh: the plugin's hooks are live (review round 1)"
 PROBE="$HOOKS/plugin-probe.sh"; LIVE_SCRIPT="$HOOKS/../scripts/plugin-live.sh"
+# The pinned Claude Code plugin-live.sh holds the session to (backlog #0-365): a pin file in the made-up product and a
+# claude stub that prints its version, named by CLAUDE_CODE_EXECPATH as Claude Code names its own binary (these tests
+# run inside a session whose own binary must not reach them).
+mkdir -p "$WORK/repo/.devcontainer" "$WORK/cc"
+printf '# a comment\nCLAUDE_CODE_VERSION=2.1.310\n' > "$WORK/repo/.devcontainer/claude-code.pin"
+printf '#!/bin/sh\nprintf "%%s\\n" "${CC_STUB_VERSION-2.1.310} (Claude Code)"\n' > "$WORK/cc/claude" && chmod +x "$WORK/cc/claude"
+export CLAUDE_CODE_EXECPATH="$WORK/cc/claude"
 rm -f "$WORK/repo/.git/autopilot/plugin-hooks-live"
 expect 0 "the probe lets any other command through, untouched" "${OWNER[@]}" "$PROBE" -- "$(bash_call 'git status')"
 if [ ! -e "$WORK/repo/.git/autopilot/plugin-hooks-live" ]; then echo "  ok: ... and records nothing"
@@ -1668,6 +1675,18 @@ live_out=$(cd "$WORK/repo" && plugins/autopilot/scripts/plugin-live.sh); live_rc
 if [ "$live_rc" -eq 1 ]; then echo "  ok: ... is not this session's proof (#0-353)"; else echo "::error::another session's probe read as live here"; failures=$((failures+1)); fi
 expect 2 "a probe whose session id holds a character outside [A-Za-z0-9-]" "${OWNER[@]}" "$PROBE" -- "$(bash_call 'plugins/autopilot/scripts/plugin-live.sh' | sed 's/test-session-1/test_session 1/')"
 expect 2 "a probe whose input names no session"        "${OWNER[@]}" "$PROBE" -- '{"tool_name":"Bash","tool_input":{"command":"plugins/autopilot/scripts/plugin-live.sh"}}'
+# Backlog #0-365: live hooks on a Claude Code other than the pin's are not live for the factory's sessions, and say why.
+expect 0 "the probe, then another version"             "${OWNER[@]}" "$PROBE" -- "$(bash_call 'plugins/autopilot/scripts/plugin-live.sh')"
+live_out=$(cd "$WORK/repo" && CC_STUB_VERSION=2.1.358 plugins/autopilot/scripts/plugin-live.sh); live_rc=$?
+if [ "$live_rc" -eq 1 ] && jq -e '.live == false and (.reason | contains("Claude Code 2.1.358 is running, not the pinned 2.1.310") and contains("start this session with the pinned Claude Code"))' <<<"$live_out" >/dev/null; then echo "  ok: live hooks on another Claude Code: not live, naming both versions (#0-365)"
+else echo "::error::plugin-live.sh on another version: $live_rc $live_out"; failures=$((failures+1)); fi
+mv "$WORK/repo/.devcontainer/claude-code.pin" "$WORK/pin.bak"
+expect 0 "the probe, then no pin"                       "${OWNER[@]}" "$PROBE" -- "$(bash_call 'plugins/autopilot/scripts/plugin-live.sh')"
+live_out=$(cd "$WORK/repo" && plugins/autopilot/scripts/plugin-live.sh); live_rc=$?
+if [ "$live_rc" -eq 1 ] && jq -e '.live == false and (.reason | contains("cannot read the pinned Claude Code version"))' <<<"$live_out" >/dev/null; then echo "  ok: live hooks and no readable pin: not live (#0-365)"
+else echo "::error::plugin-live.sh with no pin: $live_rc $live_out"; failures=$((failures+1)); fi
+mv "$WORK/pin.bak" "$WORK/repo/.devcontainer/claude-code.pin"
+unset CLAUDE_CODE_EXECPATH
 # Only what this block copied goes (the guard of factory scripts compares plugins/ with the base, untracked files too).
 (cd "$WORK/repo" && git clean -fdq -- plugins)
 
