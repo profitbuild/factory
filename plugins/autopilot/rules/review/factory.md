@@ -239,11 +239,12 @@ of 1 to 120 s (backlog #0-416), not `async`, a
   falls on the refusing side: a marker or an exemption out of its place, a block never closed, another case or
   spelling, a value cut at a separator inside it (a ` · ` in Touches hides a protected path after it, #0-406). A form
   it knowingly lets through is named in its description, with why that is safe and what else holds it, and is never
-  one that lets a protected path or an item that is not ready through (`check-factory-guards.sh` alone passes the
-  owner's own change on purpose); and each form it refuses has a case in its test, or the next edit loses it unseen.
-  Check: for each new or changed check or parser, its description against its code, and which of these forms gets past
-  it or has no case; either is a finding, with the input as its `impact`, and the fix adds that input to the test. How
-  a guard reads a command and its paths is FAC-S03's.
+  one that lets a protected path or an item that is not ready through (two kinds pass the owner's own on purpose:
+  `check-factory-guards.sh`, and the guards that return in the owner's session, FAC-A04 and FAC-S04); and each form it
+  refuses has a case in its test, or the next edit loses it unseen. Check: for each new or changed check or parser,
+  its description against its code, and which of these forms gets past it or has no case; either is a finding, with
+  the input as its `impact`, and the fix adds that input to the test. How a guard reads a command and its paths is
+  FAC-S03's.
 
 ## Other checks of these paths
 

@@ -480,13 +480,28 @@ for edit in '.profile += "\n"' '.modules[0] += "\n" | .sharedModules = []' '.are
         *) fail "the edit failed, so nothing was tested: $edit" ;;
     esac
 done
-# A comma makes one label two for gh, wherever it stands: after a NUL too, where `contains` of jq 1.6 does not look.
-for edit in '.labels.stop = "a,b"' '.labels.stop = "a\u0000,b"'; do
-    config_with "$edit"
-    if [ $? -eq 1 ] && grep -q 'labels names one that starts with human: or holds a comma' "$WORK/branch/why"; then
-        ok "the validator refuses a label with a comma: $edit"
-    else fail "a label with a comma is not refused as such: $edit: $(cat "$WORK/branch/why")"; fi
+# A label is no word of the owner's (human:) and no two names (a comma), and holds no control character, which could hide
+# either: bash drops a NUL, so "\u0000human:agree" was human:agree to the hook that keeps those labels from the shipper.
+# The validator says which, and the schema's pattern refuses the same names. That `contains` of jq 1.6 finds no comma
+# after a NUL shows only on jq 1.6 (the devcontainer's), not on CI's 1.7.
+schema_label=$(jq -er '.properties.labels.properties.shadow.pattern' "$SRC/plugins/autopilot/schemas/autopilot.schema.json") \
+    || { fail "the schema has no pattern for a label"; schema_label='.'; }
+if [ "$(jq '[.properties.labels.properties[].pattern] | unique | length' "$SRC/plugins/autopilot/schemas/autopilot.schema.json")" = 1 ]; then
+    ok "the schema holds every label to one pattern"; else fail "the schema's label patterns differ"; fi
+# label_refused <the label as JSON> <the reason's words>
+label_refused() {
+    config_with ".labels.shadow = $1"
+    if [ $? -ne 1 ] || ! grep -q "$2" "$WORK/branch/why"; then fail "the label $1 is not refused as such: $(cat "$WORK/branch/why")"
+    elif node -e 'process.exit(new RegExp(process.argv[1]).test(JSON.parse(process.argv[2])) ? 0 : 1)' -- "$schema_label" "$1"; then
+        fail "the schema accepts the label $1"
+    else ok "the validator and the schema refuse the label $1"; fi
+}
+for label in '"human:x"' '"Human:x"' '"a,b"' '"a\u0000,b"'; do label_refused "$label" 'labels names one that starts with human: or holds a comma'; done
+for label in '"\u0000human:agree"' '"hum\u0000an:agree"' '"x\r"' '"x\ty"' '"x\u007f"' '"x\u0085"' '"x\n"'; do
+    label_refused "$label" 'labels does not name exactly'
 done
+if config_with '.labels.shadow = "wymaga człowieka: tak"' && node -e 'process.exit(new RegExp(process.argv[1]).test(process.argv[2]) ? 0 : 1)' -- "$schema_label" "wymaga człowieka: tak"; then
+    ok "a label with spaces and other letters is accepted"; else fail "a plain label is refused: $(cat "$WORK/branch/why")"; fi
 with_config '.profile = "quarkus"' "a profile the plugin does not hold stops" "$green" "$(has "no profile for the configuration: no profile quarkus")"
 printf '#!/bin/sh\nexit 1\n' > "$WORK/bin/docker"
 expect "the profile's machine check: no Docker stops (spring-boot's preflight.sh)" "$green" "$(has "Docker is not reachable (Testcontainers tests need it)")"
