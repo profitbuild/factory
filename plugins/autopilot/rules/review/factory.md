@@ -221,8 +221,8 @@ of 1 to 120 s (backlog #0-416), not `async`, a
   its old path, a script's exemption and a sentence in an agent's definition among them. Check: the removed text beside
   the text that replaces it (behind a pointer, the text it points to), sentence by sentence, quoting both in a finding;
   a search of the tree for the old path and the old file name. A reviewer who sees only the changed files (a pull
-  request of `profitbuild/factory`) searches those and the product's pinned copy, and says in `unverified` that the rest
-  was not searched: `/autopilot:challenge` can search it all.
+  request of `profitbuild/factory`) searches those and the product's pinned copy, and writes one claim per old path in
+  `unverified`: "no other file of `profitbuild/factory` at <head> names `<old path>`".
 - **FAC-A09 A check is as tight as it says.** A check, or a parser that a gate decides on (whether an item may start,
   whether a path is protected), refuses what its own description says it refuses, and input it does not understand
   falls on the refusing side: a marker or an exemption out of its place, a block never closed, another case or
@@ -230,8 +230,7 @@ of 1 to 120 s (backlog #0-416), not `async`, a
   knowingly lets through is named in its description, and each form it refuses has a case in its test, or the next edit
   loses it unseen. Check: for each new or changed check or parser, its description against its code, and which of these
   forms gets past it or has no case; either is a finding, with the input as its `impact`, and the fix adds that input to
-  the test. How a guard reads a
-  command and its paths is FAC-S03's.
+  the test. How a guard reads a command and its paths is FAC-S03's.
 
 ## Other checks of these paths
 
