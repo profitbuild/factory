@@ -380,7 +380,7 @@ with_config '.labels.stop = 42 | .x = 1' "an invalid configuration stops, naming
 schema_domains=$(jq -er '.properties.verifierDomains.items.pattern' "$SRC/plugins/autopilot/schemas/autopilot.schema.json") \
     || { fail "the schema has no pattern for verifierDomains"; schema_domains='.'; }
 for entry in 'github.com/' 'github.com//' 'github.com//x' 'github.com/.' 'github.com/./x' 'github.com/../x' 'github.com/-/' \
-    'github.com' 'github.com/?q' 'github.com/a?q' '-x.com/a' $'github.com/\nosv.dev/a'; do
+    'github.com' 'github.com/?q' 'github.com/a?q' '-x.com/a' $'github.com/\nosv.dev/a' $'osv.dev/a\ngithub.com/'; do
     name=$(printf '%q' "$entry")
     with_config ".verifierDomains += [$(jq -n --arg e "$entry" '$e')]" "a verifier's entry with no path of its own stops: $name" \
         "$green" "$(has "verifierDomains is not a list of distinct host/path prefixes")"

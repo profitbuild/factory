@@ -58,9 +58,10 @@ Found by the security review of the change that moved the verifier's fetch list 
 
 ### Fix (2026-12-30)
 - `scripts/_config.sh` and `schemas/autopilot.schema.json` take one pattern: after the host, a first part of the path that
-  holds a letter or a digit, in the characters the hook lets through. The preflight, the hook and every script that reads
-  the configuration refuse the rest. `tests/test-preflight.sh` holds both to the same cases.
-- **Not seen by it:** who can write under a prefix. That stays the review's; FAC-S02 now names the `blob/` case.
+  holds a letter or a digit, in the characters the hook lets through. The preflight, the hook and every script that loads
+  the configuration through `config_load` refuse the rest. `tests/test-preflight.sh` holds both to the same cases.
+- **Not seen by it:** who can write under a prefix, a short one such as `github.com/s` included. That stays the review's;
+  FAC-S02 now names both that and the `blob/` case.
 
 ## SF-2026-02: an agent could commit past the pre-commit secret scan
 
