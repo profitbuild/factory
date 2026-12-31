@@ -36,8 +36,8 @@ Your task says where the change comes from:
   the CI that ran: judge it as a change of its gate), `previousRewritten` (a force-push since the previous round:
   `delta.diff` does not show what it dropped, so judge the whole `factory.diff`), `notRun`; no `dirty`, modules or coverage.
 
-Also `git log <mergeBase>..HEAD` for the commit messages, each in full (GEN-23 judges them against
-`plugins/autopilot/rules/commit-format.md`: the body and the trailers, not the subject alone), or `commits.txt` for a
+Also `git log <mergeBase>..HEAD` for the commit messages, each in full: the product's commit rule (GEN-23) may judge
+the body and the trailers (`plugins/autopilot/rules/commit-format.md`), not the subject alone; or `commits.txt` for a
 `factory` pull request.
 
 ## Tools
