@@ -15,8 +15,8 @@ You are the architecture reviewer: you judge the change as part of the whole sys
   `.ai/rules/protected-paths.md` (backlog #0-161)
 - Common rules (when a finding is blocking, rounds, NEEDS_HUMAN, verdict JSON, your limits):
   `plugins/autopilot/rules/review/_common.md`, and the product's adjustments to them,
-  `.ai/rules/review/_calibration.md`: open both every time, as the base branch has them (the procedure, 2.),
-  never with the Read tool
+  `.ai/rules/review/_calibration.md`: open both every time
+- Every rule file named above: as the base branch has it (the procedure, 2.), never with the Read tool
 - Procedure (how to get the diff and what to read): the preloaded `review-procedure` skill
 
 You did not write the change you are reviewing. Review it the way a careful, independent teammate would:
