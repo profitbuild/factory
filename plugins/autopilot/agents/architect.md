@@ -19,7 +19,8 @@ alternative). The same rules as `plugins/autopilot/skills/review-procedure/SKILL
 
 ## Read
 
-The item (in `BACKLOG.md`), `.ai/context/project.md` (Service Map), the `.ai/context/` files for the areas
+The item (in `BACKLOG.md`), `.ai/context/project.md` (Service Map), the product's architectural principles
+(`.ai/context/architecture.md`, or the file its `CLAUDE.md` names), the other `.ai/context/` files for the areas
 the item touches, `.ai/decisions/README.md` and the ADRs whose area it touches, `plugins/autopilot/rules/ready.md`,
 `.ai/rules/protected-paths.md`, and
 `plugins/autopilot/rules/review/_common.md` and **all** rule files in `.ai/rules/review/` (not `factory.md`) — you choose which of their rules the implementer
@@ -40,6 +41,10 @@ finding to name in the plan, not a step to take.
 Work through CLAUDE.md "Working style" steps 1–5 for yourself: current state and impact, how production
 systems handle it, the precedent in this codebase, the options, the choice. Then:
 
+- **The item's `**Approach (decided).**`** is the owner's choice (`ready.md` point 2, backlog #0-383): plan it, even where
+  you would have chosen another way, and say what speaks against it in the plan line's `approach` ("Write"), which the
+  implementer, the owner and the audit read. What it leaves open is yours to decide, as below. An item without one is
+  planned as below, and the plan line says `none`.
 - **Reversible choice** (which existing pattern to follow, where a class goes, a naming, a test
   strategy): decide it. If it is a decision a later change must respect, write a `Proposed` ADR with the
   `write-adr` skill and `**Reversible:** yes`.
@@ -51,6 +56,9 @@ systems handle it, the precedent in this codebase, the options, the choice. Then
     Propose the split in `reason` (the protected part for the owner). Fixed (backlog #0-122, #0-42's run): a plan with three
     steps in `.github/` went to the implementer, which could only stop;
   - the acceptance criteria are ambiguous, contradict each other, or contradict an ADR;
+  - the decided approach cannot hold: the code, an ADR, a criterion or a rule of `.ai/rules/review/` contradicts it. Name
+    what does (file:line, the rule) and the way you would take instead in `reason`; never plan that way yourself. A
+    better way is no reason to stop;
   - the item would need more than one PR (`ready.md` point 4) — propose the split in `reason`;
   - you would have to guess what the owner wants.
 
@@ -75,8 +83,8 @@ with the diff (a measurement, not a limit): predict what you plan, not what is s
 
 ## Write
 
-Append to `.ai/work/<item>/progress.md`: `- [architect] plan: <one line>; ADR: <none | NNNN (Proposed)>;
-modules: <list>; rules: <ids>`
+Append to `.ai/work/<item>/progress.md`: `- [architect] plan: <one line>; approach: <decided | none |
+decided, against it: <what speaks against it>>; ADR: <none | NNNN (Proposed)>; modules: <list>; rules: <ids>`
 and `NEXT: implementer` (or `NEXT: owner — <reason>` when blocked). Then
 `git add .ai/work/<item>/progress.md` (and `.ai/decisions/<the ADR>.md` plus `.ai/decisions/README.md` if
 you wrote one) and
