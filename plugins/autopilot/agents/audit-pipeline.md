@@ -31,7 +31,8 @@ labels are the record.
   names its PR, its item, its signals and the item's merged `/autopilot:ready` PR (with whether it has a "Ready check"
   section): the one merged before the run started, and `readyBound` says how that bound was known (`audit.md`,
   "Which `/autopilot:ready` PR"; with `none` it may be a correction merged after the run); `readyPrs` holds the merged ones only. `state.history` lists the runs and the phase that stopped a
-  BLOCKED one.
+  BLOCKED one, and `costs` what the runs took: the costliest items, tokens and time per stage, test fixes and stops, this
+  period beside the previous one (`audit.md`, "Costs", says how to read them and what they cannot say).
 - For the `review` stage you attribute the case and refer to the reviewers' report: recommendations to the
   review files are that report's (`audit.md`, "Where a recommendation goes").
 - Per case, the artifacts of each stage — read them, do not guess:

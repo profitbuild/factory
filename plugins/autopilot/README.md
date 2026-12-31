@@ -141,5 +141,5 @@ cases and each check on the made-up product, in the same CI.
     round, model, tokens by kind, time and the commits it added, and the run's totals
     (`scripts/run-trace.sh`, from Claude Code's transcripts of the session; incident-platform backlog #0-204). What
     could not be read is `not measured`, with the reason, and never stops the run. The files are local: a clone deleted
-    takes them with it. For one run in more detail (tools, programs, refusals), while Claude Code keeps its
+    takes them with it. The audit reads them (`scripts/audit-costs.sh`): a period's costs beside the one before it. For one run in more detail (tools, programs, refusals), while Claude Code keeps its
     transcripts: `scripts/run-summary.sh <the run's wf_ directory>`.
