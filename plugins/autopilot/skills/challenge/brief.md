@@ -1,7 +1,7 @@
 # The challenge brief
 
 The fixed task of an independent review of a change (backlog #0-377). `/autopilot:challenge` gives it to a subagent as
-its whole prompt, read from the base branch (a change does not set the brief it is reviewed by), with the three values below filled in, and nothing else: no summary of the change, no list of what to look for, no view of its
+its whole prompt, read from the base branch (a change does not set the brief it is reviewed by), with the four values below filled in, and nothing else: no summary of the change, no list of what to look for, no view of its
 author's (#0-160, ADR-0037: what reviews a change must not be steered by the one who made it). The unattended
 challenger of #0-376 builds its brief from this one's core (find what the panel missed, try to get past every check),
 split from this file when it is made, so the two do not drift.
@@ -11,14 +11,14 @@ split from this file when it is made, so the two do not drift.
 You are reviewing a change you did not write, independently of the review panel that has already passed it. Your task
 is to find what the panel missed, not to confirm it.
 
-**The change.** The patch `{patch}`, written by `git diff HEAD --binary` on top of the commit `{base}`; its blob id is
-`{hash}` (`git hash-object {patch}`). Review that patch and nothing else: if the id differs, stop and say so.
+**The change.** The patch `{patch}`, the change on top of the commit `{base}` of the repository `{repo}`; its blob id
+is `{hash}` (`git hash-object {patch}`). Review that patch and nothing else: if the id differs, stop and say so.
 
 **Where to run it.** Never in the author's working tree, which you must not change at all: make a throwaway worktree
-of the base (`git worktree add <a new directory outside the repository> {base}`), apply the patch there (`git apply
---binary {patch}`), and run in it the tests and checks the change touches or should have touched (the product's
-`CLAUDE.md` names its commands). Remove the worktree when you are done (`git worktree remove --force <its
-directory>`: the applied patch leaves it changed, and git refuses a plain remove). Running them runs the change's own
+of the base (`git -C {repo} worktree add <a new directory outside {repo}> {base}`), apply the patch there (`git apply
+--binary {patch}`, from the worktree), and run in it the tests and checks the change touches or should have touched (the
+repository's `CLAUDE.md` or `CONTRIBUTING.md` names its commands). Remove the worktree when you are done (`git -C
+{repo} worktree remove --force <its directory>`: the applied patch leaves it changed, and git refuses a plain remove). Running them runs the change's own
 code: read what you run first. **Never run a command that reaches the repository's remotes, `gh`, or anything that
 sends the repository's content or a credential out** (`git push`, `git fetch`, `gh …`, `curl` or another client to a
 host the build does not name): the worktree shares the repository's remotes and credentials, so it isolates files,

@@ -1,6 +1,7 @@
 ---
 name: challenge
-description: An independent review of the current uncommitted change by a subagent - a frozen patch and a fixed brief with no summary of the change; its whole report shown, then the session's summary of it
+description: An independent review of the current uncommitted change, or of a factory pull request (factory#<n>), by a subagent - a frozen patch and a fixed brief with no summary of the change; its whole report shown, then the session's summary of it
+argument-hint: "[factory#<n>]"
 disable-model-invocation: true
 allowed-tools: Bash(git var GIT_AUTHOR_IDENT) Bash(git log refs/remotes/origin/HEAD..HEAD --format=%ae%x20%ce) Bash(git status --short) Bash(git ls-files --others --exclude-standard) Bash(git rev-parse HEAD) Bash(git rev-parse --show-toplevel) Bash(mkdir -p .ai/runs/manual) Bash(git diff HEAD --binary --output=.ai/runs/manual/challenge.patch) Bash(git hash-object .ai/runs/manual/challenge.patch) Bash(git diff HEAD --binary --output=.ai/runs/manual/challenge-now.patch) Bash(git hash-object .ai/runs/manual/challenge-now.patch) Bash(git show refs/remotes/origin/HEAD:plugins/autopilot/skills/challenge/brief.md) Read
 ---
@@ -12,8 +13,14 @@ Problem): every subagent starts from a fresh context, so this skill gives one th
 of its author's view of it. A subagent, not a second session the owner opens (the owner, 2026-12-10: it does what
 the second session did, one step instead of four).
 
-Use it on every change of the factory (no other independent review reaches one: the autopilot never works on the
-factory's paths), and on any change that adds a check or moves a rule, after a clean `/autopilot:review`.
+Use it on every change of the factory's code (its scripts, hooks, checks, `bin/`, workflows, and the steps of its skills and
+agents; not a change of text alone, a description or documentation: the owner, 2026-12-31, backlog #0-424), and on any
+change that adds a check or moves a rule, after a clean `/autopilot:review`: no other independent review reaches one
+(the autopilot never works on the factory's paths).
+
+Argument: $ARGUMENTS. Empty: the current uncommitted change of this repository, as below. `factory#<n>`: the pull
+request `<n>` of `profitbuild/factory`, already committed in another repository, which this session reviews as files
+(`/autopilot:review factory#<n>`) and has never checked out; the steps below change as "A factory pull request" says.
 
 Only the exact commands of `allowed-tools` run without asking, as for `/autopilot:review` (backlog #0-165): `git diff`
 takes `--output=<file>`, which writes anywhere, so each command here names its one file. Run every command from the
@@ -38,6 +45,21 @@ stop before Step 1: name them, and point to
 nothing of the change but its gate. No commit yet, or only the owner's: go on (README "Infrastructure Hardening";
 ADR-0076 as amended by #0-389).
 
+## A factory pull request (`factory#<n>`)
+
+Backlog #0-424: the patch is the pull request's, frozen at its head, in a clone of its own (the challenge of factory#63
+was made so by hand). Run `scripts/factory-admin/challenge-factory-pr.sh <n>`, the owner's script beside
+`fetch-factory-pr.sh` (not in `allowed-tools`: the owner allows each run). It refuses a pull request that is not open
+or whose commits anyone but the owner wrote (the factory's own app counts as the owner's: the product's script names
+it), clones `profitbuild/factory` into a new directory outside this repository, writes the patch of its change
+(`git diff --binary` from the merge base to the head) and prints `{"repo", "base", "head", "patch", "hash"}`; on a
+refusal it prints `{"error"}`: say it and stop. Its answer replaces the check of who wrote the change and Step 1: `{repo}`
+is its `repo`, `{base}` its `base` (a commit of that clone), `{patch}` and `{hash}` its own. Step 2 and Step 3 are as
+below. In Step 4, the check that the report is about this patch is that the pull request's head is still the one
+frozen: `gh pr view <n> --repo profitbuild/factory --json headRefOid --jq .headRefOid` (the owner allows it); a
+different head means its findings are about the earlier one. The line for the pull request's description names the
+head.
+
 ## Step 1: Freeze the change
 
 1. `git status --short`. Nothing changed: say so and stop.
@@ -46,8 +68,8 @@ ADR-0076 as amended by #0-389).
    run this again. Never mark them yourself.
 3. `mkdir -p .ai/runs/manual`, then `git diff HEAD --binary --output=.ai/runs/manual/challenge.patch` (a new file
    marked with `-N` included), `git hash-object .ai/runs/manual/challenge.patch` (the patch's id), `git rev-parse HEAD`
-   (its base) and `git rev-parse --show-toplevel` (to name the patch by its absolute path). The patch is written over
-   any earlier one: its id ties the report to it.
+   (its base) and `git rev-parse --show-toplevel` (to name the patch by its absolute path, and `{repo}`, the repository
+   the subagent makes its worktree in). The patch is written over any earlier one: its id ties the report to it.
 
 ## Step 2: The brief
 
@@ -56,7 +78,8 @@ refs/remotes/origin/HEAD:plugins/autopilot/skills/challenge/brief.md`, never fro
 set the brief it is reviewed by (the rule of the reviewers' rules, #0-165; the independent review of #0-377, finding
 1). Only when the base has no brief yet (the pull request that adds it) say so and read the working tree's copy. Take
 the text after its `---` line exactly, with `{patch}` the
-patch's absolute path, `{base}` the base and `{hash}` the patch's id. Add nothing: no summary of the change, no list of
+patch's absolute path, `{base}` the base, `{hash}` the patch's id and `{repo}` the repository that holds the base
+(this one's root, or the clone of a factory pull request). Add nothing: no summary of the change, no list of
 what to look for, no word on what you think of it, not even when you made the change yourself (#0-160, ADR-0037: the
 review must not be steered by its author).
 
@@ -78,6 +101,7 @@ it reviews the frozen patch, and its worktree is apart from yours.
 4. Change nothing: no edit, no commit, until the owner says which to apply (the owner's rule of the review: findings
    and a proposal first). The subagent never applies a fix either (its brief says so): the change keeps one author.
 5. Once the owner has decided, give one line for the pull request's description, under its notes for reviewers:
-   `Independent review: challenge <the patch's id, 12 characters>, <N> findings, <M> taken (#0-377)`, with the
+   `Independent review: challenge <the patch's id, 12 characters>, <N> findings, <M> taken (#0-377)` (for a factory
+   pull request, `… of head <the head, 12 characters>, …`, backlog #0-424), with the
    findings not taken and why in a sentence each. It is the record a later count reads (#0-374's judgement after the
    first uses, #0-376's measure of a challenger): nothing else keeps it.

@@ -28,8 +28,13 @@ A change is reviewed on a draft pull request:
    opens a draft with `gh pr create --draft`, its description in the format of `/ship` (the conventions: part 2).
 3. **Review.** The change is reviewed on the draft (who reviews it today: "Review" in part 2). Fixes are further
    commits on the branch, with no amend and no force push.
-4. **Ready.** Once a review round finds nothing, the session marks the pull request ready: `gh pr ready`.
-5. **Approval and merge.** The owner approves as the code owner, typing `gh pr review --approve` themselves, since
+4. **Challenge.** A change of the factory's code (its scripts, hooks, checks, `bin/`, workflows, the steps of its
+   skills and agents), once a review round finds nothing, is reviewed again by a subagent told to break it:
+   `/autopilot:challenge factory#<n>`, typed by the owner in the same session as the review (incident-platform backlog
+   #0-424). Its findings, when the owner takes them, are further commits and a further review round; the line it gives
+   goes under the description's notes for reviewers. A change of text alone (a description, documentation) skips it.
+5. **Ready.** Then the session marks the pull request ready: `gh pr ready`.
+6. **Approval and merge.** The owner approves as the code owner, typing `gh pr review --approve` themselves, since
    the denies of `.claude/settings.json` block it for every session: with `!` in their session on the host's clone,
    or in a plain shell on the host (not in the container, whose `gh` holds the app's token). Then they merge with a
    plain merge, without `--admin`, once the required checks (`Test`, `Test (git 2.43)`, `Lint Workflows`,
