@@ -51,11 +51,16 @@ trace() {
            tokens: (if $t == [] then "not measured" else {input: ($t | map(.input) | add), output: ($t | map(.output) | add),
                     cacheRead: ($t | map(.cacheRead) | add), cacheCreation: ($t | map(.cacheCreation) | add)} end)}' > "$traces/$run.json"
 }
+# The label is the workflow's own, so that a rename there fails here instead of counting no test fix.
+# shellcheck disable=SC2016 # the workflow's own `…${round}` text is meant, not an expansion
+fix_label=$(sed -n '/Mode: fix-tests\./,/label:/s/.*label: `\([^`]*\)`.*/\1/p' "$SRC/plugins/autopilot/workflows/backlog-autopilot.js")
+# shellcheck disable=SC2016 # as above
+fix_label=${fix_label/'${round}'/1}
 trace R-1 1000 "architect|architect|Plan||89|400" "implementer|implementer|Implement||189|500"
-trace R-2a 2000 "implementer|implementer|Implement||889|600" "implementer|fix tests r1|Implement|1|889|100" "review-general|general r1|Review|1|389|200" \
-    "review-security|security r1|Review|1|-|50" "implementer|fix r2|Review|2|389|100"
+trace R-2a 2000 "implementer|implementer|Implement||889|600" "implementer|$fix_label|Implement|1|889|100" "review-general|general r1|Review|1|389|200" \
+    "implementer|fix r2|Review|2|389|100"
 trace R-2b 3000 "review-general|general racc|Acceptance|acc|889|200"
-trace R-9 500 "architect|architect|Plan||889|300"
+trace R-9 500 "architect|architect|Plan||889|300" "review-security|security r1|Review|1|-|50"
 trace R-old 1 "architect|architect|Plan||99999|1"
 echo '{"run":"R-4","measured":false,"reason":"no transcripts of this run in its session"}' > "$traces/R-4.json"
 
@@ -72,10 +77,12 @@ expect_jq "the costliest items first, an item's runs added up, those of unknown 
     {item: \"0-1\", runs: 1, partial: false, outcome: \"shipped\", tokens: 500, wallMs: 1000, rounds: null, testFixes: 0}]"
 expect_jq "tokens by kind and time per stage" "$out" "$P.perStage.Implement == {calls: 3, callsWithoutTokens: 0,
     tokens: {input: 3, output: 1967, cacheRead: 300, cacheCreation: 30}, durationMs: 1200}"
-expect_jq "and per agent; a call without tokens is counted apart" "$out" "$P.perAgent | (.[\"autopilot:review-security\"]
-    == {calls: 1, callsWithoutTokens: 1, tokens: {input: 0, output: 0, cacheRead: 0, cacheCreation: 0}, durationMs: 50}) and (keys | length) == 4"
+expect_jq "and per agent" "$out" "$P.perAgent | (.[\"autopilot:implementer\"].calls == 4) and (keys | length) == 3"
+expect_jq "a call without tokens is counted apart, not as zero" "$out" ".previous.perAgent | (.[\"autopilot:review-security\"]
+    == {calls: 1, callsWithoutTokens: 1, tokens: {input: 0, output: 0, cacheRead: 0, cacheCreation: 0}, durationMs: 50})"
 expect_jq "rounds, test fixes and the stages of the stops" "$out" "$P | .rounds == {\"2\": 1} and .testFixes == 1 and .stops == {review: 1, plan: 1, \"not recorded\": 1}"
-expect_jq "the period before, of the same length: not a run from long before it" "$out" '.previous | .runs == 1 and .measured == 1 and .median.tokens == 1000 and .costliest[0].item == "0-9"'
+expect_jq "the period before, of the same length: not a run from long before it" "$out" '.previous | .runs == 1 and .measured == 1 and .costliest[0].item == "0-9"'
+expect_jq "a call without tokens makes its item partial, out of the median" "$out" '.previous | .costliest[0].partial == true and .costliest[0].tokens == 1000 and .median.tokens == "not measured"'
 
 echo "audit-costs.sh: what is not known is not zero"
 rm "$traces/R-2b.json"
@@ -95,6 +102,12 @@ calls=(); for i in $(seq 40); do calls+=("review-general|general r$i with a long
 trace L-1 1000 "${calls[@]}"
 for i in $(seq 2 200); do sed "s/\"L-1\"/\"L-$i\"/" "$traces/L-1.json" > "$traces/L-$i.json"; done
 expect_jq "every one is counted" "$($COSTS "$since")" "$P | .measured == 200 and .rounds == {\"40\": 200} and .perStage.Review.calls == 8000"
+expect_jq "a full history that begins after a period does cut it" "$($COSTS "$since")" '.period.historyCut == true and .previous.historyCut == true'
+jq '.history |= .[1:]' .git/autopilot/state.json > short.json && cp .git/autopilot/state.json full.json && mv short.json .git/autopilot/state.json
+expect_jq "a history of 199 runs lost none, wherever it begins" "$($COSTS "$since")" '.period.runs == 199 and .period.historyCut == false'
+mv full.json .git/autopilot/state.json
+jq --arg t "$(day 15)" '.history[0].t = $t' .git/autopilot/state.json > state.new && mv state.new .git/autopilot/state.json
+expect_jq "one that begins before the period does not" "$($COSTS "$since")" '.period.historyCut == false and .previous.historyCut == true'
 
 echo
 if [ "$failures" -gt 0 ]; then echo "$failures failure(s)"; exit 1; fi

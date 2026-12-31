@@ -4,7 +4,7 @@
 # JSON object that audit-data.sh puts into the audit's data as `costs`. How an analyst reads it: rules/audit.md, "Costs".
 #   audit-costs.sh <since YYYY-MM-DD>
 # Prints {"since", "period": P, "previous": P}, where P is
-#   {"runs", "measured", "notMeasured": [{"run", "item", "reason"}], "items", "median": {"tokens", "wallMs"},
+#   {"runs", "historyCut", "measured", "notMeasured": [{"run", "item", "reason"}], "items", "median": {"tokens", "wallMs"},
 #    "costliest": [at most 5 {"item", "runs", "partial", "outcome", "tokens", "wallMs", "rounds", "testFixes"}],
 #    "perStage" and "perAgent": {<name>: {"calls", "callsWithoutTokens", "tokens": {by kind}, "durationMs"}},
 #    "rounds": {<review rounds>: <runs>}, "testFixes", "stops": {<stage>: <blocked runs>}}
@@ -12,12 +12,14 @@
 # From the run history (state.json, at most the last 200 runs) and each run's trace (traces/<run id>.json, run-trace.sh),
 # both in this clone's git directory. The history gives the item, the outcome and the stage of a stop, so those are
 # complete; what a run cost is known only from its trace. A run without one is named in `notMeasured` with the reason,
-# its item is `partial`, and neither the median nor a total takes it for zero (AC7). With no measured run the medians
-# are "not measured".
+# its item is `partial`, and neither the median nor a total takes it for zero (AC7). An item is `partial` too when a
+# call of its runs has no tokens: its sum is then only what is known. With no measured run the medians are "not measured".
+# `historyCut` says that the history was full and begins after the period does: runs of the period may have fallen out of
+# it, so every number of the period may be too low, and nothing else here would show it (review round 1).
 #
 # `tokens` is the sum of the four kinds: over 43 past runs it orders them nearly as their price does (rank correlation
 # 0.97 with the ratios input 1, output 5, cache write 1.25, cache read 0.1), and needs no price list to keep up to date.
-# `testFixes` counts the calls that asked the implementer to fix a failed test gate; the gate's last failure, which stops the
+# `testFixes` counts the calls that asked the implementer to fix a failed test gate, by the workflow's label for them; the gate's last failure, which stops the
 # item, is in `stops`.
 # Tested by plugins/autopilot/tests/test-audit-costs.sh.
 # ============================================================
@@ -51,7 +53,10 @@ jq --arg since "$since" --slurpfile traces "$traces" '
                       callsWithoutTokens: (map(select(.tokens | type != "object")) | length),
                       tokens: kinds, durationMs: (map(.durationMs | numbers) | add // 0)}}) | from_entries;
     ($traces | map({key: .run, value: .}) | from_entries) as $trace
-    | def of($from; $to):
+    # state.sh keeps the last 200 runs.
+    | (.history // []) as $h
+    | def cut($from): ($h | length) >= 200 and ($h | map(.t) | min) > $from;
+    def of($from; $to):
         map(select(.t >= $from and ($to == null or .t < $to))
             | . + {trace: (if .run == null then {measured: false, reason: "the history names no run id"}
                            else $trace[.run] // {measured: false, reason: "no trace in this clone"} end)}
@@ -62,12 +67,12 @@ jq --arg since "$since" --slurpfile traces "$traces" '
         | [$measured[].trace.calls[]] as $calls
         | ($runs | group_by(.item) | map(
              map(select(.trace.tokens | type == "object")) as $m
-             | {item: .[0].item, runs: length, partial: (length > ($m | length)),
+             | {item: .[0].item, runs: length, partial: (length > ($m | length) or any($m[].trace.calls[]; .tokens | type != "object")),
                 outcome: (max_by(.t).outcome),
                 tokens: (if ($m | length) == 0 then nm else [$m[] | .trace.tokens | total] | add end),
                 wallMs: (if ([$m[] | .trace.wallMs | numbers] | length) == 0 then nm else [$m[] | .trace.wallMs | numbers] | add end),
                 rounds: ([$m[].rounds | numbers] | max), testFixes: ([$m[].testFixes] | add // 0)})) as $items
-        | {runs: ($runs | length), measured: ($measured | length),
+        | {runs: ($runs | length), historyCut: cut($from), measured: ($measured | length),
            notMeasured: [$runs[] | select(.trace.measured | not) | {run: (.run // null), item, reason: .trace.reason}],
            items: ($items | length),
            median: {tokens: ([$items[] | select(.partial | not) | .tokens | numbers] | median),
@@ -81,6 +86,5 @@ jq --arg since "$since" --slurpfile traces "$traces" '
     ($since + "T00:00:00Z" | fromdateiso8601) as $start
     # The same length before it: from $since to now, a day at least.
     | ($start - ([now - $start, 86400] | max) | floor | todate) as $before
-    | (.history // []) as $h
     | {since: $since, period: ($h | of($since; null)), previous: ($h | of($before; $since))}
 ' "$STATE_FILE"

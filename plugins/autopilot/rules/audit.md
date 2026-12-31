@@ -174,6 +174,8 @@ run leaves in its clone: tokens by kind and time, for the audited `period` and f
 - **What it cannot say:** a run in `notMeasured` and an item marked `partial` have an unknown cost, not a low one. When
   they are more than a few of the period's runs, or `error` stands in place of the numbers, say that the cost is not
   measured and draw no trend from it. Traces are local: the runs of another clone are not here.
+  With `historyCut: true` a period lost its earliest runs (the history keeps the last 200): its totals and its items' costs
+  may be too low, so compare nothing with it but the runs it still holds.
 - **Time:** `wallMs` is from a run's first call to its last, waits for a usage limit included. The reviewers run side by
   side, so `perStage`'s `durationMs` is the sum of the agents' time, not the time that passed.
 - **A costly item is a case only with its cause:** `costliest` names where to look (its rounds, `testFixes`, its PR's record).
