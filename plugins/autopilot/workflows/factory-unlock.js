@@ -6,7 +6,7 @@ export const meta = {
 
 // ============================================================================================
 // The owner's release of a dead run's lock, from the session (Remote Control on the phone included), backlog #0-251:
-//   /autopilot:factory-unlock               who holds .ai/runs/LOCK: the run id, its branch, minutes since its last heartbeat
+//   /autopilot:factory-unlock               who holds the lock (.git/autopilot/LOCK): the run id, its branch, minutes since its last heartbeat
 //   /autopilot:factory-unlock <run id>      releases the lock if it is that run's, nothing else
 //   or args { runId: '<run id>' }
 // A live run refreshes its lock at every stage (backlog-autopilot.js's heartbeat), so a long time since the last one

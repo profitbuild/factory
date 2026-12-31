@@ -7,8 +7,8 @@
 # The spring-boot profile's hook (backlog #0-346 AC5, step 4a.2b: Flyway is the stack's, not the core's), run in every
 # session by the core's plugins/autopilot/hooks/profile-hook.sh Edit, as profile.json's `hooks` names it; it was a
 # hook of the core (and before #0-346 of both settings files).
-# Base: the commit recorded by the autopilot's preflight (.ai/runs/LOCK), else on a /autopilot:seed-bugs run's branch the run's
-# base (.ai/runs/SEED, backlog #0-172: migration_base_ref), else $FACTORY_BASE_REF, else origin's default branch
+# Base: the commit recorded by the autopilot's preflight (the lock, .git/autopilot/LOCK), else on a /autopilot:seed-bugs run's branch the run's
+# base (the SEED record, backlog #0-172: migration_base_ref), else $FACTORY_BASE_REF, else origin's default branch
 # (origin/HEAD, backlog #0-344), else origin/main, else main.
 # Fails open with a warning if neither jq nor python3 is installed (interactive sessions must not break);
 # the autopilot's devcontainer has jq; the same for a base ref that does not exist (below). Every other

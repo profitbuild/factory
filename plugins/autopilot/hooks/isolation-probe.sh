@@ -11,9 +11,9 @@
 #   1. takes the call's `agent_type` (set by Claude Code, never by the model: the spike of 2026-11-16 saw
 #      "review-general" for an agent the workflow started with agentType review-general, "workflow-subagent" for one
 #      started without);
-#   2. records it as the symlink .ai/runs/isolation/<run id> -> <agent_type>, made by `ln -sn --` in one step, so the
+#   2. records it as the symlink isolation/<run id> in the run's state directory (_lib.sh's state_dir) -> <agent_type>, made by `ln -sn --` in one step, so the
 #      first probe of a run wins and a later one (another agent, a retry) cannot replace it, as factory-ops-bash.sh's
-#      marks (ADR-0053); only for the run that holds .ai/runs/LOCK, so a probe naming another run records nothing;
+#      marks (ADR-0053); only for the run that holds the lock, so a probe naming another run records nothing;
 #   3. refuses the command (exit 2), recorded or not: it never runs, and the agent is told to answer.
 # plugins/autopilot/scripts/isolation.sh reads the record for the workflow. Every other command passes untouched: this is not a
 # guard, and a reviewer's `git grep isolation-probe` must not be refused.
@@ -48,14 +48,14 @@ json_checked "$rc" "the isolation probe"
 # in the C locale (finds, as applies_to_agent; review round 2 of #0-347), so no locale's collation widens [a-z].
 finds "$agent" '^([a-z0-9-]{1,64}:)?[a-z0-9-]{1,64}$' \
     || block "the isolation probe of run $run came with no agent_type (the main session, or a Claude Code that does not send it), or with one that is not <agent> or <plugin>:<agent> in lowercase: nothing is recorded, so the isolation check stops the run"
-root=$(git rev-parse --show-toplevel 2>/dev/null) || block "cannot find the repository, so the isolation probe is not recorded"
-lockfile="$root/.ai/runs/LOCK" locked=""
-[ -f "$lockfile" ] || block "no run holds .ai/runs/LOCK, so the isolation probe of run $run is not recorded"
+root=$(state_dir) || block "cannot find the run's state directory, so the isolation probe is not recorded"
+lockfile="$root/LOCK" locked=""
+[ -f "$lockfile" ] || block "no run holds the lock, so the isolation probe of run $run is not recorded"
 # `read` fails at a last line without its newline although it filled the variable: the variable decides.
-read -r locked _ < "$lockfile" || [ -n "$locked" ] || block "cannot read .ai/runs/LOCK, so the isolation probe of run $run is not recorded"
+read -r locked _ < "$lockfile" || [ -n "$locked" ] || block "cannot read the lock, so the isolation probe of run $run is not recorded"
 [ "$locked" = "$run" ] || block "the isolation probe names run $run, the lock holds ${locked:-none}: nothing is recorded"
 
-dir="$root/.ai/runs/isolation"
+dir="$root/isolation"
 # Review round 1 (sec-3c8e): a symlink planted at the directory's name would put the record where the branch chose.
 [ ! -L "$dir" ] || block "$dir is a symlink, so the isolation probe is not recorded"
 mkdir -p "$dir" || block "cannot create $dir, so the isolation probe is not recorded"

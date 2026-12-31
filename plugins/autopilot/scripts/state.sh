@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ============================================================
-# Local autopilot state in .ai/runs/state.json (gitignored).
+# Local autopilot state in state.json of the run's state directory (_common.sh's STATE_DIR, in git's directory; backlog #0-236).
 #   state.sh get
 #   state.sh record <shipped|blocked> <item> [pr-url|-] [stage|-] [<run id>]   (also releases the lock; with a run
 #     id only that run's, backlog #0-251: a run that lost its lock to another never removes the other's)
@@ -41,20 +41,20 @@ case "${1:-get}" in
         # Release the lock even if the state cannot be updated; never replace the state with a failed write. With a run
         # id, only that run's lock (backlog #0-251); the state is recorded either way.
         if [ -z "$owner" ] || [ "$(lock_field 1)" = "$owner" ]; then
-            rm -f "$RUNS_DIR/LOCK"
+            rm -f "$STATE_DIR/LOCK"
         fi
         { jq --arg i "$item" --arg p "$pr" --arg s "$stage" --arg t "$now" "$filter" "$STATE_FILE" > "$tmp" && mv "$tmp" "$STATE_FILE"; } \
             || { echo '{"error":"state update failed; state file left unchanged"}'; exit 1; }
         cat "$STATE_FILE" ;;
     unlock)
-        if [ $# -lt 2 ]; then rm -f "$RUNS_DIR/LOCK"; echo '{"unlocked":true}'; exit 0; fi
-        want=$2 lock="$RUNS_DIR/LOCK"
+        if [ $# -lt 2 ]; then rm -f "$STATE_DIR/LOCK"; echo '{"unlocked":true}'; exit 0; fi
+        want=$2 lock="$STATE_DIR/LOCK"
         [ -f "$lock" ] || { echo '{"unlocked":false,"reason":"no run holds the lock"}'; exit 0; }
         run=$(lock_field 1)
         if [ -n "$run" ] && [ "$run" = "$want" ]; then rm -f "$lock"; echo '{"unlocked":true}'
         else jq -n --arg r "${run:-?}" '{unlocked: false, reason: ("the lock is held by run " + $r)}'; fi ;;
     touch)
-        want=${2:-} lock="$RUNS_DIR/LOCK"
+        want=${2:-} lock="$STATE_DIR/LOCK"
         [ -n "$want" ] || { echo '{"touched":false,"reason":"usage: state.sh touch <run id>"}'; exit 0; }
         [ -f "$lock" ] || { echo '{"touched":false,"reason":"no lock"}'; exit 0; }
         run=$(lock_field 1)
@@ -62,7 +62,7 @@ case "${1:-get}" in
             if touch "$lock"; then echo '{"touched":true}'; else echo '{"touched":false,"reason":"cannot touch the lock"}'; fi
         else jq -n --arg r "${run:-?}" '{touched: false, reason: ("the lock is held by run " + $r)}'; fi ;;
     lock)
-        lock="$RUNS_DIR/LOCK"
+        lock="$STATE_DIR/LOCK"
         [ -f "$lock" ] || { echo '{"locked":false}'; exit 0; }
         run=$(lock_field 1) branch=$(lock_field 3)
         mtime=$(stat -c %Y "$lock" 2>/dev/null || stat -f %m "$lock" 2>/dev/null) \
@@ -74,7 +74,7 @@ case "${1:-get}" in
         # run, into the lock preflight.sh wrote (`<runId> <sha>` becomes `<runId> <sha> <branch>`); a second call, a
         # missing lock or a name that is not a feature branch is refused, so the branch cannot move mid-run.
         name=${2:-}
-        lock="$RUNS_DIR/LOCK"
+        lock="$STATE_DIR/LOCK"
         fail() { jq -n --arg e "$1" '{error: $e}'; exit 1; }
         [[ $name =~ ^[a-z]+/[A-Za-z0-9._-]+$ ]] || fail "not a feature branch name: ${name:0:80}"
         case "$name" in */main) fail "not a feature branch name: $name" ;; esac

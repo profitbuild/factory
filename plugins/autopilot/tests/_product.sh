@@ -60,12 +60,6 @@ fixture_protected_list() {
 <!-- build-config:end -->
 <!-- runtime:start -->
 - `.git/`
-- `.ai/runs/LOCK`
-- `.ai/runs/state.json`
-- `.ai/runs/ops-calls/`
-- `.ai/runs/isolation/`
-- `.ai/runs/plugin-hooks-live`
-- `.ai/STOP`
 <!-- runtime:end -->
 MD
 }

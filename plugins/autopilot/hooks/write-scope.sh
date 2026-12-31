@@ -8,7 +8,7 @@
 # A path outside every given prefix (relative to the repository root) is refused. Fails closed. Every entry is
 # `--agent` keyed since #0-346 (it was the agents' frontmatter plus a session-level twin, #0-164, ADR-0041).
 # --seed (backlog #0-172, ADR-0047): the seeder's scope is a run's, not a role's, so no prefix fits it; the hook reads
-# the run from .ai/runs/SEED (seed_record, _lib.sh) and allows the files the change kept, as `git diff --name-only
+# the run from the SEED record (seed_record, _lib.sh) and allows the files the change kept, as `git diff --name-only
 # --no-renames --diff-filter=d <base> <head>` lists them: the list plugins/autopilot/scripts/seed-check.sh holds the seeder's
 # edit to afterwards, so the check before the edit and the one after it say the same. No record for the checked-out
 # branch, one that cannot be read, or a git that cannot list the change: refused. .ai/runs/ itself is never a change's
@@ -46,8 +46,8 @@ if [ "$seed" = 0 ]; then
 fi
 require_in_repo "$file"
 rel=$(repo_rel "$file") || block "not in a git repository"
-run=$(seed_record) || block "the seed record (.ai/runs/SEED) cannot be read, so the write is refused"
-[ -n "$run" ] || block "no seed run on the checked-out branch (.ai/runs/SEED), so the seeder may write nothing"
+run=$(seed_record) || block "the seed record (SEED, in the run's state directory) cannot be read, so the write is refused"
+[ -n "$run" ] || block "no seed run on the checked-out branch (no SEED record), so the seeder may write nothing"
 base=${run%% *} head=${run#* }
 files=$(git -C "$(git rev-parse --show-toplevel)" diff --name-only --no-renames --diff-filter=d "$base" "$head") \
     || block "git cannot list the seed run's change, so the write is refused"

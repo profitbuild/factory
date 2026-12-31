@@ -10,9 +10,22 @@
 FACTORY_SCRIPTS_DIR=$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd) || { echo '{"ok":false,"reasons":["cannot resolve the directory of plugins/autopilot/scripts"]}'; exit 1; }
 FACTORY_ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || { echo '{"ok":false,"reasons":["not inside the repository"]}'; exit 1; }
 cd "$FACTORY_ROOT" || exit 1
+# Two places (backlog #0-236). RUNS_DIR holds what a run produces for people and agents to read (the gate's artifacts,
+# the logs, the audit's data): gitignored output, which the branch's own build could write anyway. STATE_DIR holds what
+# the workflow, the hooks and the preflight trust to decide (the lock, the breaker's state, the factory-ops marks, the
+# seed record, the isolation records, the record that the hooks are live, the stop switch): inside git's own directory
+# (`git rev-parse --git-path autopilot`, .git/autopilot in a plain clone, its own in a worktree), which git never
+# tracks, stages or removes on a switch, so no git command an agent may run reaches it without naming it, and a path
+# naming it is under .git/, an entry of the product's protected list (hooks/_lib.sh holds the same rule, state_dir).
+# Fixed: the state lived in .ai/runs/ in the working tree, so an agent could reach it through git without naming it
+# (#0-235's forms; and, after #0-372 refused those, an emptied .gitignore, `git add .`, a commit and `git switch main`
+# removed the lock and the state from the tree, measured 2026-12-31).
 RUNS_DIR=".ai/runs"
-STATE_FILE="$RUNS_DIR/state.json"
-mkdir -p "$RUNS_DIR"
+STATE_DIR=$(git rev-parse --path-format=absolute --git-path autopilot 2>/dev/null) && [ -n "$STATE_DIR" ] \
+    || { echo '{"ok":false,"reasons":["cannot find git'"'"'s directory for the run'"'"'s state (git rev-parse --git-path autopilot)"]}'; exit 1; }
+STATE_FILE="$STATE_DIR/state.json"
+STOP_FILE="$STATE_DIR/STOP"
+mkdir -p "$RUNS_DIR" "$STATE_DIR"
 
 command -v jq >/dev/null 2>&1 || { echo '{"ok":false,"reasons":["jq is not installed"]}'; exit 1; }
 
@@ -34,12 +47,12 @@ ITEM_BRANCH_RE='^[a-z]+/(0-[0-9]+)-[A-Za-z0-9._-]+$'
 # two, state.sh branch the third), or nothing without a lock: the one reader of its format for every script that
 # sources this file, state.sh among them (backlog #0-415, review rounds 1 and 2; plugins/autopilot/hooks/_lib.sh holds
 # the hooks' own, which do not source it).
-lock_field() { [ -f "$RUNS_DIR/LOCK" ] && awk -v n="$1" 'NR == 1 { print $n }' "$RUNS_DIR/LOCK" 2>/dev/null; }
+lock_field() { [ -f "$STATE_DIR/LOCK" ] && awk -v n="$1" 'NR == 1 { print $n }' "$STATE_DIR/LOCK" 2>/dev/null; }
 
-# Same rule as plugins/autopilot/hooks/_lib.sh: during a run, the commit recorded in .ai/runs/LOCK.
+# Same rule as plugins/autopilot/hooks/_lib.sh: during a run, the commit recorded in the lock ($STATE_DIR/LOCK).
 base_ref() {
     local sha
-    if [ -f "$RUNS_DIR/LOCK" ]; then
+    if [ -f "$STATE_DIR/LOCK" ]; then
         sha=$(lock_field 2)
         case "$sha" in [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]*) echo "$sha"; return ;; esac
     fi
@@ -70,17 +83,23 @@ state_init() {
 # What is the build tool's (the modules of a path, whether a change needs them all, running the build) is the profile's
 # since backlog #0-345: plugins/autopilot/profiles/<profile>/lib.sh, run through _config.sh's profile_load.
 
-# plugin_hooks_live <seconds> — true when a hook of the plugin recorded, at most that long ago, that it saw the call of
-# the script now running (.ai/runs/plugin-hooks-live: factory-ops-bash.sh for the preflight, plugin-probe.sh for
-# plugin-live.sh; backlog #0-346). The record is read once and removed, so a later call needs its own.
+# plugin_hooks_live <seconds> — true when a hook of the plugin recorded, at most that long ago and for this session, that
+# it saw the call of the script now running ($STATE_DIR/plugin-hooks-live, written by hooks/_lib.sh's
+# record_hooks_live: factory-ops-bash.sh for the preflight, plugin-probe.sh for plugin-live.sh; backlog #0-346). The
+# record is read once and removed, so a later call needs its own.
 # A time in the future is no record (review round 1 of #0-346, sec-5e1a): `now - t <= N` alone held for 9999999999,
 # so one written by an item's test code would have read as live in every later session, one without hooks included.
+# Fixed (backlog #0-353): the record held only a time, so one a hook wrote for a call another guard then refused read as
+# live for any session that ran this within the window, one without the plugin's hooks included. It now names the
+# session the hook saw (its input's session_id), and only the same session counts: Claude Code gives its Bash the same
+# id as CLAUDE_CODE_SESSION_ID (measured on 2.1.358, in the main session and in a subagent). No id, no record.
 plugin_hooks_live() {
-    local t age
-    t=$(cat "$RUNS_DIR/plugin-hooks-live" 2>/dev/null || echo 0)
-    rm -f "$RUNS_DIR/plugin-hooks-live"
+    local t sid age
+    read -r t sid _ 2>/dev/null < "$STATE_DIR/plugin-hooks-live" || [ -n "${t:-}" ] || t=0
+    rm -f "$STATE_DIR/plugin-hooks-live"
     case "$t" in ''|*[!0-9]*) return 1 ;; esac
     [ "${#t}" -le 12 ] || return 1
+    [ -n "${CLAUDE_CODE_SESSION_ID:-}" ] && [ "${sid:-}" = "$CLAUDE_CODE_SESSION_ID" ] || return 1
     age=$(( $(date +%s) - 10#$t ))
     [ "$age" -ge 0 ] && [ "$age" -le "$1" ]
 }
@@ -99,9 +118,8 @@ clean_main_at() {
 # is_int <value> — true for a non-negative integer
 is_int() { case "$1" in ''|*[!0-9]*) return 1 ;; *) return 0 ;; esac; }
 
-# The runs directory, the lock and STOP are local state and must never be committed.
+# The runs directory is local output and must never be committed (the state is in git's directory, which git never
+# tracks).
 ensure_ignored() {
-    for p in ".ai/runs/" ".ai/STOP"; do
-        git check-ignore -q "$p" 2>/dev/null || echo "warning: $p is not gitignored" >&2
-    done
+    git check-ignore -q ".ai/runs/" 2>/dev/null || echo "warning: .ai/runs/ is not gitignored" >&2
 }

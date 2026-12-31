@@ -28,7 +28,7 @@ target=$1
 [[ $target =~ ^[0-9a-f]{40}$ ]] || refuse "not a full commit sha: ${target:0:80}"
 git cat-file -e "$target^{commit}" 2>/dev/null || refuse "no commit $target in this clone"
 
-[ -f "$RUNS_DIR/LOCK" ] || refuse "no autopilot run holds the lock"
+[ -f "$STATE_DIR/LOCK" ] || refuse "no autopilot run holds the lock"
 branch=$(lock_field 3) base=$(lock_field 2)
 [ -n "$branch" ] || refuse "the run recorded no branch in the lock (state.sh branch)"
 current=$(git symbolic-ref --quiet --short HEAD 2>/dev/null) || refuse "HEAD is detached, not the run's branch $branch"

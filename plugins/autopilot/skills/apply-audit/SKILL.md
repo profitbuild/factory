@@ -32,6 +32,6 @@ settings deny writes to these paths.
      `.ai/audit/decisions.md`;
    - if a calibration section would grow past ~15 lines, stop and ask which lines to remove.
 4. Run `scripts/factory-admin/state-reset.sh audit` (resets the audit counter) and remind the owner to delete
-   `.ai/STOP` if the audit trigger created it.
+   the stop switch if the audit trigger created it (`rm "$(git rev-parse --git-path autopilot)/STOP"`).
 5. Give the git commands to commit and push the branch and open the PR (CODEOWNERS will ask the owner to
    approve it — that is intended).

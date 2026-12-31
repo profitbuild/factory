@@ -56,14 +56,17 @@ a new channel, a new combination of powers).
   hook of that session refuses the option: pre-approved means no prompt, in a session that reads the change (review
   round 2 of #0-161; #0-165 removed them from `/autopilot:review` and `/autopilot:accept`, #0-167 is the rest). No allow rule or
   `allowed-tools` entry of an autopilot session runs a program that can remove or move a path it does not name
-  (`rm`, `find`, `mv`, an interpreter, `git clean`, a wrapper such as `env`): the runtime state the factory trusts
-  (`.ai/runs/LOCK`, `state.json`, the factory-ops marks, `.ai/STOP`) is gitignored, out of every diff, and the shell
-  guard sees only a command that names it (#0-235, ADR-0054). A new `SAFE_PREFIXES` entry of
-  `check-agent-commands.rb` whose program can, that acts on the working tree the state lives in (git's `add`, `rm`,
-  `mv`, `switch`: exemptions until #0-236 moves the state out), or that is wider than the allow rules it covers, an
-  allow rule whose text holds a shell operator, or an `EXEMPT_RULES` entry without a concrete reason, is a finding.
-  `git_path_unsafe` (`_lib.sh`; `git_runtime_unsafe` until #0-372) is a heuristic over git's forms for the runtime
-  state, not this control: a change that calls it one, or drops a form it refuses, is a finding. A path write the shell
+  (`rm`, `find`, `mv`, an interpreter, `git clean`, a wrapper such as `env`): the shell guard sees only a command
+  that names a path (#0-235, ADR-0054). The runtime state the factory trusts to decide (the lock, `state.json`, the
+  factory-ops marks, the seed and isolation records, the record that the hooks are live, the stop switch) is in git's
+  own directory (`git rev-parse --git-path autopilot`, #0-236), which git never tracks, stages or removes on a switch,
+  and which the protected entry `.git/` keeps from the shell guard and the file tools: a file the workflow, a hook or
+  the preflight trusts to decide a gate that lives anywhere an agent's allowed command or the branch's own code could
+  have written it before it is read is a finding (code run through the build is the one exception, #0-116). A new
+  `SAFE_PREFIXES` entry of `check-agent-commands.rb` whose program can, or that is wider than the allow rules it
+  covers, an allow rule whose text holds a shell operator, or an `EXEMPT_RULES` entry without a concrete reason, is a
+  finding. `git_path_unsafe` (`_lib.sh`; `git_runtime_unsafe` until #0-372) reads git's path forms against the
+  protected entries; a change that drops a form it refuses is a finding. A path write the shell
   guard can read as words (`git add|rm|mv|checkout|restore`, `mkdir`) is read so, each path resolved (`./`, `//`,
   `/./`, `..`) and compared with the protected entries without regard to case, and for a write that changes the tree
   also with what holds one: a protected directory named without its slash, or an ancestor of one (`.ai`, the root),
@@ -114,7 +117,7 @@ of 1 to 120 s (backlog #0-416), not `async`, a
 - **FAC-S05 No secret within reach of an agent that can send.** The secret-file deny rules of both settings
   files apply to it, its read scope excludes them, and a path check counts as no check for a file the branch's own
   code could have written: a symlink, a second hard link, a file under `.ai/runs/` before the gate wrote it
-  (#0-160). Check: a new read path, scope or file an agent that can send reaches, and who could have written it
+  (#0-160; the runtime state the gates trust, FAC-S03). Check: a new read path, scope or file an agent that can send reaches, and who could have written it
   before the agent reads it.
 - **FAC-S06 The owner's decisions stay the owner's.** The session denies keep a session from merging past the
   ruleset (`--admin`, the API), approving a PR, changing the rulesets, environments, secrets or collaborators, or

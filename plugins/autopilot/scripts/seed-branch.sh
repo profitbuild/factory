@@ -14,7 +14,7 @@
 # and the seeder then plants the defect in one of `files`, left uncommitted, and seed-check.sh and seed-fold.sh make B
 # and the defect one commit (backlog #0-172). The panel reviews it as one change, as the benchmark means, under main's
 # hooks, agents and rules.
-# The run is recorded in .ai/runs/SEED (`<branch> <base> <head>`, gitignored like the rest of .ai/runs/), which the
+# The run is recorded in SEED, in the run's state directory (`<branch> <base> <head>`, _common.sh's STATE_DIR), which the
 # hooks read on <branch> only (seed_record, plugins/autopilot/hooks/_lib.sh): write-scope.sh --seed holds the seeder to `files`,
 # and guard-migrations.sh compares with <base>, where a migration the change added is new (#0-172, ADR-0047).
 # return-to-main.sh removes it.
@@ -28,7 +28,7 @@
 # deleted. A merge commit is replayed as its whole pull request (the diff from its first parent), under the subject of
 # its second parent. Refused: a tree that is not a clean main at origin/main (a run's row goes to the gitignored
 # .ai/runs/benchmark/results.md, seed-record.sh, so it never dirties main: #0-177), an autopilot run in progress
-# (.ai/runs/LOCK), a branch that exists, a change that touches a path of .ai/rules/protected-paths.md or CLAUDE.md
+# (the lock), a branch that exists, a change that touches a path of .ai/rules/protected-paths.md or CLAUDE.md
 # (its revert would change the evaluator), a change with no code left to replay or to plant in, and one that no longer
 # applies to main (then a newer commit is needed).
 # On any refusal after the branch exists, the tree goes back to main and the branch is deleted. ADR-0044.
@@ -44,7 +44,7 @@ undo() {   # undo <reason>: back to main, the half-made branch gone, then refuse
     git reset --quiet --hard >/dev/null 2>&1
     git switch --quiet main >/dev/null 2>&1
     [ -n "$branch" ] && git branch -D --quiet "$branch" >/dev/null 2>&1
-    [ -n "$branch" ] && rm -f "$RUNS_DIR/SEED"
+    [ -n "$branch" ] && rm -f "$STATE_DIR/SEED"
     refuse "$1"
 }
 
@@ -59,7 +59,7 @@ dirty=$(git status --porcelain --untracked-files=all 2>/dev/null) || refuse "can
 head=$(git rev-parse HEAD) || refuse "cannot read HEAD"
 origin=$(git rev-parse --verify --quiet refs/remotes/origin/main) || refuse "no refs/remotes/origin/main: fetch first"
 [ "$head" = "$origin" ] || refuse "main is not at origin/main: pull first"
-[ ! -e "$RUNS_DIR/LOCK" ] || refuse "an autopilot run holds the lock ($RUNS_DIR/LOCK)"
+[ ! -e "$STATE_DIR/LOCK" ] || refuse "an autopilot run holds the lock ($STATE_DIR/LOCK)"
 
 sha=$(git rev-parse --verify --quiet "$commit^{commit}") || refuse "no such commit: $commit"
 git merge-base --is-ancestor "$sha" "$head" || refuse "$commit is not on main"
@@ -101,6 +101,6 @@ base=$(git rev-parse HEAD)
 git apply --index "$patch" || undo "the change does not apply back on its base"
 git commit --quiet -m "$subject" || undo "cannot commit the change"
 change_head=$(git rev-parse HEAD) || undo "cannot read the change's commit"
-printf '%s %s %s\n' "$branch" "$base" "$change_head" >"$RUNS_DIR/SEED" || undo "cannot write the seed record ($RUNS_DIR/SEED)"
+printf '%s %s %s\n' "$branch" "$base" "$change_head" >"$STATE_DIR/SEED" || undo "cannot write the seed record ($STATE_DIR/SEED)"
 jq -n --arg b "$branch" --arg base "$base" --arg h "$change_head" --arg f "$kept" \
     '{ok: true, branch: $b, base: $base, head: $h, files: ($f | split("\n") | map(select(. != "")))}'
