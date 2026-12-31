@@ -7,6 +7,9 @@
 #     stage: the autopilot phase a blocked item stopped in (pick, plan, implement, review, settle, acceptance, ship),
 #     so the audit can tell where a problem was detected from where it was introduced (backlog #0-122; #0-42's
 #     history said only "blocked", with no PR and no stage). "-" stands for "no PR", or for no stage.
+#     With a run id the history entry names it (`run`), and what the run cost is then written to traces/<run id>.json
+#     beside state.json (run-trace.sh; backlog #0-204): the measuring comes last, once the lock is released, the state
+#     written and printed, so nothing that goes wrong in it can lose either. A trace that fails says so in its file.
 #   state.sh unlock [<run id>]   with a run id, only that run's lock (the owner's /autopilot:factory-unlock, backlog #0-251)
 #   state.sh branch <type/name>   records the run's own branch in the lock, once (backlog #0-131)
 #   state.sh touch <run id>       the run's heartbeat: refreshes its lock's mtime, only its own (backlog #0-251)
@@ -25,27 +28,46 @@ state_init
 now=$(date -u +%FT%TZ)
 tmp=$(mktemp)
 trap 'rm -f "$tmp"' EXIT   # only record moves it into place; every other command leaves it behind otherwise
+
+# write_trace <run id> <base sha> <branch>: the run's trace in its own file, never in the history, whose every entry
+# `record` prints for an agent to copy. Prints nothing and never fails its caller (backlog #0-204).
+write_trace() {
+    local dir="$STATE_DIR/traces" out
+    # The run id becomes a file's name: the preflight's form (digits and a hyphen) and nothing that is a path.
+    [[ $1 =~ ^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$ ]] || return 0
+    mkdir -p "$dir" 2>/dev/null || return 0
+    out=$("$FACTORY_SCRIPTS_DIR/run-trace.sh" "$1" "$2" "$3" 2>/dev/null)
+    jq -e 'type == "object" and has("measured")' <<<"$out" >/dev/null 2>&1 \
+        || out=$(jq -cn --arg r "$1" '{run: $r, measured: false, reason: "run-trace.sh gave no answer"}')
+    { printf '%s\n' "$out" > "$tmp" && mv "$tmp" "$dir/$1.json"; } 2>/dev/null || true
+}
 case "${1:-get}" in
     get) cat "$STATE_FILE" ;;
     record)
         outcome=${2:?shipped or blocked}; item=${3:?item id}; pr=${4:-}; stage=${5:-}; owner=${6:-}
         [ "$pr" = "-" ] && pr=""
         [ "$stage" = "-" ] && stage=""
-        # $t, $i, $p and $s are jq's variables (the --arg below), not the shell's (backlog #0-149).
+        # $t, $i, $p, $s and $r are jq's variables (the --arg below), not the shell's (backlog #0-149).
         # shellcheck disable=SC2016
         case "$outcome" in
             shipped) filter='.consecutiveBlocked=0 | .shippedSinceAudit+=1 | .history=(.history+[{t:$t,item:$i,outcome:"shipped",pr:$p}])[-200:]' ;;
             blocked) filter='.consecutiveBlocked+=1 | .history=(.history+[{t:$t,item:$i,outcome:"blocked",pr:$p} + (if $s == "" then {} else {stage:$s} end)])[-200:]' ;;
             *) echo "unknown outcome: $outcome" >&2; exit 2 ;;
         esac
+        # shellcheck disable=SC2016
+        [ -z "$owner" ] || filter="$filter"' | .history[-1].run=$r'
+        # Read before the lock goes: the trace places the branch's commits in the run's calls.
+        base="" branch=""
+        if [ -n "$owner" ] && [ "$(lock_field 1)" = "$owner" ]; then base=$(lock_field 2) branch=$(lock_field 3); fi
         # Release the lock even if the state cannot be updated; never replace the state with a failed write. With a run
         # id, only that run's lock (backlog #0-251); the state is recorded either way.
         if [ -z "$owner" ] || [ "$(lock_field 1)" = "$owner" ]; then
             rm -f "$STATE_DIR/LOCK"
         fi
-        { jq --arg i "$item" --arg p "$pr" --arg s "$stage" --arg t "$now" "$filter" "$STATE_FILE" > "$tmp" && mv "$tmp" "$STATE_FILE"; } \
+        { jq --arg i "$item" --arg p "$pr" --arg s "$stage" --arg t "$now" --arg r "$owner" "$filter" "$STATE_FILE" > "$tmp" && mv "$tmp" "$STATE_FILE"; } \
             || { echo '{"error":"state update failed; state file left unchanged"}'; exit 1; }
-        cat "$STATE_FILE" ;;
+        cat "$STATE_FILE"
+        [ -z "$owner" ] || write_trace "$owner" "$base" "$branch" ;;
     unlock)
         if [ $# -lt 2 ]; then rm -f "$STATE_DIR/LOCK"; echo '{"unlocked":true}'; exit 0; fi
         want=$2 lock="$STATE_DIR/LOCK"
