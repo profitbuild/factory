@@ -442,12 +442,13 @@ schema_branch=$(jq -er '.properties.baseBranch.pattern' "$SRC/plugins/autopilot/
 workflow_branch=$(sed -n 's/.*!\/\(.*\)\/\.test(pre\.baseBranch).*/\1/p' "$SRC/plugins/autopilot/workflows/backlog-autopilot.js")
 [ -n "$workflow_branch" ] || { fail "the workflow has no pattern for baseBranch"; workflow_branch='.'; }
 branch_re() { node -e 'process.exit(new RegExp(process.argv[1]).test(process.argv[2]) ? 0 : 1)' -- "$1" "$2"; }
-# config_with <jq edit> [value] — the validator's answer on the product's configuration after that edit ($v: the value).
+# config_with <jq edit> [value] — the validator's answer on the product's configuration after that edit ($v: the value);
+# its reasons go to $WORK/branch/why.
 config_with() {
     mkdir -p "$WORK/branch/.factory"
     jq --arg v "${2-}" "$1" .factory/autopilot.json > "$WORK/branch/.factory/autopilot.json" || return 2
     # shellcheck source=../scripts/_config.sh
-    (cd "$WORK/branch" && . "$SRC/plugins/autopilot/scripts/_config.sh" && config_load) 2>/dev/null
+    (cd "$WORK/branch" && . "$SRC/plugins/autopilot/scripts/_config.sh" && config_load) 2>"$WORK/branch/why"
 }
 # shellcheck disable=SC2016 # $v is jq's variable, not the shell's
 config_branch() { config_with '.baseBranch = $v' "$1"; }
@@ -467,10 +468,14 @@ done
 if config_with .; then ok "the unchanged configuration is accepted"; else fail "the unchanged configuration is refused: the cases below test nothing"; fi
 for edit in '.profile += "\n"' '.modules[0] += "\n" | .sharedModules = []' '.areas[0] += "\n"' '.ciWorkflow += "\n"' \
     '.secretScan.command += "\n"' '.verifierDomains[0] += "\n"' '.labels.stop += "\n"' '.queue.files[0] += "\n"' \
-    '.branchPrefixes |= with_entries(.key += "\n")' '.branchPrefixes |= with_entries(.value += "\n")'; do
+    '.branchPrefixes |= with_entries(.key += "\n")' '.branchPrefixes |= with_entries(.value += "\n")' \
+    '.labels.stop += "\u0000\n"'; do
+    field=${edit#.}; field=${field%%[^A-Za-z]*}
     config_with "$edit"
     case $? in   # 2: the edit itself failed, which is no refusal
-        1) ok "the validator refuses a final line break: $edit" ;;
+        1) if [ "$(wc -l < "$WORK/branch/why")" -eq 1 ] && grep -q "autopilot.json: $field " "$WORK/branch/why"; then
+               ok "the validator refuses a final line break, naming $field alone: $edit"
+           else fail "refused, but not for $field alone: $edit: $(cat "$WORK/branch/why")"; fi ;;
         0) fail "the validator accepts a final line break: $edit" ;;
         *) fail "the edit failed, so nothing was tested: $edit" ;;
     esac

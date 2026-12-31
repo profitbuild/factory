@@ -36,8 +36,8 @@ CONFIG_REQUIRED='["version","profile","baseBranch","modules","sharedModules","ar
 # shellcheck disable=SC2016 # a jq program: its $required and $re are jq's variables, not the shell's
 CONFIG_CHECK_JQ='
   # No value holds a line break: `$` in jq also matches before a final one, so "main\n" passed as a branch name, which the
-  # schema and the workflow refuse (backlog #0-427).
-  def str($re): type == "string" and (contains("\n") | not) and test($re);
+  # schema and the workflow refuse (backlog #0-427). Not `contains`: in jq 1.6 it stops at a NUL and misses one after it.
+  def str($re): type == "string" and (test("\n") | not) and test($re);
   def strs($re): type == "array" and all(.[]; str($re));
   if type != "object" then ["the file is not a JSON object"] else
   ($required - keys | map("missing field " + .))
