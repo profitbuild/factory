@@ -61,8 +61,8 @@ four times in one review, and one stopped reading after a refusal.
 
 ## 2. What to read, and only that
 
-1. `_common.md`, the product's `.ai/rules/review/_calibration.md` when the base has one (its adjustments for every
-   dimension, `_common.md`'s "Calibration"), and your dimension's file; for security and architecture also `factory.md` when the diff
+1. `_common.md`, the product's `.ai/rules/review/_calibration.md` (its adjustments for every dimension, `_common.md`'s
+   "Calibration"), and your dimension's file; for security and architecture also `factory.md` when the diff
    touches a path of the Owner-only list of `.ai/rules/protected-paths.md` (`_common.md` says which of its
    rules are yours). Read them as they are on the base branch, `git show refs/remotes/origin/HEAD:<path>` (origin's
    default branch, the configuration's `baseBranch`, backlog #0-372 AC6; the full name: a local branch or tag called
@@ -76,6 +76,10 @@ four times in one review, and one stopped reading after a refusal.
    yours to apply: say so in `unverified`. One that the base branch should have but `git show` cannot read (no
    `refs/remotes/origin/HEAD`, a failed fetch) leaves you without rules: answer `NEEDS_HUMAN` and say why, never
    `APPROVE`.
+   The calibration, every time: run `git show refs/remotes/origin/HEAD:.ai/rules/review/_calibration.md`. Only its
+   answer says whether the base has the file (backlog #0-425: 361 of 430 reviews never ran it, and many of them wrote
+   that the base has none). A readable report says in one line what came of it: read; the base has none (git: the path does not exist),
+   which is no `unverified` entry; or the read failed, with git's error, which is one.
 2. `.ai/work/<item>/handoff.md` when it exists: facts to verify, not arguments to accept.
 3. The `.ai/context/` file your criteria file names, and the ADRs whose area the change touches
    (`.ai/decisions/README.md` has an area column — do not read all ADRs).

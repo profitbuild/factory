@@ -2,7 +2,7 @@
 
 Owned by the maintainer. Agents read this file and never edit it. Every reviewer reads this file and
 the file of its own dimension (the product's, in `.ai/rules/review/`), no other review rule file — except the product's
-`.ai/rules/review/_calibration.md` when there is one ("Calibration" below), and `factory.md`, which
+`.ai/rules/review/_calibration.md`, which every reviewer opens every time ("Calibration" below), and `factory.md`, which
 `review-security` and `review-architecture` also read when the diff touches a path of the Owner-only list
 of `.ai/rules/protected-paths.md`: its `FAC-S` rules are security's, its `FAC-A` rules architecture's
 (backlog #0-161). This file and `factory.md` are the plugin's core, `plugins/autopilot/rules/review/` (#0-348 step
@@ -167,8 +167,8 @@ In both review rounds of backlog #0-60, three of four reviewers reported runs of
 ## Calibration
 
 A product's adjustments that apply to every dimension are the product's, not this file's: they are in its
-`.ai/rules/review/_calibration.md`, read from the base branch as a dimension's file is, when the base has one, and
-added there only by `/autopilot:apply-audit` from an accepted audit recommendation (id in parentheses). This file is
-the plugin's core, the same for every product, and a product runs a pinned copy of it whose check fails on any change
-(backlog #0-351 AC5, where the one line this section held moved to). A dimension's own adjustments
-stay in the `## Calibration` section of its file.
+`.ai/rules/review/_calibration.md`, read from the base branch as a dimension's file is (a product may have none: only
+git's answer says so, backlog #0-425), and added there only by `/autopilot:apply-audit` from an accepted audit
+recommendation (id in parentheses). This file is the plugin's core, the same for every product, and a product runs a
+pinned copy of it whose check fails on any change (backlog #0-351 AC5, where the one line this section held moved to).
+A dimension's own adjustments stay in the `## Calibration` section of its file.
