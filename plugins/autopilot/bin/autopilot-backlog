@@ -87,13 +87,16 @@ fi
 # named as one, is still compared).
 shared=$(jq -c '.queue.files + ["BACKLOG-DONE.md", ".factory/plugin.pin", "plugins/autopilot"]' <<<"$AUTOPILOT_CONFIG")
 
-# <owner>/<name> of a GitHub address in any of its forms, in lower case (GitHub does not tell the case of either apart),
-# and nothing for any other address. The pin's address and a clone's are both read here (backlog #0-426).
+# <owner>/<name> of a GitHub address, in lower case (GitHub does not tell the case of either apart), and nothing for any
+# other address. The forms read are https://github.com/, with a credential or without, git@github.com: and
+# ssh://git@github.com/, not one with a port. The pin's address and a clone's are both read here (backlog #0-426).
 github_repo() {
     tr '[:upper:]' '[:lower:]' <<<"$1" \
         | sed -nE 's#^(https://([^/@]*@)?github\.com/|(ssh://)?git@github\.com[:/])([a-z0-9_.-]+/[a-z0-9_.-]+)/?$#\4#p' \
         | sed 's#\.git$##'
 }
+# Any other address (an SSH host alias, another host) without the endings git ignores: its case may matter, so it stays.
+plain_address() { sed 's#/$##; s#\.git$##' <<<"$1"; }
 
 # Work in progress. One answer GitHub does not give makes it unknown, for every row no local branch holds.
 unknown=false
@@ -110,9 +113,9 @@ if pin=$(git show "$base:.factory/plugin.pin" 2>/dev/null); then
     fi
 fi
 
-# The clones beside this one (the header says what is read and why). An address is compared as <owner>/<name> on GitHub,
-# whatever its form, or as it is when it is no GitHub address, and is never printed: it can hold a credential.
-own_address=$(git config --get remote.origin.url 2>/dev/null)
+# The clones beside this one (the header says what is read and why). An address is compared as <owner>/<name> on GitHub
+# when github_repo reads it, by plain_address otherwise, and is never printed: it can hold a credential.
+own_address=$(plain_address "$(git config --get remote.origin.url 2>/dev/null)")
 own_repo=$(github_repo "$own_address")
 clones=
 unread=
@@ -124,7 +127,7 @@ for dir in "$root"/../*/; do
     branch=$(git --git-dir="$dir/.git" symbolic-ref --quiet --short HEAD 2>/dev/null); rc=$?
     # 1 is a detached HEAD, which names no branch; anything above is git failing.
     if [ "$rc" -gt 1 ]; then unread="$unread${unread:+, }$name"; continue; fi
-    address=$(git --git-dir="$dir/.git" config --get remote.origin.url 2>/dev/null)
+    address=$(plain_address "$(git --git-dir="$dir/.git" config --get remote.origin.url 2>/dev/null)")
     [ -n "$address" ] || continue
     if [ "$address" != "$own_address" ]; then
         of=$(github_repo "$address")

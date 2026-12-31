@@ -168,7 +168,8 @@ In both review rounds of backlog #0-60, three of four reviewers reported runs of
 
 A product's adjustments that apply to every dimension are the product's, not this file's: they are in its
 `.ai/rules/review/_calibration.md`, read from the base branch as a dimension's file is (a product may have none: only
-git's answer says so, backlog #0-425), and added there only by `/autopilot:apply-audit` from an accepted audit
-recommendation (id in parentheses). This file is the plugin's core, the same for every product, and a product runs a
-pinned copy of it whose check fails on any change (backlog #0-351 AC5, where the one line this section held moved to).
-A dimension's own adjustments stay in the `## Calibration` section of its file.
+git's answer says so, backlog #0-425; a read that fails is an `unverified` entry, not `NEEDS_HUMAN`), and added
+there only by `/autopilot:apply-audit` from an accepted audit recommendation (id in parentheses). This file is the
+plugin's core, the same for every product, and a product runs a pinned copy of it whose check fails on any change
+(backlog #0-351 AC5, where the one line this section held moved to). A dimension's own adjustments
+stay in the `## Calibration` section of its file.

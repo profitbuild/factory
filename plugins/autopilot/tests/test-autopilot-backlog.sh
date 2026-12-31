@@ -171,6 +171,20 @@ done
 git -C "$BESIDE/plugin-0-6" remote set-url origin https://github.com/other/plugin.git
 has "a clone of another repository says nothing" "$(printf '#0-6  Item 6\n      can start')" "$(view 3)"
 git -C "$BESIDE/plugin-0-6" remote set-url origin https://github.com/example/plugin.git
+# An origin that is no github.com address, here an SSH host alias: the same with and without .git or a / at its end, and
+# another repository when anything else differs (the challenge of factory#76).
+own=$(git -C "$CLONE" config --get remote.origin.url)
+git -C "$CLONE" remote set-url origin git@github-work:example/product.git
+for address in git@github-work:example/product git@github-work:example/product.git git@github-work:example/product/; do
+    git -C "$BESIDE/product-a" remote set-url origin "$address"
+    has "an SSH host alias is this repository: $address" "in progress: clone product-a" "$(view 3)"
+done
+for address in git@github-work:example/Product.git git@github-home:example/product.git; do
+    git -C "$BESIDE/product-a" remote set-url origin "$address"
+    hasnt "and another one is not: $address" "in progress: clone product-a" "$(view 3)"
+done
+git -C "$CLONE" remote set-url origin "$own"
+git -C "$BESIDE/product-a" remote set-url origin "$own"
 git -C "$BESIDE/plugin-0-6" branch -m feat/0-5-reused
 out=$(view 3)
 has "a branch that names an item wins over the directory" "$(printf '#0-5  Item 5\n      in progress: clone plugin-0-6 (feat/0-5-reused)')" "$out"
