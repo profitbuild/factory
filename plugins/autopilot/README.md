@@ -95,6 +95,11 @@ cases and each check on the made-up product, in the same CI.
       `FACTORY_BOT_LOGIN` and the `GIT_*` names are its bot's, `<slug>[bot]`. The preflight refuses a personal access
       token, a token that reaches a second repository, another login, and a login of `gh`'s own kept beside the app's
       token;
+    - `ntfy-topic` in that same directory, for the pushes to the owner's phone (`scripts/notify.sh`; without it nothing
+      is sent): one line, mode 600, written by the owner on the host, `~/.local/state/<the app's name>/ntfy-topic`.
+      `dev-token.mjs` leaves it alone. The topic is the channel's only secret, so it is never a variable of the
+      container, whose environment `devcontainer up` prints; `FACTORY_NTFY_SERVER`, the server's address, is one
+      (incident-platform backlog #0-336);
     - one issue with the stop label, opened and closed once: the preflight refuses while it sees none in any state,
       since it could not tell "no stop" from "may not read issues" (incident-platform backlog #0-330 AC4).
 11. **The owner's ship step.** `/autopilot:ready`, `/autopilot:plan-backlog` and `/autopilot:review` end by naming the

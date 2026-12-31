@@ -8,6 +8,8 @@
 # Backlog #0-328: a priority and a tag per event; a pull request of this repository (its origin) as the Click header and
 # any other URL dropped, another repository's included, the message still sent; the message holds the event, the detail, the stage and the repository's name only,
 # and the call with two arguments works as before.
+# Backlog #0-336: the topic is read from a file, never from the environment; a file that is missing, empty or holds no
+# topic sends nothing, and the answer names the file and never its text.
 # Run: plugins/autopilot/tests/test-notify.sh   (profitbuild/factory's CI runs it through run.sh)
 # ============================================================
 set -uo pipefail
@@ -28,31 +30,54 @@ exit "\${CURL_EXIT:-0}"
 STUB
 chmod +x "$WORK/bin/curl"
 
+# The script under test is a copy whose one constant, the topic's file, names a file of this test: the script takes the
+# path from nobody, so the test must not either (backlog #0-336).
+TOPIC_LINE='TOPIC_FILE=/run/factory-token/ntfy-topic'
+NOTIFY=$WORK/notify.sh TOPIC=$WORK/ntfy-topic
+if [ "$(grep -cxF "$TOPIC_LINE" "$SRC/plugins/autopilot/scripts/notify.sh")" != 1 ]; then
+    echo "::error::notify.sh has no single line '$TOPIC_LINE': this test would read the real file"; exit 1
+fi
+sed "s#^TOPIC_FILE=.*#TOPIC_FILE=$TOPIC#" "$SRC/plugins/autopilot/scripts/notify.sh" > "$NOTIFY"
+chmod +x "$NOTIFY"
+
 # run <name> <jq expression true of the answer> [VAR=value ...] — runs notify.sh blocked 0-1 with only those variables.
 run() {
     local name=$1 want=$2 out; shift 2
     rm -f "$WORK/calls"
-    out=$(env -u FACTORY_NTFY_TOPIC -u FACTORY_NTFY_SERVER "$@" PATH="$WORK/bin:$PATH" "$SRC/plugins/autopilot/scripts/notify.sh" blocked 0-1)
+    out=$(env -u FACTORY_NTFY_TOPIC -u FACTORY_NTFY_SERVER "$@" PATH="$WORK/bin:$PATH" "$NOTIFY" blocked 0-1)
     if printf '%s' "$out" | jq -e "(.sent | type) == \"boolean\" and ((.reason // \"\") | type) == \"string\" and ($want)" >/dev/null 2>&1
     then ok "$name"; else fail "$name: '$want' is false for: $out"; fi
 }
 no_call() { if [ ! -e "$WORK/calls" ]; then ok "... and curl was not called"; else fail "curl was called: $(tr '\n' ' ' < "$WORK/calls")"; fi; }
 
 echo "notify.sh"
-run "no topic sends nothing" '.sent == false and .reason == "FACTORY_NTFY_TOPIC not set"'
-no_call
+SERVER=FACTORY_NTFY_SERVER=https://ntfy.example.test
+# refused <name> [VAR=value ...]: nothing sent, the answer names the topic's file and holds none of its text.
+refused() { run "$1" ".sent == false and (.reason | contains(\"$TOPIC\")) and (.reason | contains(\"s3cret\") | not)" "${@:2}"; no_call; }
+refused "no file sends nothing, and the answer names it" "$SERVER"
+refused "the old variable is not read" "$SERVER" FACTORY_NTFY_TOPIC=s3cret
+: > "$TOPIC"
+refused "an empty file is no topic" "$SERVER"
+mkdir "$WORK/dir" && rm "$TOPIC" && ln -s "$WORK/dir" "$TOPIC"
+refused "a directory is no topic" "$SERVER"
+rm "$TOPIC"
+for bad in 's3cret/x' 's3cret x' $'s3cret\r\n' $'s3cret\nx' 's3cret?a=b' "s3cret$(printf '%060d' 0)"; do
+    printf '%s' "$bad" > "$TOPIC"
+    refused "a file with no topic in it is refused, its text not shown: $(printf '%q' "$bad")" "$SERVER"
+done
+printf 't0p1c\n' > "$TOPIC"
 run "a topic without a server sends nothing and says what to set" \
-    '.sent == false and (.reason | startswith("FACTORY_NTFY_SERVER not set"))' FACTORY_NTFY_TOPIC=t0p1c
+    '.sent == false and (.reason | startswith("FACTORY_NTFY_SERVER not set"))'
 no_call
 run "an empty server is no server" '.sent == false and (.reason | startswith("FACTORY_NTFY_SERVER not set"))' \
-    FACTORY_NTFY_TOPIC=t0p1c FACTORY_NTFY_SERVER=
+    FACTORY_NTFY_SERVER=
 no_call
-run "a topic and a server send" '.sent == true' FACTORY_NTFY_TOPIC=t0p1c FACTORY_NTFY_SERVER=https://ntfy.example.test
+run "a topic and a server send" '.sent == true' "$SERVER"
 if [ -e "$WORK/calls" ] && grep -qx 'https://ntfy.example.test/t0p1c' "$WORK/calls" && grep -qx 'Title: Autopilot: blocked' "$WORK/calls"; then
     ok "... one POST to <server>/<topic>, titled by the event"
 else fail "curl's arguments: $(tr '\n' ' ' < "$WORK/calls" 2>/dev/null)"; fi
 run "a failed curl is reported" '.sent == false and .reason == "curl failed"' \
-    FACTORY_NTFY_TOPIC=t0p1c FACTORY_NTFY_SERVER=https://ntfy.example.test CURL_EXIT=7
+    "$SERVER" CURL_EXIT=7
 
 # A repository of its own for the link's tests: notify.sh keeps a link only to a pull request of the repository its
 # origin names (review round 1 of #0-328), so the tests set that origin themselves.
@@ -64,8 +89,7 @@ origin https://github.com/profitbuild/demo-product.git
 # land in $WORK/calls.
 send() {
     rm -f "$WORK/calls"
-    (cd "$REPO" && env FACTORY_NTFY_TOPIC=t0p1c FACTORY_NTFY_SERVER=https://ntfy.example.test PATH="$WORK/bin:$PATH" \
-        "$SRC/plugins/autopilot/scripts/notify.sh" "$@" >/dev/null)
+    (cd "$REPO" && env "$SERVER" PATH="$WORK/bin:$PATH" "$NOTIFY" "$@" >/dev/null)
 }
 # has <name> <exact line of curl's arguments> / lacks <name> <regex>
 has()   { if grep -qxF -- "$2" "$WORK/calls" 2>/dev/null; then ok "$1"; else fail "$1: no '$2' in: $(tr '\n' ' ' < "$WORK/calls" 2>/dev/null)"; fi; }

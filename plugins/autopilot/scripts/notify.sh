@@ -18,13 +18,20 @@
 #   session ended, an audit report); pr-auto-merge, follow-up-proposed, merged 2 (for information; merged: the
 #   merge was seen and the next item named, `merged <pr> next-0-N`, backlog #0-326).
 #
-# No-op unless FACTORY_NTFY_TOPIC is set (a long random topic name; anyone who knows it can read it). FACTORY_NTFY_SERVER
-# names the server, with no default since backlog #0-283: the devcontainer's firewall opens only the server the image was
-# built with (the Dockerfile's FACTORY_NTFY_SERVER build argument, from the host's variable), so a default here would name
-# a host the firewall has not opened, and https://ntfy.sh, a publishing service, is opened only on purpose.
+# No-op without a topic (a long random name; anyone who knows it can read the pushes and send false ones). It is read from
+# a file, /run/factory-token/ntfy-topic, never from the environment (backlog #0-336): a container's environment is
+# printed by `devcontainer up` and `docker inspect`, and a log pasted into a session gave a topic away (2026-12-03). The
+# directory is the one the devcontainer already mounts read-only for the app's hour token, which the session's deny rule
+# and the shell guard keep agents out of. FACTORY_NTFY_TOPIC is not read even when set, so the old way cannot go on
+# unseen. No answer holds the file's text.
+# FACTORY_NTFY_SERVER, no secret, names the server, with no default since backlog #0-283: the devcontainer's firewall
+# opens only the server the image was built with (the Dockerfile's FACTORY_NTFY_SERVER build argument, from the host's
+# variable), so a default here would name a host the firewall has not opened, and https://ntfy.sh, a publishing service,
+# is opened only on purpose.
 # Tests: plugins/autopilot/tests/test-notify.sh
 # ============================================================
 set -uo pipefail
+TOPIC_FILE=/run/factory-token/ntfy-topic
 event=${1:-event}; detail=${2:--}; stage=${3:--}; url=${4:--}
 repo=$(basename "$(git rev-parse --show-toplevel 2>/dev/null || pwd)")
 msg="$event $detail"
@@ -46,13 +53,22 @@ if [ -n "$slug" ] && [[ $url =~ ^https://github\.com/([A-Za-z0-9._-]+/[A-Za-z0-9
     && [ "${BASH_REMATCH[1]}" = "$slug" ]; then
     headers+=(-H "Click: $url")
 fi
-if [ -z "${FACTORY_NTFY_TOPIC:-}" ]; then echo '{"sent":false,"reason":"FACTORY_NTFY_TOPIC not set"}'; exit 0; fi
+topic=$(cat "$TOPIC_FILE" 2>/dev/null)
+if [ -z "$topic" ]; then
+    echo "{\"sent\":false,\"reason\":\"no ntfy topic: $TOPIC_FILE is missing, unreadable or empty\"}"
+    exit 0
+fi
+# ntfy's own form of a topic. Anything else (a second line, a carriage return, a slash) would post to another address.
+if ! [[ $topic =~ ^[A-Za-z0-9_-]{1,64}$ ]]; then
+    echo "{\"sent\":false,\"reason\":\"$TOPIC_FILE holds no ntfy topic: one line of 1 to 64 letters, digits, _ or -\"}"
+    exit 0
+fi
 if [ -z "${FACTORY_NTFY_SERVER:-}" ]; then
     echo '{"sent":false,"reason":"FACTORY_NTFY_SERVER not set: export it on the host (e.g. https://ntfy.sh) and rebuild the devcontainer, which opens that host (docs/ai-factory.md, Setup 5)"}'
     exit 0
 fi
 server=$FACTORY_NTFY_SERVER
-if curl -fsS --max-time 10 "${headers[@]}" -d "$msg" "$server/$FACTORY_NTFY_TOPIC" >/dev/null; then
+if curl -fsS --max-time 10 "${headers[@]}" -d "$msg" "$server/$topic" >/dev/null; then
     echo '{"sent":true}'
 else
     echo '{"sent":false,"reason":"curl failed"}'
