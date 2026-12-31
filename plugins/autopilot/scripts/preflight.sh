@@ -8,7 +8,8 @@
 # (.factory/autopilot.json, backlog #0-344) on the base commit is missing or invalid; the current branch is not the
 # configured base branch (main here) or cannot fast-forward to its origin; an open issue carries the configured stop
 # label (`autopilot-stop` here), or no issue, open or closed, ever did (backlog #0-330: the token may not see them); gh's
-# token is not a GitHub App's that reaches this repository alone (backlog #0-330); the latest run of the configured CI workflow on a push to the base branch did not succeed (or has a status gh does not document); the circuit breaker
+# token is not a GitHub App's that reaches this repository alone (backlog #0-330); the latest run of the configured CI workflow on a push to the base branch did not succeed (or has a status gh does not document),
+# or there is none and no run of any branch is visible either (backlog #0-373: the token may not see them); the circuit breaker
 # tripped (FACTORY_MAX_BLOCKED consecutive BLOCKED items); an audit is due (FACTORY_AUDIT_EVERY shipped items
 # since the last one); the daily merge limit is reached (FACTORY_MAX_MERGES_PER_DAY); one of those three limits is
 # not set (they come from settings.autopilot.json's env, with no default); another run holds the lock (refreshed less

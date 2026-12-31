@@ -162,9 +162,9 @@ of 1 to 120 s (backlog #0-416), not `async`, a
   and a Factory guards check fails when the copy drifts, both ways: a copy that holds an entry the list lacks fails
   too (#0-122: ten copies had drifted; #0-168: the copies claimed `.node-version` before the list had it). Backed
   by: `check-protected-paths.sh` (the protected-path copies) and `check-web-access.sh` (the allow-list's). The same holds
-  for a value the product's configuration names (a guard or a script reads it from there, or a check compares its copy)
-  and for a script made after another one: a check compares the two, or the copy's header names its original, so that
-  who changes one finds the other. Check: a new list, value or script the diff writes a second time, and the check that
+  for a value the product's configuration names: a guard or a script reads it from there, or a check compares its copy.
+  A script made after another one, with differences it needs, is compared by a check where one can; for such a script
+  alone, a header that names its original is enough, so that who changes one finds the other. Check: a new list, value or script the diff writes a second time, and the check that
   compares it; a second list or value without such a check is a finding.
 - **FAC-A02 Agents' answers fail closed.** A missing, malformed or unsourced answer of an agent stops the item or
   counts as not settled, never as an approval: the workflow validates it (`valid()`, the schemas) and a fallback
