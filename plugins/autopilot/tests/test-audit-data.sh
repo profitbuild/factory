@@ -154,7 +154,7 @@ printf '### 0-40. t\n**Type:** bug · **Fixes:** #0-40 · **Escaped from:**\tshi
 prs_of "$(commit "the owner's marker with a tab")" "$(pr 40 o yes main)"
 printf 'x\n' >> BACKLOG-DONE.md
 GIT_AUTHOR_DATE=2026-01-05T00:00:00Z GIT_COMMITTER_DATE=2026-01-05T00:00:00Z commit "back-dated" >/dev/null
-cat > .ai/runs/state.json <<'EOF'
+mkdir -p .git/autopilot && cat > .git/autopilot/state.json <<'EOF'
 {"consecutiveBlocked":0,"shippedSinceAudit":3,"lastAudit":null,"history":[
  {"t":"2026-10-10T00:00:00Z","item":"0-4","outcome":"blocked","pr":"","stage":"implement"},
  {"t":"2026-10-10T01:00:00Z","item":"0-6","outcome":"blocked","pr":"","stage":"plan"},
@@ -332,7 +332,7 @@ jq --argjson extra "[$(ap 70 fix/0-50-x "$(run_body 20261010-120000 2)" null), $
   $(ap 75 fix/0-56-v "$(run_body 20261010-120000 1)" 2026-10-10T13:00:00Z),
   $(ap 76 feat/0-57-risk "$(body 1 consistent ACCEPT)" null | jq -c '.labels += [{"name":"risk-high"}]')]" \
    '. + $extra' "$WORK/autopilot.json" > "$WORK/autopilot.tmp" && mv "$WORK/autopilot.tmp" "$WORK/autopilot.json"
-jq '.history += [{"t":"2026-10-10T13:00:00Z","item":"0-55","outcome":"blocked","pr":"","stage":"implement"}]' .ai/runs/state.json > state.tmp && mv state.tmp .ai/runs/state.json
+jq '.history += [{"t":"2026-10-10T13:00:00Z","item":"0-55","outcome":"blocked","pr":"","stage":"implement"}]' .git/autopilot/state.json > state.tmp && mv state.tmp .git/autopilot/state.json
 plugins/autopilot/scripts/audit-data.sh 2026-10-09 >/dev/null
 expect_jq "AC1: the /ready merged before the run started, not a later correction" "$F" '.cases[] | select(.pr == 70) | .readyPr.number == 60 and .readyBound == "run" and .runStart == "2026-10-10T12:00:00Z"'
 expect_jq "AC2: an item readied on the branch of another item gets that PR" "$F" '.cases[] | select(.pr == 71) | .readyPr.number == 60 and .readyPr.itemsFrom == "diff" and .readyBound == "none"'

@@ -520,7 +520,7 @@ test('isolation: a probe recorded for another agent type, or for none, stops the
     [{ agentType: null, reason: 'no isolation probe was recorded for run run-1' }, /no isolation probe was recorded for run run-1: the reviewer did not send it/],
     [{ agentType: null }, /no probe was recorded: the reviewer did not send it/],
     [{}, /no probe was recorded/],
-    [{ error: 'the isolation record .ai/runs/isolation/run-1 is not a symlink' }, /isolation\.sh: the isolation record .* is not a symlink/],
+    [{ error: 'the isolation record .git/autopilot/isolation/run-1 is not a symlink' }, /isolation\.sh: the isolation record .* is not a symlink/],
     [null, /isolation\.sh returned no result/],
     // Review round 1: a type next to factory-ops' error, or next to _common.sh's failure, is not the script's answer.
     [{ agentType: 'autopilot:review-general', error: 'factory-ops could not run it' }, /isolation\.sh: factory-ops could not run it/],

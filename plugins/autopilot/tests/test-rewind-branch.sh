@@ -33,8 +33,8 @@ echo b > b.txt && git add b.txt && git commit -qm b && B=$(git rev-parse HEAD)
 echo c > c.txt && git add c.txt && git commit -qm c && C=$(git rev-parse HEAD)
 # A commit off the branch's line: on main.
 git switch -q main && echo s > s.txt && git add s.txt && git commit -qm side && SIDE=$(git rev-parse HEAD) && git switch -q "$BR"
-mkdir -p .ai/runs
-lock() { printf '%s\n' "$1" > .ai/runs/LOCK; }
+mkdir -p .ai/runs .git/autopilot
+lock() { printf '%s\n' "$1" > .git/autopilot/LOCK; }
 lock "run-1 $BASE $BR"
 
 run() { plugins/autopilot/scripts/rewind-branch.sh "$@"; }
@@ -57,7 +57,7 @@ refused "one argument too many"              "usage: rewind-branch.sh"      "$A"
 refused "a short sha"                        "not a full commit sha"        "${A:0:12}"
 refused "an option, not a sha"               "not a full commit sha"        --hard
 refused "a sha this clone does not hold"     "no commit"                    "$(printf 'e%.0s' $(seq 40))"
-rm .ai/runs/LOCK
+rm .git/autopilot/LOCK
 refused "no lock"                            "no autopilot run holds the lock" "$A"
 lock "run-1 $BASE"
 refused "a lock with no branch"              "recorded no branch"           "$A"

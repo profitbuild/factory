@@ -29,9 +29,9 @@ set -uo pipefail
 
 config_ref=base
 if [ "${1:-}" = --working-tree ]; then
-    [ -f "$RUNS_DIR/LOCK" ] && { jq -n '{error:"--working-tree is for the manual /autopilot:review only; an autopilot run holds .ai/runs/LOCK"}'; exit 1; }
+    [ -f "$STATE_DIR/LOCK" ] && { jq -n '{error:"--working-tree is for the manual /autopilot:review only; an autopilot run holds the lock"}'; exit 1; }
     # A /autopilot:seed-bugs run holds no lock, but its record (review round 1 of #0-345): its gate reads the base's configuration.
-    [ -f "$RUNS_DIR/SEED" ] && { jq -n '{error:"--working-tree is for the manual /autopilot:review only; a /autopilot:seed-bugs run is recorded in .ai/runs/SEED"}'; exit 1; }
+    [ -f "$STATE_DIR/SEED" ] && { jq -n '{error:"--working-tree is for the manual /autopilot:review only; a /autopilot:seed-bugs run is recorded (SEED)"}'; exit 1; }
     config_ref=tree; shift
 fi
 base=${1:-$(base_ref)}

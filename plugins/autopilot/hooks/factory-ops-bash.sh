@@ -45,8 +45,8 @@ one_call_per_agent() {
     json_checked "$rc" "factory-ops"
     [[ $agent =~ ^[A-Za-z0-9_-]{1,64}$ ]] || block "no agent_id in the call, so it cannot be counted: factory-ops runs one command per task (backlog #0-169)"
     [[ $tool =~ ^[A-Za-z0-9_-]{1,128}$ ]] || block "no tool_use_id in the call, so it cannot be counted: factory-ops runs one command per task (backlog #0-169)"
-    root=$(git rev-parse --show-toplevel 2>/dev/null) || block "cannot find the repository, so the call cannot be counted"
-    dir="$root/.ai/runs/ops-calls"
+    root=$(state_dir) || block "cannot find the run's state directory (git rev-parse --git-path autopilot), so the call cannot be counted"
+    dir="$root/ops-calls"
     mkdir -p "$dir" || block "cannot create $dir, so the call cannot be counted"
     # Marks of factory-ops runs that ended: each mark is one agent's, used for its one call (seconds), so a day is far
     # longer than any mark is needed, however long the autopilot's run (its lock is refreshed since #0-251, so the run
@@ -98,9 +98,8 @@ case "$1" in
         if [ "${1##*/}" = preflight.sh ]; then
             [ "${FACTORY_SESSION:-}" = autopilot ] \
                 || block "FACTORY_SESSION is not autopilot in the plugin's hooks, so the guards of the autopilot's session would not run: start the session with --settings .claude/settings.autopilot.json"
-            if ! { mkdir -p "$root/.ai/runs" && date +%s > "$root/.ai/runs/plugin-hooks-live"; }; then
-                block "cannot record that the plugin's hooks are live (.ai/runs/plugin-hooks-live), so the call is refused"
-            fi
+            record_hooks_live "$input" \
+                || block "cannot record that the plugin's hooks are live (plugin-hooks-live in the run's state directory, with this call's session_id), so the call is refused"
         fi
         exit 0 ;;
 esac

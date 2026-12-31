@@ -5,7 +5,8 @@
 # at all where its marketplace was declined; a session without them runs every agent unguarded, and nothing said so.
 # plugins/autopilot/scripts/plugin-live.sh, run first by /autopilot:review and by the workflows that start agents without the
 # autopilot's preflight (/autopilot:audit, /autopilot:docs-audit, /autopilot:seed-bugs), answers live only when this hook saw its call: it records the
-# time in .ai/runs/plugin-hooks-live. Every other command goes through untouched. Fails closed, like every hook here.
+# time and the session in plugin-hooks-live, in the run's state directory (_lib.sh's record_hooks_live, backlog #0-236,
+# #0-353). Every other command goes through untouched. Fails closed, like every hook here.
 # ============================================================
 set -uo pipefail
 trap 'case $? in 0|2) ;; *) echo "BLOCKED by ${0##*/}: the guard failed (exit $?), so the call is refused" >&2; exit 2 ;; esac' EXIT
@@ -16,9 +17,7 @@ cmd=$(json_get "$input" '.tool_input.command'); rc=$?
 json_checked "$rc" "the plugin's probe"
 case "$cmd" in
     plugins/autopilot/scripts/plugin-live.sh|./plugins/autopilot/scripts/plugin-live.sh)
-        root=$(git rev-parse --show-toplevel 2>/dev/null) || block "cannot find the repository, so the probe is refused"
-        if ! { mkdir -p "$root/.ai/runs" && date +%s > "$root/.ai/runs/plugin-hooks-live"; }; then
-            block "cannot record that the plugin's hooks are live (.ai/runs/plugin-hooks-live), so the probe is refused"
-        fi ;;
+        record_hooks_live "$input" \
+            || block "cannot record that the plugin's hooks are live (plugin-hooks-live in the run's state directory, with this call's session_id), so the probe is refused" ;;
 esac
 exit 0

@@ -17,7 +17,8 @@ run is decided here.
    If $ARGUMENTS names no item, list the five highest-priority open items without an `**Autopilot:**` line
    and ask which one; don't guess.
 2. Invoke the `autopilot:ready-checker` agent (the plugin's, backlog #0-347) on the item. Show its report as it is.
-3. Ask the owner, in one message, to confirm or correct: the acceptance criteria (`AC1.` …), `Risk`, `Complexity`,
+3. Ask the owner, in one message, to confirm or correct: the approach (the checker's point 13, `ready.md` point 2;
+   where it gives two ways, both with their costs; backlog #0-383), the acceptance criteria (`AC1.` …), `Risk`, `Complexity`,
    `Depends on`, `Touches`, the owner's check, for a bug its reproduction (the checker's points 10–12, `ready.md`
    points 9–11; backlog #0-327), and whether the item is `ready`, `not-ready` or `human-only`. Never choose `ready`
    on the owner's behalf; an unanswered question means `not-ready`. If a criterion or Touches needs a path the
@@ -33,7 +34,11 @@ run is decided here.
    a follow-up's `proposed`; keep its `**Follow-up of:**`), the `**Touches:**` line under it (the `**Autopilot:**` and `**Touches:**` lines may
    wrap: `_backlog.sh` reads each to the next blank line, heading or line that starts with another `**` field, the
    Autopilot line's own Risk, Complexity, Depends on and Follow-up of continuing it, backlog #0-335; a blank line inside
-   one ends it; the Type/Priority/Status line is read alone, so it does not wrap), and an `**Acceptance
+   one ends it; the Type/Priority/Status line is read alone, so it does not wrap), the approach the owner confirmed as
+   `**Approach (decided).**`, in place of the item's own `**Approach…**` paragraph, or after its `**Problem.**` when it
+   has none (what another paragraph, `**Options.**` or `**Work.**` say, still says against it is corrected or removed: the
+   architect follows this text, and the reasons go to the `**Ready check.**`; an approach not confirmed keeps its
+   heading, and the item is `not-ready`), and an `**Acceptance
    criteria.**` block with the numbered criteria (keep the existing prose `**Acceptance.**` paragraph; a follow-up's
    draft criteria are replaced by the confirmed ones), and at the end of its section, in this order: a
    `**Reproduction.**` paragraph for a bug (its steps, `Expected:`, `Evidence:` with no customer's data, `ready.md` point

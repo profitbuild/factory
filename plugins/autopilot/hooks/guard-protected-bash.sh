@@ -25,6 +25,7 @@
 #            Review round 1 of #0-346 (sec-5e1a): .ai/runs/plugin-hooks-live, the record the preflight and
 #            plugin-live.sh trust as proof that the plugin's hooks are loaded (factory-ops-bash.sh and plugin-probe.sh,
 #            hooks, write it), the same way.
+#            (Since backlog #0-236 these records are in git's directory, .git/autopilot, under the entry .git/.)
 # A command that only reads (git diff/log/show, cat, grep, ls, head, tail, wc) passes.
 # Also refused, whatever the verb: commands naming a secret (docker/.env, docker/secrets, application-local,
 # credentials files, gh/ssh config) and `git diff --no-index`, which reads any file around the Read denies.
@@ -81,7 +82,8 @@ why=$(gh_label_unsafe "$cmd") || block "the gh label check failed, so the comman
 # Backlog #0-235 (sec-4a1d): git's own way to the ignored runtime state, without naming it (`git add -f .ai/runs`, then
 # `git rm -r -f .ai/runs`; `git mv .ai x`); backlog #0-372 AC9: a path write read as words against the protected
 # entries (`git mv x plugins` after `git mv plugins old`, #0-354). The pattern check below only sees a command that
-# names a protected path, as text.
+# names a protected path, as text. Since backlog #0-236 the runtime state is in git's own directory (.git/autopilot),
+# which git never stages or removes, so the first of these reaches nothing; the paths into it are under .git/.
 why=$(git_path_unsafe "$cmd") || block "the path-write check failed, so the command is refused${why:+: $why}"
 [ -z "$why" ] || block "$why"
 why=$(redirect_unsafe "$cmd") || block "the redirection check failed, so the command is refused${why:+: $why}"

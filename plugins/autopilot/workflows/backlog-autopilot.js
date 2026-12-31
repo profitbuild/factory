@@ -117,7 +117,7 @@ let noAnswer = null
 
 // Fixed (backlog #0-206): an agent that ends without its structured answer (its maxTurns spent, the runtime's
 // error) made agent() throw, and the exception ended the whole workflow before any caller's `stopItem` ran: runs
-// wf_bc03d7e8-742 (the architect, 40 turns) and wf_c1597fde-23e (the implementer, 120 turns) left `.ai/runs/LOCK`
+// wf_bc03d7e8-742 (the architect, 40 turns) and wf_c1597fde-23e (the implementer, 120 turns) left the lock (`.git/autopilot/LOCK`)
 // with no state recorded, no draft PR and no notification. Every agent call goes through here, so here it becomes
 // the `null` every caller already stops on ("… gave no answer"), and the reason is kept for the stop. The calls
 // inside stopItem are covered the same way: a shipper that fails still lets `state.sh record` release the lock. If
@@ -353,7 +353,7 @@ async function enterPhase(name) {
   await heartbeat()
 }
 
-// The run's heartbeat (backlog #0-251): `.ai/runs/LOCK` turns stale FACTORY_LOCK_HOURS after its mtime, and it was
+// The run's heartbeat (backlog #0-251): the lock (`.git/autopilot/LOCK`) turns stale FACTORY_LOCK_HOURS after its mtime, and it was
 // written once, at the start, so a live run longer than that could be taken over by another session's preflight. The
 // workflow's code runs only between agents, so it refreshes the lock there: at every phase, review round and test-gate
 // attempt; the window then counts from the run's last stage, and a dead run's lock still turns stale. Only once the
@@ -729,7 +729,7 @@ async function settleRound(item, head, mergeBase) {
 }
 
 // What the run holds, for its error boundary (backlog #0-213):
-// - `lock`: from the preflight that took `.ai/runs/LOCK` until a `state.sh` call releases it (release() below);
+// - `lock`: from the preflight that took the lock (`.git/autopilot/LOCK`) until a `state.sh` call releases it (release() below);
 // - `item`: what stopItem stops once the item has started, `{ itemId, id }` after start-item.sh or resume-item.sh, the
 //   picker's whole answer once its branch is recorded in the lock (`state.sh branch`: until then the shipper may not
 //   push it, so no draft PR).
@@ -768,7 +768,7 @@ async function attempt(label, step) {
 
 // The run's error boundary (backlog #0-213). Fixed: #0-206 turned an agent call that throws into the `null` its caller
 // stops on, but an exception of this script's own code (a field read off an answer the schema let through, q() refusing
-// an argument, a helper's error) still ended the workflow with `.ai/runs/LOCK` held, no state and no notification: in a
+// an argument, a helper's error) still ended the workflow with the lock (`.git/autopilot/LOCK`) held, no state and no notification: in a
 // continuous session (ADR-0066) the factory would stand with no one told, and the next run refused (a lock held). Here
 // it ends as any stop does, by what the run holds, as seed-bugs.js's finish() does (#0-176):
 // - the lock: stopItem, with the item when one has started (a draft PR once its branch is recorded), else unlock and
