@@ -134,3 +134,10 @@ cases and each check on the made-up product, in the same CI.
     error with its reasons, since the autopilot then starts nothing. Two queue rows that would write one file of their
     Touches are a warning, a reason to look and not a ban (incident-platform backlog #0-403). It writes nothing;
     `git fetch` first for the newest.
+14. **What a run cost.** A run that records its outcome leaves `traces/<run id>.json` in git's own directory
+    (`$(git rev-parse --git-path autopilot)`), beside the state whose history names the run: per agent call its stage,
+    round, model, tokens by kind, time and the commits it added, and the run's totals
+    (`scripts/run-trace.sh`, from Claude Code's transcripts of the session; incident-platform backlog #0-204). What
+    could not be read is `not measured`, with the reason, and never stops the run. The files are local: a clone deleted
+    takes them with it. For one run in more detail (tools, programs, refusals), while Claude Code keeps its
+    transcripts: `scripts/run-summary.sh <the run's wf_ directory>`.
