@@ -87,25 +87,36 @@ fi
 # named as one, is still compared).
 shared=$(jq -c '.queue.files + ["BACKLOG-DONE.md", ".factory/plugin.pin", "plugins/autopilot"]' <<<"$AUTOPILOT_CONFIG")
 
+# <owner>/<name> of a GitHub address, in lower case (GitHub does not tell the case of either apart), and nothing for any
+# other address. The forms read are https://github.com/, with a credential or without, git@github.com: and
+# ssh://git@github.com/, not one with a port. The pin's address and a clone's are both read here (backlog #0-426).
+github_repo() {
+    tr '[:upper:]' '[:lower:]' <<<"$1" \
+        | sed -nE 's#^(https://([^/@]*@)?github\.com/|(ssh://)?git@github\.com[:/])([a-z0-9_.-]+/[a-z0-9_.-]+)/?$#\4#p' \
+        | sed 's#\.git$##'
+}
+# Any other address (an SSH host alias, another host) without the endings git ignores: its case may matter, so it stays.
+plain_address() { sed 's#/$##; s#\.git$##' <<<"$1"; }
+
 # Work in progress. One answer GitHub does not give makes it unknown, for every row no local branch holds.
 unknown=false
 heads=$(gh pr list --state open --json headRefName --limit 300 --jq '.[].headRefName' 2>/dev/null) || { unknown=true; heads=; }
 plugin_repo=
 plugin_prs='[]'
 if pin=$(git show "$base:.factory/plugin.pin" 2>/dev/null); then
-    source=$(sed -n 's/^PLUGIN_SOURCE=//p' <<<"$pin" | head -1)
-    if [[ "$source" =~ ^https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)$ ]]; then
-        plugin_repo=${BASH_REMATCH[1]%.git}
+    plugin_repo=$(github_repo "$(sed -n 's/^PLUGIN_SOURCE=//p' <<<"$pin" | head -1)")
+    if [ -n "$plugin_repo" ]; then
+        # @tsv writes a line break in a title as \n: one pull request is one line, so no title can pass for a number.
         lines=$(gh pr list --repo "$plugin_repo" --state open --json number,title --limit 300 \
-                    --jq '.[] | "\(.number)\t\(.title)"' 2>/dev/null) || { unknown=true; lines=; }
+                    --jq '.[] | [.number, .title] | @tsv' 2>/dev/null) || { unknown=true; lines=; }
         plugin_prs=$(jq -R -s 'split("\n") | map(select(length > 0) | split("\t") | {number: .[0], title: (.[1:] | join("\t"))})' <<<"$lines")
     fi
 fi
 
-# The clones beside this one (the header says what is read and why). An address is compared as <owner>/<name> on GitHub,
-# whatever its form, and is never printed: it can hold a credential.
-repository() { sed -E 's#^(https://([^/@]*@)?github\.com/|(ssh://)?git@github\.com[:/])##; s#/$##; s#\.git$##' <<<"$1"; }
-own_repo=$(repository "$(git config --get remote.origin.url 2>/dev/null)")
+# The clones beside this one (the header says what is read and why). An address is compared as <owner>/<name> on GitHub
+# when github_repo reads it, by plain_address otherwise, and is never printed: it can hold a credential.
+own_address=$(plain_address "$(git config --get remote.origin.url 2>/dev/null)")
+own_repo=$(github_repo "$own_address")
 clones=
 unread=
 for dir in "$root"/../*/; do
@@ -116,9 +127,13 @@ for dir in "$root"/../*/; do
     branch=$(git --git-dir="$dir/.git" symbolic-ref --quiet --short HEAD 2>/dev/null); rc=$?
     # 1 is a detached HEAD, which names no branch; anything above is git failing.
     if [ "$rc" -gt 1 ]; then unread="$unread${unread:+, }$name"; continue; fi
-    of=$(repository "$(git --git-dir="$dir/.git" config --get remote.origin.url 2>/dev/null)")
-    [ -n "$of" ] || continue
-    [ "$of" = "$own_repo" ] || [ "$of" = "$plugin_repo" ] || continue
+    address=$(plain_address "$(git --git-dir="$dir/.git" config --get remote.origin.url 2>/dev/null)")
+    [ -n "$address" ] || continue
+    if [ "$address" != "$own_address" ]; then
+        of=$(github_repo "$address")
+        [ -n "$of" ] || continue
+        [ "$of" = "$own_repo" ] || [ "$of" = "$plugin_repo" ] || continue
+    fi
     trunk=$(git --git-dir="$dir/.git" symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null) || trunk=${head#refs/remotes/}
     [ "$branch" = "${trunk#origin/}" ] && continue
     clones="$clones$(jq -nc --arg name "$name" --arg branch "$branch" '{name: $name, branch: $branch}')"$'\n'
@@ -138,6 +153,9 @@ view=$(printf '%s' "$backlog" | jq -r --argjson 'done' "$done_ids" --argjson q "
     '"$WHY_JQ"'
     '"$TITLE_ITEMS_JQ"'
     '"$DIRECTORY_ITEMS_JQ"'
+    # A name others chose (a branch, a directory) reaches the terminal as printable ASCII only: git refuses the ASCII
+    # control characters in a branch name, not U+009B or a character that turns the text around (backlog #0-426).
+    def shown: gsub("[^ -~]"; "?");
     def prLock($id): [$prs[] | select(any(.title | titleItems[]; . == $id))] | first // null;
     def cloneOf($id): [$clones[]
         | select((.branch | branchItems) as $named
@@ -145,10 +163,10 @@ view=$(printf '%s' "$backlog" | jq -r --argjson 'done' "$done_ids" --argjson q "
     def state($id):
       ($byId[$id]) as $it
       | if isDone($id) then {s: "done"}
-        elif lockedBy($id) != null then {s: "in progress", note: "branch \(lockedBy($id))"}
+        elif lockedBy($id) != null then {s: "in progress", note: "branch \(lockedBy($id) | shown)"}
         elif prLock($id) != null then {s: "in progress", note: "\($repo)#\(prLock($id).number)"}
         elif cloneOf($id) != null
-          then (cloneOf($id) | {s: "in progress", note: "clone \(.name) (\(if .branch == "" then "no branch" else .branch end))"})
+          then (cloneOf($id) | {s: "in progress", note: "clone \(.name | shown) (\(if .branch == "" then "no branch" else (.branch | shown) end))"})
         elif $unknown then {s: "unknown", note: "GitHub did not answer"}
         elif $it.autopilot == "human-only" then
           ([$it.dependsOn[] | select(isDone(.) | not) | "#" + .]) as $open
@@ -184,7 +202,7 @@ view=$(printf '%s' "$backlog" | jq -r --argjson 'done' "$done_ids" --argjson q "
              | join(""))] | join(""))
     + (if ($warnings | length) > 0 then "\n\nWarning: the same file in two items at once (a reason to look, not a ban)\n" + ($warnings | map("  " + .) | join("\n")) else "" end)
     + "\n\n✓ done  ▶ in progress (a branch, a pull request or a clone beside this one names it)  ○ can start  · waits  ? unknown (GitHub did not answer)"
-    + (if $unread == "" then "" else "\nNot read, git cannot open it: \($unread)." end)
+    + (if $unread == "" then "" else "\nNot read, git cannot open it: \($unread | shown)." end)
     + "\nNot seen: a branch whose name holds no /0-N-, in a clone whose directory names no item either; a pull request of the plugin'"'"'s repository whose title names no \"backlog #0-N\"; and work not pushed from another machine or directory."
     + "\nA clone left on the branch of an open item shows it in progress until it is back on its base branch."
     + (if $repo == "" then "\nNo .factory/plugin.pin naming a GitHub repository: the plugin'"'"'s pull requests are not read."
