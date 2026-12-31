@@ -33,8 +33,8 @@ labels are the record.
   directly: backlog #0-129), seeded-defect
   results, the run history.
 - The reviewer's criteria `.ai/rules/review/<dimension>.md`, `plugins/autopilot/rules/review/_common.md` and the
-  product's `.ai/rules/review/_calibration.md` (when there is one), its definition
-  `plugins/autopilot/agents/review-<dimension>.md` (`.claude/agents/review-<dimension>.md` before backlog #0-347).
+  product's `.ai/rules/review/_calibration.md` (open it every time: only the answer says whether there is one), its
+  definition `plugins/autopilot/agents/review-<dimension>.md` (`.claude/agents/review-<dimension>.md` before backlog #0-347).
 - `.ai/audit/decisions.md` and the previous report: what was accepted (check its metric now), what was
   rejected (do not propose it again without new evidence).
 - Read-only GitHub commands when a case needs more than the data file: `gh pr view <n>`, `gh pr diff <n>`,

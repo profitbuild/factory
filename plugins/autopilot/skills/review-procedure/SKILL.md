@@ -79,7 +79,8 @@ four times in one review, and one stopped reading after a refusal.
    The calibration, every time: run `git show refs/remotes/origin/HEAD:.ai/rules/review/_calibration.md`. Only its
    answer says whether the base has the file (backlog #0-425: 361 of 430 reviews never ran it, and many of them wrote
    that the base has none). A readable report says in one line what came of it: read; the base has none (git: the path does not exist),
-   which is no `unverified` entry; or the read failed, with git's error, which is one.
+   which is no `unverified` entry; or the read failed, with git's error, which is one. That is the exception to the
+   `NEEDS_HUMAN` above: without the calibration you still have your rules.
 2. `.ai/work/<item>/handoff.md` when it exists: facts to verify, not arguments to accept.
 3. The `.ai/context/` file your criteria file names, and the ADRs whose area the change touches
    (`.ai/decisions/README.md` has an area column — do not read all ADRs).

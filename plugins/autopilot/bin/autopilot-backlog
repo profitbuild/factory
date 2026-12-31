@@ -103,8 +103,9 @@ plugin_prs='[]'
 if pin=$(git show "$base:.factory/plugin.pin" 2>/dev/null); then
     plugin_repo=$(github_repo "$(sed -n 's/^PLUGIN_SOURCE=//p' <<<"$pin" | head -1)")
     if [ -n "$plugin_repo" ]; then
+        # @tsv writes a line break in a title as \n: one pull request is one line, so no title can pass for a number.
         lines=$(gh pr list --repo "$plugin_repo" --state open --json number,title --limit 300 \
-                    --jq '.[] | "\(.number)\t\(.title)"' 2>/dev/null) || { unknown=true; lines=; }
+                    --jq '.[] | [.number, .title] | @tsv' 2>/dev/null) || { unknown=true; lines=; }
         plugin_prs=$(jq -R -s 'split("\n") | map(select(length > 0) | split("\t") | {number: .[0], title: (.[1:] | join("\t"))})' <<<"$lines")
     fi
 fi

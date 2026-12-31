@@ -28,7 +28,12 @@ cat > "$WORK/bin/gh" <<EOF
 #!/bin/sh
 [ -f "$WORK/gh-fails" ] && exit 1
 case " \$* " in
-    *" --repo "*) [ -f "$WORK/gh-repo-fails" ] && exit 1; cat "$WORK/plugin-prs" 2>/dev/null ;;
+    *" --repo "*) [ -f "$WORK/gh-repo-fails" ] && exit 1
+        # With plugin-prs.json the script's own --jq filter runs on it, as gh runs it on GitHub's answer.
+        if [ -f "$WORK/plugin-prs.json" ]; then
+            while [ \$# -gt 1 ] && [ "\$1" != --jq ]; do shift; done
+            jq -r "\$2" "$WORK/plugin-prs.json"
+        else cat "$WORK/plugin-prs" 2>/dev/null; fi ;;
     *) cat "$WORK/open-prs" 2>/dev/null ;;
 esac
 exit 0
@@ -121,6 +126,12 @@ hasnt "a title naming #0-60 holds no #0-6" "example/plugin#13" "$out"
 printf '13\tdocs: sixty (test-product backlog #0-60)\n' > "$WORK/plugin-prs"
 has "#0-6 can start when only #0-60 is named" "$(printf '#0-6  Item 6\n      can start')" "$(view 3)"
 : > "$WORK/open-prs"; : > "$WORK/plugin-prs"
+# A title with a line break stays one pull request: its second line is no number of another (review round 1 of factory#76).
+printf '[{"number": 14, "title": "docs: six\\nforged\\t(test-product backlog #0-6)"}]\n' > "$WORK/plugin-prs.json"
+out=$(view 3)
+has "a title with a line break is read whole, under its own number" "in progress: example/plugin#14" "$out"
+hasnt "and its second line is not printed as a number" "forged" "$out"
+rm -f "$WORK/plugin-prs.json"
 
 echo "GitHub not answering (AC8)"
 touch "$WORK/gh-fails"
