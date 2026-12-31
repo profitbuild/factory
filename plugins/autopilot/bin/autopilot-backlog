@@ -11,9 +11,9 @@
 # line), never the working tree: the queue the owner approved, as next-item.sh reads the run's base:
 #   - .ai/plan/queue.md, BACKLOG.md and BACKLOG-DONE.md, through _backlog.sh only (one parser of each file);
 #   - the open pull requests' head branches here, and the local branches (worktrees' too): a name holding /0-N- is
-#     item 0-N in progress, and so is each item of a run of them, /0-N-0-M- (NAME_ITEMS_JQ);
+#     item 0-N in progress, and so is each item of a run, /0-N-0-M-, by next-item.sh's lock (LOCKED_BY_JQ);
 #   - the open pull requests' titles of the repository .factory/plugin.pin names (the plugin's own, whose branches
-#     need not name the item): a title naming "backlog #0-N" is item 0-N in progress (TITLE_ITEMS_JQ);
+#     are not read): a title naming "backlog #0-N" is item 0-N in progress (TITLE_ITEMS_JQ);
 #   - the clones beside this one, the directories next to its root, of this repository or of the plugin's (backlog
 #     #0-422): each session works in a clone of its own, and nothing else shows its work before it is pushed, nor
 #     between the merge in the plugin's repository and the pull request that moves the pin. A clone that is not on its
@@ -28,11 +28,11 @@
 # done; n counts open groups. Four states, and unknown when GitHub does not answer, are worked out here and stored
 # nowhere:
 #   done          in BACKLOG-DONE.md's table
-#   in progress   a branch or pull request names it (said which)
+#   in progress   a branch, a pull request or a clone beside this one names it (said which)
 #   can start     a ready item: next-item.sh's own rule (WHY_JQ); a human-only one: Open, its dependencies done, not
 #                 in progress
 #   waits         anything else, with why
-# GitHub not answering makes every row that no local branch holds "unknown", never "can start" (fail closed). The
+# GitHub not answering makes every row that no local branch or clone holds "unknown", never "can start" (fail closed). The
 # queue and the backlog are first checked by check-queue.sh, as next-item.sh checks them before why(): when it refuses
 # them, the autopilot starts nothing, so neither does this view: it prints check-queue.sh's errors, each naming its row
 # or item, and exits 1 (#0-403 AC8; review round 1 of factory#55: a copy of part of its checks here had already fallen
@@ -137,16 +137,15 @@ view=$(printf '%s' "$backlog" | jq -r --argjson 'done' "$done_ids" --argjson q "
   | '"$LOCKED_BY_JQ"'
     '"$WHY_JQ"'
     '"$TITLE_ITEMS_JQ"'
-    '"$NAME_ITEMS_JQ"'
+    '"$DIRECTORY_ITEMS_JQ"'
     def prLock($id): [$prs[] | select(any(.title | titleItems[]; . == $id))] | first // null;
-    def branchOf($id): [$locks[] | select(any(branchItems[]; . == $id))] | first // null;
     def cloneOf($id): [$clones[]
         | select((.branch | branchItems) as $named
                  | any((if $named == [] then (.name | directoryItems) else $named end)[]; . == $id))] | first // null;
     def state($id):
       ($byId[$id]) as $it
       | if isDone($id) then {s: "done"}
-        elif branchOf($id) != null then {s: "in progress", note: "branch \(branchOf($id))"}
+        elif lockedBy($id) != null then {s: "in progress", note: "branch \(lockedBy($id))"}
         elif prLock($id) != null then {s: "in progress", note: "\($repo)#\(prLock($id).number)"}
         elif cloneOf($id) != null
           then (cloneOf($id) | {s: "in progress", note: "clone \(.name) (\(if .branch == "" then "no branch" else .branch end))"})

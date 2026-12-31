@@ -1,0 +1,13 @@
+# The items the directory of a clone names (incident-platform backlog #0-422), read by autopilot-backlog when the clone's
+# branch names none: DIRECTORY_ITEMS_JQ (scripts/_backlog.sh); test-autopilot-backlog.sh runs every case through it. What a
+# branch names is item-lock-branches.tsv's.
+# Format: lines starting with # are comments; every other line is one case, two fields separated by one tab:
+#   <directory>	<the items, separated by a space, or ->
+factory-0-226	0-226
+tool-0-226-0-228	0-226 0-228
+0-7	0-7
+tool-0-415pin	-
+tool-0-415b	-
+tool-10-3	-
+tool-0-3-old	-
+tool	-

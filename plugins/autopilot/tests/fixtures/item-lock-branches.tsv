@@ -1,5 +1,6 @@
 # The lock of an item by an open pull request's head branch (incident-platform backlog #0-278 AC11, ADR-0060 D8 as
-# amended): an item 0-N is held by a head branch that contains /0-N- (a slash, the item, a dash), and by no other.
+# amended): an item 0-N is held by a head branch that names it right after a slash, a dash after it, alone or in a
+# run of items (/0-N-0-M-, incident-platform backlog #0-422), and by no other.
 # Both sides of the rule read this file: the plugin's next-item.sh, through plugins/autopilot/tests/test-queue.sh, and
 # the dispatcher's lock (dispatcher/src/github/item-lock.mjs), through dispatcher/test/item-lock.test.mjs.
 # Format: lines starting with # are comments; every other line is one case, three fields separated by one tab:
@@ -19,3 +20,15 @@
 0-3	feat/x0-3-y	free
 0-3	feat/0-30-x	free
 0-3	feat/0-3_x	free
+0-226	fix/0-226-0-228-scope-record	held
+0-228	fix/0-226-0-228-scope-record	held
+0-22	fix/0-226-0-228-scope-record	free
+0-300	factory/ci/0-1-0-20-0-300-x	held
+0-20	factory/ci/0-1-0-20-0-300-x	held
+0-2	factory/ci/0-1-0-20-0-300-x	free
+0-14	fix/0-9-to-5-0-14-x	free
+0-9	fix/0-9-to-5-0-14-x	held
+0-7	fix/scope-0-7-record	free
+0-7	docs/backlog-ready-0-7	free
+0-4	fix/0-3-0-4	free
+0-4	fix/0-3-10-4-x	free

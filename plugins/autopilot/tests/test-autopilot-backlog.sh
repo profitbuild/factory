@@ -5,8 +5,8 @@
 # one file, the plugin repository's (`--repo`) titles from another, and a failure of both, or of `--repo` alone, when a
 # third or a fourth exists. Also the title
 # rule (TITLE_ITEMS_JQ) against its cases, fixtures/item-pr-titles.tsv, and backlog_json's files (AC9, AC10). And the
-# clones beside this one (backlog #0-422), made next to it, with the rule of their names (NAME_ITEMS_JQ) against
-# fixtures/item-clone-names.tsv.
+# clones beside this one (backlog #0-422), made next to it, with the rule of their directories
+# (DIRECTORY_ITEMS_JQ) against fixtures/item-directory-names.tsv; the branch's rule is test-queue.sh's (LOCKED_BY_JQ).
 # Run: plugins/autopilot/tests/test-autopilot-backlog.sh   (profitbuild/factory's CI runs it through run.sh)
 # ============================================================
 set -uo pipefail
@@ -78,6 +78,8 @@ mkdir -p "$WORK/beside"
 git clone -q "$SRC" "$CLONE" || { echo "::error::cannot clone the product"; exit 1; }
 git -C "$CLONE" branch -q docs/0-7-seven
 view() { (cd "$CLONE" && plugins/autopilot/bin/autopilot-backlog "$@" 2>&1); }
+
+next_item() { (cd "$CLONE" && plugins/autopilot/scripts/next-item.sh "$(git rev-parse refs/remotes/origin/HEAD)" 2>&1); }
 
 BESIDE=$WORK/beside
 clone_beside() {   # clone_beside <directory> <branch> [address of its origin]
@@ -189,14 +191,27 @@ clone_beside product-b fix/0-4-x
 touch "$WORK/gh-fails"
 has "a clone is still seen when GitHub does not answer" "in progress: clone product-b" "$(view 3)"
 rm -f "$WORK/gh-fails"
-(cd "$CLONE" && plugins/autopilot/scripts/next-item.sh refs/remotes/origin/HEAD) > "$WORK/with" 2>&1
+next_item > "$WORK/with"
 rm -rf "$BESIDE/product-b"
-(cd "$CLONE" && plugins/autopilot/scripts/next-item.sh refs/remotes/origin/HEAD) > "$WORK/without" 2>&1
-clone_beside product-b "docs/$(jq -r '.item // "0-2"' "$WORK/without")-taken"
-(cd "$CLONE" && plugins/autopilot/scripts/next-item.sh refs/remotes/origin/HEAD) > "$WORK/taken" 2>&1
-if [ -s "$WORK/without" ] && cmp -s "$WORK/with" "$WORK/without" && cmp -s "$WORK/taken" "$WORK/without"; then ok "next-item.sh chooses the same with a clone beside, even one on the item it chooses"
+next_item > "$WORK/without"
+chosen=$(jq -r '.item // "" | ltrimstr("#")' "$WORK/without")
+clone_beside product-b "docs/${chosen:-0-2}-taken"
+next_item > "$WORK/taken"
+if [ -n "$chosen" ] && cmp -s "$WORK/with" "$WORK/without" && cmp -s "$WORK/taken" "$WORK/without"; then ok "next-item.sh chooses the same with a clone beside, even one on the item it chooses"
 else fail "next-item.sh's choice changed with a clone beside: $(head -c 300 "$WORK/without") / $(head -c 300 "$WORK/taken")"; fi
 rm -rf "$BESIDE/product-b"
+
+echo "an item a branch names second is held for the autopilot too (review round 1 of factory#66)"
+if [ -z "$chosen" ]; then fail "next-item.sh chose no item, so the case below shows nothing: $(head -c 300 "$WORK/without")"
+else
+    git -C "$CLONE" branch "fix/0-90-$chosen-both"
+    has "the view shows it in progress" "in progress: branch fix/0-90-$chosen-both" "$(view 9)"
+    second=$(next_item)
+    other=$(jq -r '.item // "none" | ltrimstr("#")' <<<"$second")
+    if [ -n "$other" ] && [ "$other" != "$chosen" ]; then ok "and next-item.sh does not choose it (#$chosen, now $other)"
+    else fail "next-item.sh chose #$chosen, which fix/0-90-$chosen-both holds"; fi
+    git -C "$CLONE" branch -q -D "fix/0-90-$chosen-both"
+fi
 
 echo "a pin that names no GitHub repository"
 printf 'PLUGIN_SOURCE=file:///somewhere/plugin\nPLUGIN_COMMIT=%040d\n' 0 > "$SRC/.factory/plugin.pin"
@@ -266,28 +281,20 @@ done < "$CASES"
 if [ "$cases" -ge 10 ]; then echo "  ok: the title rule agrees with all $cases cases of item-pr-titles.tsv"
 else fail "item-pr-titles.tsv holds $cases cases, fewer than its 10"; fi
 
-echo "the rule of a clone's names against its cases (backlog #0-422)"
-NAME_ITEMS_JQ=$(. "$SRC/plugins/autopilot/scripts/_backlog.sh" && printf '%s' "$NAME_ITEMS_JQ")
-CASES=$SRC/plugins/autopilot/tests/fixtures/item-clone-names.tsv
+echo "the rule of a clone's directory against its cases (backlog #0-422)"
+DIRECTORY_ITEMS_JQ=$(. "$SRC/plugins/autopilot/scripts/_backlog.sh" && printf '%s' "$DIRECTORY_ITEMS_JQ")
+CASES=$SRC/plugins/autopilot/tests/fixtures/item-directory-names.tsv
 cases=0
-while IFS=$'\t' read -r kind name want extra; do
-    case "$kind" in '#'*|'') continue ;; branch|directory) ;; *) fail "a malformed case in item-clone-names.tsv: $kind"; continue ;; esac
+while IFS=$'\t' read -r name want extra; do
+    case "$name" in '#'*|'') continue ;; esac
     cases=$((cases+1))
-    if [ -n "${extra:-}" ] || [ -z "$name" ] || [ -z "$want" ]; then fail "a malformed case in item-clone-names.tsv: $kind $name $want"; continue; fi
-    got=$(jq -n -r --arg n "$name" "$NAME_ITEMS_JQ"' $n | '"${kind}Items"' | if . == [] then "-" else join(" ") end') \
-        || { fail "jq could not run the rule on $kind $name"; continue; }
-    [ "$got" = "$want" ] || fail "$kind $name names '$got', the case says '$want'"
+    if [ -n "${extra:-}" ] || [ -z "$want" ]; then fail "a malformed case in item-directory-names.tsv: $name $want"; continue; fi
+    got=$(jq -n -r --arg n "$name" "$DIRECTORY_ITEMS_JQ"' $n | directoryItems | if . == [] then "-" else join(" ") end') \
+        || { fail "jq could not run the rule on $name"; continue; }
+    [ "$got" = "$want" ] || fail "the directory $name names '$got', the case says '$want'"
 done < "$CASES"
-if [ "$cases" -ge 20 ]; then echo "  ok: the rule agrees with all $cases cases of item-clone-names.tsv"
-else fail "item-clone-names.tsv holds $cases cases, fewer than its 20"; fi
-held=0
-while IFS=$'\t' read -r id branch want; do
-    [ "$want" = held ] || continue
-    held=$((held+1))
-    [ "$(jq -n --arg id "$id" --arg n "$branch" "$NAME_ITEMS_JQ"' any($n | branchItems[]; . == $id)')" = true ] \
-        || fail "$branch holds $id for the lock, and the view's rule does not name it"
-done < "$SRC/plugins/autopilot/tests/fixtures/item-lock-branches.tsv"
-if [ "$held" -gt 0 ]; then echo "  ok: the view names the item of all $held branches the lock holds"; else fail "item-lock-branches.tsv holds no held case"; fi
+if [ "$cases" -ge 8 ]; then echo "  ok: the rule agrees with all $cases cases of item-directory-names.tsv"
+else fail "item-directory-names.tsv holds $cases cases, fewer than its 8"; fi
 
 if [ "$failures" -gt 0 ]; then echo "$failures autopilot-backlog test(s) failed"; exit 1; fi
 echo "All autopilot-backlog tests passed."

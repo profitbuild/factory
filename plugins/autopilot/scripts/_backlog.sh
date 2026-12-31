@@ -75,13 +75,19 @@
 # prefix. backlog_json needs it set: a caller runs config_load first.
 
 # The lock of an item by a branch's name (backlog #0-278 AC11, ADR-0060 D8 as amended): item 0-N is held by a branch
-# whose name contains /0-N- (a slash, the item, a dash), and by no other. A jq definition, put in front of next-item.sh's
+# that names it right after a slash, a dash after it, alone or in a run of items: `fix/0-226-0-228-scope` holds #0-226 and
+# #0-228, and numbers further on (`fix/0-9-to-5-0-14-x`) are none. A jq definition, put in front of next-item.sh's
 # program; its cases are plugins/autopilot/tests/fixtures/item-lock-branches.tsv, which test-queue.sh runs through this very
 # definition and profitbuild/factory's dispatcher (src/github/item-lock.mjs) through its own, from the same file (backlog
 # #0-393; it was a copy before): one rule, two implementations, the same cases. Fixed: the rule lived only
-# inside next-item.sh's program, and the dispatcher's copy of it was checked against nothing of the product's.
+# inside next-item.sh's program, and the dispatcher's copy of it was checked against nothing of the product's. Fixed
+# (backlog #0-422, review round 1 of factory#66): only the first item of a run was held, so the autopilot could start one
+# that a session's branch named second.
 # shellcheck disable=SC2016 # $locks and $id are jq's variables, not the shell's
-LOCKED_BY_JQ='def lockedBy($id): [$locks[] | select(contains("/" + $id + "-"))] | first // null;'
+LOCKED_BY_JQ='
+    def branchItems: [scan("/(0-[0-9]+(?:-0-[0-9]+)*)-") | .[0] | scan("0-[0-9]+")];
+    def lockedBy($id): [$locks[] | select(any(branchItems[]; . == $id))] | first // null;
+'
 
 # Whether a ready item can start, and if not why (backlog #0-403 AC4): next-item.sh's rule, moved here so that
 # autopilot-backlog says "can start" by the very rule the autopilot chooses by, as LOCKED_BY_JQ is shared. A jq
@@ -108,8 +114,8 @@ WHY_JQ='
         else null end;
 '
 
-# The items a pull request's title names (backlog #0-403 AC6, AC7): the plugin's repository names its branches without
-# the item, so its CONTRIBUTING.md has the title name a product's items, as "(<product> backlog #0-N)" or
+# The items a pull request's title names (backlog #0-403 AC6, AC7): the plugin's repository is not the product's, so
+# its branches are not read, and its CONTRIBUTING.md has the title name a product's items, as "(<product> backlog #0-N)" or
 # "(<product> backlog #0-N, #0-M)". Every `#0-N` after the first "backlog #0-" is one, compared whole, so #0-4 is never
 # #0-40; "backlog" in any case, since "Backlog" is the slip a title most often has, and no other form ("backlog: #0-N",
 # "backlog item #0-N"): a title not in the form shows no work in progress (the independent review of factory#55). Its
@@ -118,17 +124,10 @@ WHY_JQ='
 # shellcheck disable=SC2016 # jq's code, not the shell's
 TITLE_ITEMS_JQ='def titleItems: if test("backlog #0-[0-9]"; "i") then (sub("^.*?backlog (?=#0-[0-9])"; ""; "i") | [scan("#(0-[0-9]+)") | .[0]]) else [] end;'
 
-# The items a clone's branch or directory names (backlog #0-422), for autopilot-backlog alone. A branch names the run of
-# items right after a slash, each followed by a dash: `fix/0-226-0-228-scope` is #0-226 and #0-228, and numbers further on
-# (`fix/0-9-to-5-0-14-x`) are none. So it names every item LOCKED_BY_JQ finds in it, and the ones after the first, which
-# that lock does not: next-item.sh's choice and the dispatcher's do not change. A directory names the run it ends with
-# (`tool-0-226`). Cases: plugins/autopilot/tests/fixtures/item-clone-names.tsv.
+# The items a clone's directory names (backlog #0-422), for autopilot-backlog alone, when the clone's branch names none: the
+# run its name ends with (`tool-0-226`, `tool-0-226-0-228`). Cases: plugins/autopilot/tests/fixtures/item-directory-names.tsv.
 # shellcheck disable=SC2016 # jq's code, not the shell's
-NAME_ITEMS_JQ='
-    def items: .[0] | scan("0-[0-9]+");
-    def branchItems: [scan("/(0-[0-9]+(?:-0-[0-9]+)*)-") | items];
-    def directoryItems: [scan("(?:^|-)(0-[0-9]+(?:-0-[0-9]+)*)$") | items];
-'
+DIRECTORY_ITEMS_JQ='def directoryItems: [scan("(?:^|-)(0-[0-9]+(?:-0-[0-9]+)*)$") | .[0] | scan("0-[0-9]+")];'
 
 # KNOWN_MODULES, the values above, is the configuration's `modules` plus `areas`, set by config_load (backlog #0-344).
 

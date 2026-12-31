@@ -1,5 +1,5 @@
 // The item's lock before a task starts (incident-platform backlog #0-278 AC9, AC11; ADR-0060 D8 as amended): an open
-// pull request whose head branch contains /<id>- holds the item, read with builder-app's token from a fake GitHub,
+// pull request whose head branch names the item (/<id>-, alone or in a run) holds it, read with builder-app's token from a fake GitHub,
 // every page, each through the retry helper; a list not read whole refuses the start; one of the dispatcher's own
 // tasks holds it only while it runs with a branch (a killed run's task with none does not: #0-277 AC13). The rule of
 // a branch is tested against plugins/autopilot/tests/fixtures/item-lock-branches.tsv, the cases the plugin's
@@ -67,7 +67,7 @@ test('AC9: every page is read, with builder-app\'s token: an item held on the se
   assert.ok(asked.every((r) => r.query.get('state') === 'open' && r.query.get('per_page') === '100'
     && r.query.get('direction') === 'asc' && /^Bearer ghs_/.test(r.headers.authorization)));
   assert.throws(() => refuseHeldByPull({ item: '0-278', heads: found }), (error) => error instanceof ItemLockError
-    && error.message === 'the item 0-278 is held by 1 open pull request (a head branch containing /0-278-): the run is '
+    && error.message === 'the item 0-278 is held by 1 open pull request (a head branch naming it): the run is '
       + 'refused' && !error.message.includes('factory/fix'));
   assert.doesNotThrow(() => refuseHeldByPull({ item: '0-27', heads: found }));
 });
