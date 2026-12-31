@@ -220,17 +220,27 @@ for c in './mvnw -q org.codehaus.gmaven:groovy-maven-plugin:2.1.1:execute -Dsour
     './mvnw verify -D skipTests' './mvnw verify --define skipTests' './mvnw verify -D"skipTests"' './mvnw verify -Dskip"Tests"' \
     './mvnw verify -D' './mvnw verify -DtestFailureIgnore' './mvnw verify -sevil.xml' './mvnw verify "-s" evil.xml' \
     './mvnw verify -f /tmp/other/pom.xml' './mvnw verify --file=/tmp/x.xml' './mvnw verify -Pother' './mvnw verify -amd' \
-    './mvnw verify -pl' './mvnw verify -pl -sevil.xml' './mvnw verify -pl "a b"' './mvnw' './mvnw -q' \
-    'mvn verify' './mvn? exec:exec' '/tmp/x/mvnw verify' 'MAVEN_ARGS=-DskipTests ./mvnw verify' 'timeout 60 ./mvnw verify -D skipTests' \
+    './mvnw verify -pl' './mvnw verify -pl -sevil.xml' './mvnw verify -pl "a b"' './mvnw verify -pl s*' './mvnw' './mvnw -q' \
+    'mvn verify' './mvn? exec:exec' './mv?w verify' './m?nw verify' './[m]vnw verify' './* verify' '/tmp/x/mvnw verify' 'MAVEN_ARGS=-DskipTests ./mvnw verify' 'timeout 60 ./mvnw verify -D skipTests' \
     "sh -c './mvnw verify -D skipTests'" 'cd shared && ./mvnw verify -D skipTests' './mvnw verify | tail -5' \
     './mvnw verify $OPTS' './mvnw verify -Dmaven.ext.class.path=x.jar' './mvnw antrun:run' './mvnw groovy:execute' \
     './mvnw verify -Dfailsafe.skip' './mvnw verify -Dcheckstyle.skip' './mvnw verify -Denforcer.skip' './mvnw verify -DskipITs'; do
     expect 2 "outside the closed form: $c" "$G" -- "$(bash_call "$c")"
 done
 for c in 'git add mvnw' 'git grep -n mvnw -- README.md' 'git log --oneline -5' 'ls mvnw' \
-    'git commit -m "docs: say when ./mvnw verify runs, never with -DskipTests"' 'git status --short && git diff HEAD'; do
+    'git commit -m "docs: say when ./mvnw verify runs, never with -DskipTests"' 'git status --short && git diff HEAD' 'ls *.md' 'plugins/autopilot/scripts/s*.sh'; do
     expect 0 "no Maven run: $c" "$G" -- "$(bash_call "$c")"
 done
+# The refusal tells an agent the form to use, so the guard lets through every option and goal that text names (the review
+# of factory#78: the text and the code are two copies of one list).
+form=$(sed -n "s/^MAVEN_FORM='\(.*\)'\$/\1/p" "$G")
+options=$(printf '%s\n' "${form%%<goal>*}" | grep -oE '\[-[^]]+\]' | tr -d '[]' | sed 's/<modules>/shared/; s/<tests>/ATest/; s/<true|false>/true/')
+goals=$(printf '%s\n' "${form##*a goal being }" | sed 's/ or /, /' | tr ',' '\n' | tr -d ' ')
+while IFS= read -r o; do expect 0 "the refusal's own form, option: $o" "$G" -- "$(bash_call "./mvnw $o verify")"; done <<<"$options"
+while IFS= read -r o; do expect 0 "the refusal's own form, goal: $o" "$G" -- "$(bash_call "./mvnw $o")"; done <<<"$goals"
+counts="$(grep -c . <<<"$options") options, $(grep -c . <<<"$goals") goals"
+if [ "$counts" = "9 options, 8 goals" ]; then echo "  ok: the refusal's form was read whole ($counts)"
+else echo "::error::the refusal's form reads as $counts: a new option or goal belongs in this count too"; failures=$((failures+1)); fi
 expect 0 "owner's session: lets -DskipTests through" env -u FACTORY_SESSION "$G" -- "$(jq -cn '{permission_mode: "default", tool_name: "Bash", tool_input: {command: "./mvnw -DskipTests install"}}')"
 
 D="$HOOKS/profile-hook.sh"

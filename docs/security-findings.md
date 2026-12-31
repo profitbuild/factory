@@ -26,7 +26,7 @@ leak, and how its security features are built (incident-platform backlog #0-417)
 
 ---
 
-## SF-2026-06: an agent could skip the tests, or run any Maven plugin, past the build guard
+## SF-2026-07: an agent could skip the tests, or run any Maven plugin, past the build guard
 
 - **Date:** 2026-12-31 (found and fixed).
 - **State:** fixed by incident-platform backlog #0-423, in the pull request that adds this entry; a product has the fix
@@ -56,7 +56,12 @@ passed one, and what a commit holds is scanned before a push and in CI.
 ### Fix (2026-12-31)
 - The guard reads the command's words as bash passes them and lets one closed form through: a few options, `-pl`,
   `-Dtest`, `-Dsurefire.failIfNoSpecifiedTests`, the phases up to `verify` that an agent needs, and `dependency:tree`.
-- **What stays open:** a test an agent writes is code, and the build runs it (incident-platform backlog #0-116).
+- **Weaker there than before:** the old guard refused the text `-DskipTests` in any command. The new one does not read a
+  Maven run behind a program that is no wrapper it knows (`stdbuf ./mvnw …`). No allow rule of the session matches such
+  a command, and `checks/check-agent-commands.rb` rules 4 and 5 keep it so.
+- **What stays open:** the build's own code, a test an agent writes or a plugin's execution it binds to a phase in a POM
+  (incident-platform backlog #0-116); and `-Dtest` with a pattern no test matches, which runs none and succeeds when
+  `failIfNoSpecifiedTests` is `false`, as before. The test gate's own command runs every test.
 
 ---
 
@@ -231,8 +236,8 @@ git accepts through the guard.
   `git_grep_unsafe`'s (review rounds 1 and 3 of factory#63). One rule passes both and can still commit unseen:
   `Bash(./mvnw *)`, rule 4's exemption for #0-116, runs the build's own code, and a Maven goal can run
   `git commit -n`; the profile's `guard-maven.sh` refuses the goals it names, and what such a commit holds is still
-  scanned before a push and in CI (the independent review of factory#63). Since SF-2026-06 that guard lets a few goals
-  through instead; a test the build runs can still commit so.
+  scanned before a push and in CI (the independent review of factory#63). Since SF-2026-07 that guard lets a few goals
+  through instead; the build's own code, a test or a plugin's execution in a POM, can still commit so.
 - **Weaker there than before:** `guard-tests.sh` refused the text `--no-verify` in any command, so it caught such a hidden
   commit when it was written with that option in full, though not with `-n` in a cluster. The text match was not kept: it
   is the list this fix replaces, and it refused plain searches for the option's name.

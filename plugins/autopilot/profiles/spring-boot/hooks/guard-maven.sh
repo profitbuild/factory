@@ -13,8 +13,8 @@
 # as bash passes them (shell_words), and each is one of the few below or the command is refused.
 #
 # Not seen, and let through: Maven's name put together by an expansion (`./mv${x}nw`), or run by a program that is no wrapper of
-# _lib.sh's (`stdbuf ./mvnw`): no allow rule of the session matches one (check-agent-commands.rb's rules 4 and 5). And what
-# the build itself runs: a test an agent writes is code, and it runs (backlog #0-116).
+# _lib.sh's (`stdbuf ./mvnw`): no allow rule of the session matches one (check-agent-commands.rb's rules 4 and 5). And the
+# build's own code: a test an agent writes, or a plugin's execution it binds to a phase in a POM (backlog #0-116).
 #
 # The spring-boot profile's half of what was the core's guard-tests.sh (backlog #0-346 AC5, step 4a.2b: Maven and Surefire are
 # the stack's), run by plugins/autopilot/hooks/profile-hook.sh Bash, as profile.json's `hooks` names it. The core keeps
@@ -44,6 +44,14 @@ refuse() {
 nl=$'\n'; tab=$'\t'
 # As bash joins it: a line continuation, quotes and backslashes removed. Without Maven's name there is nothing to read.
 plain=${cmd//\\$nl/}; plain=${plain//[\"\'\\]/}
+first=${plain#"${plain%%[![:space:]]*}"}; first=${first%%[[:space:]]*}
+case "${first##*/}" in
+    *[*?[]*)  # A glob in the program's name: bash's own match says whether it may become Maven's (./mv?w, ./*).
+        for name in mvnw mvn; do
+            # shellcheck disable=SC2053 # the right side is a pattern on purpose
+            [[ $name == ${first##*/} ]] && refuse "a glob where the program's name goes ($first)"
+        done ;;
+esac
 finds "$plain" '(^|[^[:alnum:]_-])mvnw?([^[:alnum:]_-]|$)' || exit 0
 
 words=$(shell_words "$cmd"); rc=$?
@@ -58,7 +66,6 @@ while IFS= read -r w; do list+=("$w"); done <<<"$words" || block "the command's 
 case "${list[0]}" in
     ./mvnw) ;;
     mvn|mvnw|*/mvn|*/mvnw) refuse "${list[0]} is not the product's ./mvnw" ;;
-    "$tab"*) refuse "a glob where the program's name goes (${list[0]#?})" ;;
     *=*) refuse "an assignment before Maven's name (${list[0]%%=*}) changes what it runs" ;;
     *)  # Another program: Maven's name is a path or a text to it (`git add mvnw`, a commit's message), unless it runs it.
         first=${list[0]##*/}
