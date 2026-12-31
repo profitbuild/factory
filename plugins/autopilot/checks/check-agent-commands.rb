@@ -33,12 +33,16 @@
 #      (_lib.sh) reads a command's own words, so a commit that a shell or a wrapper runs (`sh -c "git commit -n"`,
 #      `env git commit`), or that another git command runs (`git rebase -x`, `git -c core.hooksPath=… commit`, an
 #      alias), skips the pre-commit hook unseen, and only the allow rules keep it out (ADR-0075 as amended). So every
-#      `Bash(...)` allow rule that rule 4 reads, its exemptions included, fails when its first word is a program of
-#      _lib.sh's WRAPPER_PROGRAMS (read from there, one list), or a pattern outside a directory of the working tree
-#      (`*`, `/usr/bin/*`; `plugins/autopilot/scripts/*` runs a file of that directory); or when it is git and its second word is not
-#      a subcommand of GIT_NO_HIDDEN_COMMIT: a closed list, so an option before the subcommand (`git -c`), a pattern
-#      (`git *`) or a subcommand nobody judged fails until it is. Rule 4 asks whether a rule can remove a path, this
-#      whether it can commit unseen: a prefix judged for the first (git rebase, say) is not judged for the second.
+#      `Bash(...)` allow rule that rule 4 reads, its exemptions included, fails when its first word is an assignment
+#      (`A=1 git commit *`), a program of _lib.sh's WRAPPER_PROGRAMS (read from there, one list), or a pattern outside a
+#      named directory of the working tree (`*`, `./*`, `/usr/bin/*`; `plugins/autopilot/scripts/*` runs a file of that
+#      directory); or when it is git and its second word is not a subcommand of GIT_NO_HIDDEN_COMMIT: a closed list, so
+#      an option before the subcommand (`git -c`), a pattern (`git *`) or a subcommand nobody judged fails until it is.
+#      Rule 4 asks whether a rule can remove a path, this whether it can commit unseen: a prefix judged for the first
+#      (git rebase, say) is not judged for the second. The two hold together, not rule 5 alone: a wrapper this list does
+#      not know (`stdbuf`, an interpreter) or a pattern over a directory of code (`src/*`) passes rule 5 and fails rule
+#      4, whose SAFE_PREFIXES is closed; and the options of git fetch and push are guard-git-push.sh's, which lets
+#      one exact form of each through.
 # Which agents: every definition whose `tools:` holds Bash (none named: every tool) has a list, follows another's
 # (ALSO_FOR), or is in EXEMPT with its reason; an exemption that names no such agent, or one that has a list after all,
 # is stale and fails, as check-hook-entries.rb's UNGUARDED (backlog #0-186). A list that names no command fails.
@@ -165,8 +169,8 @@ EXEMPT_RULES = {
 GIT_NO_HIDDEN_COMMIT = {
   'status' => 'reads', 'diff' => 'reads', 'log' => 'reads', 'show' => 'reads', 'rev-parse' => 'reads',
   'merge-base' => 'reads', 'ls-files' => 'reads', 'blame' => 'reads', 'grep' => 'reads', 'branch' => 'lists or names a ref',
-  'add' => 'stages', 'rm' => 'stages a removal', 'mv' => 'stages a move', 'fetch' => 'updates a remote ref',
-  'push' => 'sends commits that exist', 'switch' => 'moves HEAD to a branch', 'commit' => 'the commit guard-commit.sh reads'
+  'add' => 'stages', 'rm' => 'stages a removal', 'mv' => 'stages a move', 'fetch' => 'updates a remote ref; guard-git-push.sh lets only git fetch origin <base> through, so no --upload-pack',
+  'push' => 'sends commits that exist; guard-git-push.sh lets only git push -u origin <branch> through, so no --receive-pack', 'switch' => 'moves HEAD to a branch', 'commit' => 'the commit guard-commit.sh reads'
 }.freeze
 LIB_SH = File.join(ROOT, 'plugins', 'autopilot', 'hooks', '_lib.sh')
 WRAPPER_PROGRAMS = begin
@@ -252,8 +256,8 @@ end
 SESSION_ENV = SETTINGS.select { |f| File.exist?(f) }
                       .map { |f| JSON.parse(File.read(f))['env'] || {} }.reduce({}, :merge).freeze
 
-def run_hook(command, input, repo)
-  out, status = Open3.capture2e(SESSION_ENV.merge('CLAUDE_PROJECT_DIR' => ROOT, 'CLAUDE_PLUGIN_ROOT' => PLUGIN_ROOT),
+def run_hook(command, input, repo, env = {})
+  out, status = Open3.capture2e(SESSION_ENV.merge('CLAUDE_PROJECT_DIR' => ROOT, 'CLAUDE_PLUGIN_ROOT' => PLUGIN_ROOT).merge(env),
                                 'bash', '-c', command, stdin_data: input, chdir: repo)
   [status.exitstatus, out.strip]
 end
@@ -287,13 +291,15 @@ def hidden_commit_refusal(rule)
   words = body.split(/\s+/).reject(&:empty?)
   first = words.first
   return 'it runs any program' if first.nil?
+  return "it starts with #{first}, an assignment before the program, which commit_unsafe does not read (A=1 git commit -n)" if first.include?('=')
   if first.include?('*')
-    # A pattern under a directory of the working tree (plugins/autopilot/scripts/*) runs a file of it, which rule 4
-    # judges; any other pattern may name a wrapper or git (`*`, `g*`, `/usr/bin/*`).
+    # A pattern under a named directory of the working tree (plugins/autopilot/scripts/*) runs a file of it, which
+    # rule 4 judges; any other pattern may name a wrapper or git (`*`, `g*`, `./*`, `/usr/bin/*`).
     dir = first[0...first.index('*')]
-    return nil if dir.include?('/') && !dir.start_with?('/', '~') && !dir.split('/').include?('..')
+    named = dir.split('/').reject { |d| d.empty? || d == '.' }
+    return nil if dir.include?('/') && !dir.start_with?('/', '~') && !named.empty? && !named.include?('..')
 
-    return 'it runs any program'
+    return "its program is the pattern #{first}, which may name a wrapper or git"
   end
   program = File.basename(first)
   return "it runs #{program}, which runs another command (WRAPPER_PROGRAMS, _lib.sh), whose git commit commit_unsafe does not see" if WRAPPER_PROGRAMS.include?(program)
@@ -409,11 +415,17 @@ Dir.mktmpdir('agent-commands') do |repo|
   FileUtils.mkdir_p(File.join(repo, '.ai', 'runs'))
   File.write(File.join(repo, '.ai', 'runs', 'LOCK'), "check-run #{head} #{LOCK_BRANCH}\n")
   # guard-commit.sh holds a commit's message to the format, which knows a technical commit by its staged paths
-  # (backlog #0-396): a list does not say what is staged, so one path under .ai/ is, and every listed commit is judged
-  # on its form and trailers. A code commit's full format passes whatever is staged.
+  # (backlog #0-396): a list does not say what is staged, so the message does. A listed commit with a body (a second
+  # -m) is a code commit, judged with a path of code staged, so an example that lost its Why: or its point fails here
+  # and not in every run; one with a subject alone is technical, judged with a path under .ai/ staged.
   FileUtils.mkdir_p(File.join(repo, '.ai', 'work', '0-25'))
   File.write(File.join(repo, '.ai', 'work', '0-25', 'progress.md'), "staged\n")
   system('git', '-C', repo, 'add', '.ai/work/0-25/progress.md', exception: true)
+  code_index = { 'GIT_INDEX_FILE' => File.join(repo, '.git', 'index-code') }
+  FileUtils.mkdir_p(File.join(repo, 'src'))
+  File.write(File.join(repo, 'src', 'Order.java'), "staged\n")
+  system(code_index, 'git', '-C', repo, 'read-tree', 'HEAD', exception: true)
+  system(code_index, 'git', '-C', repo, 'add', 'src/Order.java', exception: true)
 
   lists.each do |name, list|
     ([name] + (ALSO_FOR[name] || [])).each do |agent|
@@ -431,8 +443,9 @@ Dir.mktmpdir('agent-commands') do |repo|
 
         input = JSON.generate({ 'agent_type' => AGENT_TYPE_PREFIX + agent, 'permission_mode' => 'dontAsk', 'tool_name' => 'Bash',
                                 'tool_input' => { 'command' => cmd } })
+        env = cmd.start_with?('git commit ') && cmd.scan(/ -m "/).size > 1 ? code_index : {}
         session_hooks.each do |hook|
-          status, out = run_hook(hook, input, repo)
+          status, out = run_hook(hook, input, repo, env)
           fail!("#{where}: refused by #{hook.split('/').last} (exit #{status}): #{out}") unless status.zero?
         end
       end

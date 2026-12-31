@@ -237,12 +237,20 @@ expect 1 "any git, as a prefix rule"                "the allow rule Bash(git:*):
 allowing settings.autopilot.json 'Bash(git -c x=y commit *)'
 expect 1 "an option before git's subcommand"        "it runs git -c, git's option before its subcommand"
 allowing settings.autopilot.json 'Bash(*)'
-expect 1 "any program (rule 5)"                     "the allow rule Bash(*): it runs any program"
-# A pattern for the program: only a directory of the working tree bounds it (the factory's scripts pass, case 1).
-for r in 'Bash(/usr/bin/*)' 'Bash(g*)' 'Bash(../bin/*)' 'Bash(~/bin/*)' 'Bash(plugins/../../*)'; do
+expect 1 "any program (rule 5)"                     "the allow rule Bash(*): its program is the pattern *, which may name a wrapper or git"
+allowing settings.autopilot.json 'Bash(A=1 git commit *)'
+expect 1 "an assignment before the program"         "the allow rule Bash(A=1 git commit *): it starts with A=1, an assignment before the program"
+# A pattern for the program: only a named directory of the working tree bounds it (the factory's scripts pass, case 1).
+for r in 'Bash(/usr/bin/*)' 'Bash(g*)' 'Bash(./*)' 'Bash(.//*)' 'Bash(../bin/*)' 'Bash(~/bin/*)' 'Bash(plugins/../../*)'; do
     allowing settings.autopilot.json "$r"
-    expect 1 "a program pattern outside the tree: $r" "the allow rule $r: it runs any program"
+    expect 1 "a program pattern outside the tree: $r" "the allow rule $r: its program is the pattern"
 done
+# Rule 3 judges a listed commit with a body as a code commit, a path of code staged (backlog #0-396, review round 1 of
+# factory#63): an example that lost its Why: would pass as a technical commit, and the hook would refuse every run's.
+fresh
+ruby -e 'f = ARGV[0]; s = File.read(f, encoding: "UTF-8"); s.sub!(/ -m "Why: [^"]*"/, "") or abort; File.write(f, s)' \
+    "$root/plugins/autopilot/agents/implementer.md"
+expect 1 "a code commit's example without Why:"     "refused by guard-commit.sh (exit 2): BLOCKED by guard-commit.sh: the message does not keep the format of plugins/autopilot/rules/commit-format.md: no Why: line" implementer
 # A git subcommand nobody judged for a hidden commit (rule 4 refuses these too, for removal: each case reads rule 5's words).
 allowing settings.autopilot.json 'Bash(git rebase *)'
 expect 1 "git rebase (-x runs any command)"         "it runs git rebase, which is not in GIT_NO_HIDDEN_COMMIT"

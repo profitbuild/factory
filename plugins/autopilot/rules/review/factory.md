@@ -131,8 +131,10 @@ of 1 to 120 s (backlog #0-416), not `async`, a
   checkout does not change it, as a file of `.git/hooks` or in a directory only root writes that the system's
   `core.hooksPath` names (a devcontainer's image). The autopilot's session is denied `git config`, and `git -c … commit`
   and `GIT_CONFIG_*` before a commit are refused by `commit_unsafe` (`_lib.sh`). Backed by: `test-hooks.sh` (the forms of a commit
-  outside the closed one), and `check-agent-commands.rb` rule 5 (no allow rule runs a shell, a wrapper, git with an option
-  before its subcommand, or a git subcommand that may commit unseen; backlog #0-396 AC13). Check: every `git config`, `git -c`, `GIT_CONFIG_*` and gitconfig file the diff adds or changes, the
+  outside the closed one), and `check-agent-commands.rb` rules 4 and 5 together: rule 4's closed SAFE_PREFIXES decides which programs an allow
+  rule may run at all (a wrapper or a pattern over a directory of code fails there), and rule 5 adds whether it may
+  commit unseen (an assignment or a wrapper first, git with an option before its subcommand, or a git subcommand that may
+  commit; backlog #0-396 AC13); the options of git fetch and push are `guard-git-push.sh`'s, one exact form of each. Check: every `git config`, `git -c`, `GIT_CONFIG_*` and gitconfig file the diff adds or changes, the
   key it sets and who can write what it points to; a `.gitattributes` line that names a `filter=`, `diff=` or `merge=`
   driver, and where that driver is configured.
 

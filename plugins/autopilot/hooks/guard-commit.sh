@@ -3,8 +3,8 @@
 # PreToolUse (Bash), the autopilot's session only (autopilot_only): an agent commits in one closed form,
 #     git commit -m "<subject>" [-m "<body>"]... [--trailer "<key>: <value>"]...
 # and any other command in which commit_unsafe (_lib.sh) sees a `git commit` is refused. What it does not see, listed there,
-# matches no allow rule of the session, which is what holds it; check-agent-commands.rb's rule 5 keeps it so (backlog
-# #0-396 AC13).
+# matches no allow rule of the session, which is what holds it; check-agent-commands.rb's rules 4 and 5 keep it so
+# (backlog #0-396 AC13).
 # The commit runs the repository's pre-commit hook, the secret scan; an agent under a failing check is tempted to skip
 # it, and this removes the option (rule GEN-08, plugins/autopilot/rules/implementation.md).
 #

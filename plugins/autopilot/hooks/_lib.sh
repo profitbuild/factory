@@ -410,7 +410,8 @@ COMMIT_FORM='git commit -m "<subject>" [-m "<body>"]... [--trailer "<key>: <valu
 # that is not the first word (`A=1 sh -c "git commit -n"`, `stdbuf sh -c …`), a commit that another git command runs
 # (`git rebase -x`, `git submodule foreach`), an alias, and `git commit-tree`. The session's allow rules alone hold these:
 # none matches one of them, so `dontAsk` refuses it (`$'..'` and `$".."` are refused by redirect_unsafe too). An allow rule that would match one needs this check to read it first,
-# and check-agent-commands.rb's rule 5 fails on one (a shell or a wrapper, git with an option or a pattern for its
+# and check-agent-commands.rb's rules 4 and 5 fail on one together (rule 4: a program not judged safe, a wrapper or an
+# interpreter among them; rule 5: an assignment or a wrapper first, git with an option or a pattern for its
 # subcommand, a git subcommand that may commit; backlog #0-396 AC13).
 commit_unsafe() {
     local cmd=$1 text='[^"\$`]+' plain words w first why rc git=0 nl=$'\n' tab=$'\t'
