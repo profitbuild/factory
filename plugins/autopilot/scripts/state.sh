@@ -9,7 +9,8 @@
 #     history said only "blocked", with no PR and no stage). "-" stands for "no PR", or for no stage.
 #     With a run id the history entry names it (`run`), and what the run cost is then written to traces/<run id>.json
 #     beside state.json (run-trace.sh; backlog #0-204): the measuring comes last, once the lock is released, the state
-#     written and printed, so nothing that goes wrong in it can lose either. A trace that fails says so in its file.
+#     written and printed, so nothing that goes wrong in it can lose either. A trace that fails says so in its file;
+#     no file is written when the run id is no file name (a path) or the file itself cannot be written.
 #   state.sh unlock [<run id>]   with a run id, only that run's lock (the owner's /autopilot:factory-unlock, backlog #0-251)
 #   state.sh branch <type/name>   records the run's own branch in the lock, once (backlog #0-131)
 #   state.sh touch <run id>       the run's heartbeat: refreshes its lock's mtime, only its own (backlog #0-251)
@@ -32,14 +33,16 @@ trap 'rm -f "$tmp"' EXIT   # only record moves it into place; every other comman
 # write_trace <run id> <base sha> <branch>: the run's trace in its own file, never in the history, whose every entry
 # `record` prints for an agent to copy. Prints nothing and never fails its caller (backlog #0-204).
 write_trace() {
-    local dir="$STATE_DIR/traces" out
+    local dir="$STATE_DIR/traces" out new
     # The run id becomes a file's name: the preflight's form (digits and a hyphen) and nothing that is a path.
     [[ $1 =~ ^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$ ]] || return 0
     mkdir -p "$dir" 2>/dev/null || return 0
     out=$("$FACTORY_SCRIPTS_DIR/run-trace.sh" "$1" "$2" "$3" 2>/dev/null)
     jq -e 'type == "object" and has("measured")' <<<"$out" >/dev/null 2>&1 \
         || out=$(jq -cn --arg r "$1" '{run: $r, measured: false, reason: "run-trace.sh gave no answer"}')
-    { printf '%s\n' "$out" > "$tmp" && mv "$tmp" "$dir/$1.json"; } 2>/dev/null || true
+    # A temporary file of its own, not $tmp, whose name the state's move left free for anyone in a shared /tmp.
+    new=$(mktemp "$dir/.XXXXXX" 2>/dev/null) || return 0
+    { printf '%s\n' "$out" > "$new" && mv "$new" "$dir/$1.json"; } 2>/dev/null || rm -f "$new"
 }
 case "${1:-get}" in
     get) cat "$STATE_FILE" ;;

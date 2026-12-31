@@ -65,7 +65,7 @@ def program:
    | until((length == 0) or (.[0] | test("^[A-Za-z_][A-Za-z0-9_]*=") | not); .[1:])) as $w
   | if ($w | length) == 0 then "" else
       ($w[0] | (split("/") | last) as $b | (subcommands | index([$b]) != null)
-               or test("(^|/)(plugins/autopilot/scripts|scripts/factory-admin)/[A-Za-z0-9_.-]+\\.sh$")) as $takes
+               or test("(^|/)plugins/autopilot/scripts/[A-Za-z0-9_.-]+\\.sh$")) as $takes
       | ($w[1:] | map(select(startswith("-") | not)) | .[0] // "") as $sub
       | ($w[0] | clean) + (if $takes and ($sub | test("^[a-z]([a-z-]{0,22}[a-z])?$")) then " " + $sub else "" end)
     end;

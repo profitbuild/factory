@@ -1026,6 +1026,19 @@ test("the workflow's rule of an item's branch is the scripts' rule (#0-216)", as
   assert.equal(ITEM_BRANCH.exec('ci/0-216-one.rule_v2')?.[1], '0-216')
 })
 
+test("the run id in every agent's prompt is the text run-trace.sh finds the run by (#0-204)", async () => {
+  // The text lives twice, the preamble here and names_run there: a drift would turn every trace into "no transcripts
+  // of this run", and nothing else would fail.
+  const script = readFileSync(join(dirname(FILE), '../scripts/run-trace.sh'), 'utf8')
+  const sought = script.match(/^ *jq -en --arg s "([^"]*\$run[^"]*)" '$/m)?.[1]
+  assert.ok(sought, 'run-trace.sh names the text it looks for')
+  const { outcome, calls } = await run()
+  assert.equal(outcome.outcome, 'SHIPPED')
+  const after = calls.slice(calls.findIndex((c) => c.key === 'ops:preflight.sh') + 1)
+  assert.ok(after.length > 5, 'the run called its agents')
+  for (const c of after) assert.ok(c.prompt.includes(sought.replace('$run', 'run-1')), `${c.key}: ${c.prompt.slice(0, 300)}`)
+})
+
 test('complexity: anything but low, in the backlog or the pick, takes the full implementer', async () => {
   for (const [next, pick] of [['high', 'low'], ['low', 'medium'], [undefined, 'low']]) {
     const { calls } = await run({ answers: {

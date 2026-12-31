@@ -12,14 +12,15 @@
 # that could not be read is the text "not measured", never a zero and never left out (AC7).
 #
 # The run's transcripts: the workflow cannot know its own wf_<id>, nor the time (Claude Code gives its script neither),
-# but it writes "Autopilot run <run id>." into the prompt of every agent. So the run's directory is the one of this
+# but it writes "Autopilot run <run id>." into the prompt of every agent after the preflight, which gives the id
+# (test-autopilot-workflow.mjs holds the two texts equal). So the run's directory is the one of this
 # session (CLAUDE_CODE_SESSION_ID) with an agent whose prompt says so: 43 of 43 runs had exactly one, no run id in two
 # (measured 2026-12-31). None, or more than one (a run started again after a stop), is not measured: no guess.
 #
-# A call's commits: those of the branch itself (not what a merge of the base brought: --first-parent) whose commit time falls within the call, by the second. The agents that commit
-# work one after another, so one call holds it: 125 of 125 commits of 27 runs (the same measurement). A commit older than
-# the run (a resumed branch's) is in `commits.before`; one no single call holds is in `commits.unplaced`. Placed at the
-# run's end, since a branch rewritten later has other commits.
+# A call's commits: those of the branch itself (not what a merge of the base brought: --first-parent) whose commit time
+# falls within the call, by the second. The agents that commit work one after another, so one call holds it: 125 of 125
+# commits of 27 runs (the same measurement). A commit older than the run (a resumed branch's) is in `commits.before`; one
+# no single call holds is in `commits.unplaced`. Placed at the run's end, since a branch rewritten later has other commits.
 #
 # The calls after this one (the push to the owner's phone) are not in the trace, and the call that runs it is not whole.
 # Tested by plugins/autopilot/tests/test-run-trace.sh.
