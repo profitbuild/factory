@@ -1707,11 +1707,21 @@ pin_base=$(cd "$WORK/repo" && export GIT_INDEX_FILE="$WORK/pin.index" && git rea
 mv "$WORK/repo/.devcontainer/claude-code.pin" "$WORK/pin.bak"
 echo 'CLAUDE_CODE_VERSION=2.1.358' > "$WORK/repo/.devcontainer/claude-code.pin"
 live_case "an uncommitted pin bump, on the base's pin: live" 0 '.live == true' FACTORY_BASE_REF="$pin_base"
-live_case "an uncommitted pin bump, on the bump's version: not live" 1 '.live == false and (.reason | contains("not the pinned 2.1.310 (.devcontainer/claude-code.pin at "))' \
+live_case "an uncommitted pin bump, on the bump's version: not live" 1 '.live == false and (.reason | contains("not the pinned 2.1.310 (.devcontainer/claude-code.pin at ") and contains("git fetch origin if it moved"))' \
     FACTORY_BASE_REF="$pin_base" CC_STUB_VERSION=2.1.358
+# A lock names the base before FACTORY_BASE_REF: one a stopped run left holds the session to its pin, and the reason
+# says where to release it (the challenge of factory#79), within the 400 characters the workflows keep: the longest
+# reason, a full sha in it.
+echo "R9 $pin_base" > "$WORK/repo/.git/autopilot/LOCK"
+live_case "a run's lock names the base: its pin, and the reason names the unlock" 1 '.live == false and (.reason | contains("not the pinned 2.1.310") and contains("/autopilot:factory-unlock") and (contains("git fetch origin") | not) and length <= 400)' \
+    CC_STUB_VERSION=2.1.358
+rm -f "$WORK/repo/.git/autopilot/LOCK"
 live_case "a base that does not resolve: refused, not the change's own pin" 1 '.live == false and (.reason | contains("the base no-such-base does not resolve"))' \
     FACTORY_BASE_REF=no-such-base CC_STUB_VERSION=2.1.358
 live_case "a first pin, which the base does not have: the checkout's" 0 '.live == true' CC_STUB_VERSION=2.1.358
+# A ` # comment` after the value, which the pin's header allows and install-claude-code.sh's pin_value drops.
+echo 'CLAUDE_CODE_VERSION=2.1.358  # a comment' > "$WORK/repo/.devcontainer/claude-code.pin"
+live_case "a pin value with a trailing comment: read as the image reads it" 0 '.live == true' CC_STUB_VERSION=2.1.358
 rm -f "$WORK/repo/.devcontainer/claude-code.pin" "$WORK/pin.index"
 [ ! -e "$WORK/lock.aside" ] || mv "$WORK/lock.aside" "$WORK/repo/.git/autopilot/LOCK"
 expect 0 "the probe, then no pin"                       "${OWNER[@]}" "$PROBE" -- "$(bash_call 'plugins/autopilot/scripts/plugin-live.sh')"

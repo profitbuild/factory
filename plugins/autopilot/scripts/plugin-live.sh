@@ -10,7 +10,8 @@
 # names on the base (_common.sh's claude_code_on_pin, the preflight's check, and its known limit): on a host whose Claude
 # Code updated itself the hooks run on input no measurement covers. Only what runs this script is held to the pin: the
 # skills review, accept, ready and plan-backlog and the three workflows above, not /autopilot:research,
-# /autopilot:challenge or a session that runs none of them.
+# /autopilot:challenge or a session that runs none of them. The base is base_ref's, a run's lock first: a lock a stopped
+# run left holds the session to that run's pin, and the reason says so.
 #   plugin-live.sh            (no arguments)
 # ============================================================
 set -uo pipefail
@@ -23,7 +24,15 @@ if plugin_hooks_live 60; then
     if [ "${FACTORY_DEVCONTAINER:-}" = 1 ]; then
         fix="rebuild the devcontainer from the base branch and start a new session in it"
     else
-        fix="quit this session and start a new one with the pinned Claude Code, as the product's docs say (installing it is not enough: a running session keeps its old version)"
+        fix="quit this session and start a new one with the pinned Claude Code, as the product's docs say (a running one keeps its version)"
+    fi
+    # The pin is the base's (base_ref): a run's lock names it first, else origin's branch as last fetched. A lock a
+    # stopped run left, or an origin not fetched since a bump, holds the session to an older pin, so the reason says
+    # which (the challenge of factory#79), in few words: the workflows keep a reason's first 400 characters.
+    if [ -n "$(lock_field 2)" ]; then
+        fix="$fix (a run's lock names the base: /autopilot:factory-unlock if that run stopped)"
+    else
+        fix="$fix (the pin is the base's: git fetch origin if it moved)"
     fi
     why=$(claude_code_on_pin "$fix" "$(base_ref)")
     if [ -n "$why" ]; then jq -n --arg r "$why" '{live: false, reason: $r}'; exit 1; fi

@@ -187,7 +187,9 @@ claude_code_on_pin() {
         text=$(cat "$PIN_FILE" 2>/dev/null)
     fi
     if [ "$(grep -c '^CLAUDE_CODE_VERSION=' <<<"$text")" = 1 ]; then
-        pinned=$(sed -n 's/^CLAUDE_CODE_VERSION=//p' <<<"$text")
+        # Without a trailing ` # comment`, which the pin's header allows: the way install-claude-code.sh's pin_value
+        # reads it (the challenge of factory#79), so a pin the image builds from is one this check reads.
+        pinned=$(sed -n 's/^CLAUDE_CODE_VERSION=//p' <<<"$text" | sed -E 's/[[:space:]]+#.*$//')
     fi
     if ! [[ "$pinned" =~ ^[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}$ ]]; then
         echo "cannot read the pinned Claude Code version: $where must have one CLAUDE_CODE_VERSION=x.y.z line (backlog #0-249)"
