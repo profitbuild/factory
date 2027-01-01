@@ -1397,6 +1397,9 @@ case "$why" in *made-up-token*) echo "::error::the refusal prints the value: $wh
 (cd "$WORK/repo" && bash_call "gh pr create --body-file .ai/runs/0-25/open --title 'the \"title\"' --label autopilot" | SCAN_TEXT="$WORK/scan-text" "$P" >/dev/null 2>&1)
 if [ "$(cat "$WORK/scan-text" 2>/dev/null)" = $'the "title"\nno end of line' ]; then echo "  ok: the scan reads the title, then the body's file"
 else echo "::error::the scan read '$(cat "$WORK/scan-text" 2>/dev/null)'"; failures=$((failures+1)); fi
+(cd "$WORK/repo" && bash_call 'gh pr create --body "the body" --title "the title"' | SCAN_TEXT="$WORK/scan-text" "$P" >/dev/null 2>&1)
+if [ "$(cat "$WORK/scan-text" 2>/dev/null)" = $'the title\nthe body' ]; then echo "  ok: the title is scanned first, whatever the options' order"
+else echo "::error::with --body before --title the scan read '$(cat "$WORK/scan-text" 2>/dev/null)'"; failures=$((failures+1)); fi
 expect 0 "a command that publishes no text is not scanned" env SCAN_MODE=broken "$P" -- "$(bash_call 'gh pr edit 12 --add-label shadow')"
 expect 2 "a configuration without secretScan: no text"     env FACTORY_BASE_REF=refs/heads/cfg-noscan "$P" -- "$(bash_call "gh pr create --title t $B")"
 lib_fails "gh_label_unsafe: the body's file cannot be copied" gh_label_unsafe "gh pr create --title t $B" 'cat() { return 1; }'

@@ -468,8 +468,8 @@ commit_unsafe() {
 # gh_label_unsafe <command> — prints why a `gh pr|issue create|new|edit` command is refused, or nothing when it
 # may run. The audits count a `human:*` label on a PR as the owner's word (plugins/autopilot/rules/audit.md), so an autopilot
 # session may add or remove only the shipper's own labels (backlog #0-126). An allow-list of label values, not a
-# refusal of `human:`: the same reasoning as git_grep_unsafe — gh accepts --label, --label=, -l, -l attached, -l in a
-# short-flag cluster and comma lists, and bash joins quoted pieces (`"hu"man:x`). The command is split as bash
+# refusal of `human:`: the same reasoning as git_grep_unsafe — gh accepts --label, --label=, -l and comma lists (-l
+# attached or in a short-flag cluster is refused as any joined short option is, below), and bash joins quoted pieces (`"hu"man:x`). The command is split as bash
 # splits it (shell_words), which refuses any expansion: a label or a label flag from a variable cannot be checked.
 # `gh issue edit` sets labels on a PR too (a PR is an issue to GitHub) and is checked the same way.
 # The labels are the product's (backlog #0-372 AC4): the names `.factory/autopilot.json` gives the roles the shipper
@@ -499,7 +499,7 @@ gh_labels_load() {
         || { GH_LABELS_WHY="the blocked role has no name in the base's configuration"; return 2; }
 }
 gh_label_unsafe() {
-    local cmd=$1 plain head words w first second third value="" skip=0 body=0 text=0 texts="" files="" scan=0 tmp why rc nl=$'\n'
+    local cmd=$1 plain head words w first second third value="" skip=0 body=0 text="" titles="" bodies="" files="" scan=0 tmp why rc nl=$'\n'
     plain=$(printf '%s' "$cmd" | tr -d "'\"\\\\\n") || return 2
     matches "$plain" '(^|[^[:alnum:]_-])(create|new|edit)([^[:alnum:]_-]|$)' || { [ $? -eq 1 ] && return 0; return 2; }
     matches "$plain" '(^|[^[:alnum:]_-])(pr|issue)([^[:alnum:]_-]|$)' || { [ $? -eq 1 ] && return 0; return 2; }
@@ -565,7 +565,10 @@ gh_label_unsafe() {
         # `./human:x`), so what runs is not what is read here — refused, as git_grep_unsafe does (review round 3, sec-3a9c).
         case "$w" in "$(printf '\t')"*) echo "an unquoted glob (${w#?}) in gh $second $third: quote it"; return 0 ;; esac
         if [ "$body" = 1 ]; then body_ok "$w" || return 0; files="$files$w$nl"; scan=1; body=0; continue; fi
-        if [ "$text" = 1 ]; then texts="$texts$w$nl"; scan=1; text=0; continue; fi
+        case "$text" in
+            title) titles="$titles$w$nl"; scan=1; text=""; continue ;;
+            body) bodies="$bodies$w$nl"; scan=1; text=""; continue ;;
+        esac
         if [ -n "$value" ]; then label_ok "$value" "$w" || return 0; value=""; continue; fi
         if [ "$skip" = 1 ]; then skip=0; continue; fi
         case "$w" in
@@ -577,8 +580,10 @@ gh_label_unsafe() {
             --recover|--recover=*) echo "gh pr create --recover reads labels from a file: not allowed"; return 0 ;;
             --body-file|-F) body=1 ;;
             --body-file=*) body_ok "${w#*=}" || return 0; files="$files${w#*=}$nl"; scan=1 ;;
-            --title|-t|--body|-b) text=1 ;;
-            --title=*|--body=*) texts="$texts${w#*=}$nl"; scan=1 ;;
+            --title|-t) text=title ;;
+            --body|-b) text=body ;;
+            --title=*) titles="$titles${w#*=}$nl"; scan=1 ;;
+            --body=*) bodies="$bodies${w#*=}$nl"; scan=1 ;;
             --template|--template=*|-T*) echo "gh $second $third --template puts a file into the text: write the body to a file under .ai/runs/ and use --body-file (backlog #0-211)"; return 0 ;;
             # A flag that takes a value, which may start with a dash: a value, not a flag.
             --base|-B|--head|-H|--assignee|-a|--add-assignee|--remove-assignee|--reviewer|-r|--add-reviewer|--remove-reviewer|--milestone|-m|--project|-p|--add-project|--remove-project|--repo|-R)
@@ -591,10 +596,11 @@ gh_label_unsafe() {
         :   # a pass ends in status 0, whatever the branch above, so the status below is only the here-string's
     done <<<"$words" || return 2   # a here-string bash could not write
     [ "$scan" = 1 ] || return 0
-    # A file, not a pipe: a scanner that stops before it has read everything would end the writer with SIGPIPE. The body's
-    # file is copied as it is, since a bash variable would drop its NUL bytes.
+    # The title first, whatever the options' order, as the refusal counts its lines. A file, not a pipe: a scanner that
+    # stops before it has read everything would end the writer with SIGPIPE. The body's file is copied as it is, since a
+    # bash variable would drop its NUL bytes.
     tmp=$(mktemp) || return 2
-    { printf '%s' "$texts" && while IFS= read -r w; do
+    { printf '%s' "$titles$bodies" && while IFS= read -r w; do
         [ -z "$w" ] || { cat "$w" && echo; } || { scan=0; break; }
     done <<<"$files"; } >"$tmp" && [ "$scan" = 1 ] || { rm -f "$tmp"; return 2; }
     secret_scan --text <"$tmp"; rc=$?
