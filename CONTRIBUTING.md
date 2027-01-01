@@ -23,13 +23,29 @@ No one but the app and the owner has access to this repository.
 
 A change is reviewed on a draft pull request:
 
-1. **Change.** The session changes the code in the container and runs the tests (`cd dispatcher && node --test`).
+1. **Change.** The session changes the code in the container and runs the tests of what it changed: the dispatcher's
+   (`cd dispatcher && node --test`, on the Node of `.node-version`; it needs Linux, for util-linux's `/usr/bin/flock`,
+   so it does not run on macOS), and the plugin's, from the repository's root:
+   `plugins/autopilot/tests/run.sh`, and `plugins/autopilot/checks/run.sh` on the Ruby of `.ruby-version` (an older
+   Ruby fails on the checks' own syntax).
 2. **Commit and draft.** The session that made the change commits it with a full message, pushes the branch, and
    opens a draft with `gh pr create --draft`, its description in the format of `/ship` (the conventions: part 2).
 3. **Review.** The change is reviewed on the draft (who reviews it today: "Review" in part 2). Fixes are further
    commits on the branch, with no amend and no force push.
-4. **Ready.** Once a review round finds nothing, the session marks the pull request ready: `gh pr ready`.
-5. **Approval and merge.** The owner approves as the code owner, typing `gh pr review --approve` themselves, since
+4. **Challenge.** A change of the factory's code, once a review round finds nothing, is reviewed again by a subagent
+   told to break it: `/autopilot:challenge factory#<n>`, typed by the owner in the same session as the review
+   (incident-platform backlog #0-424). The factory's code is everything here but text that only describes (a README,
+   this file but for what is named below, `docs/`, a comment no tool reads): the dispatcher, the devcontainer, scripts,
+   hooks, checks, workflows, settings, profiles and schemas, and the text agents follow, which is code too: rules, skills,
+   agents, their `description` (it steers which one is started) and briefs. A comment that a tool reads is code too: a
+   linter's, a scanner's or a parser's directive (`# shellcheck disable=…` turns a check off). So are two parts of this
+   file: this definition, or a change of it could exempt what comes after it, and the commands of step 1, which the
+   challenge's subagent runs on the owner's Mac. A change of describing text alone skips the challenge. Its findings,
+   when the owner takes them, are further commits and a further review round, and no second challenge: one for each pull
+   request. The line it gives goes under the description's notes for reviewers and names the head that was challenged,
+   also when later commits follow.
+5. **Ready.** Then the session marks the pull request ready: `gh pr ready`.
+6. **Approval and merge.** The owner approves as the code owner, typing `gh pr review --approve` themselves, since
    the denies of `.claude/settings.json` block it for every session: with `!` in their session on the host's clone,
    or in a plain shell on the host (not in the container, whose `gh` holds the app's token). Then they merge with a
    plain merge, without `--admin`, once the required checks (`Test`, `Test (git 2.43)`, `Lint Workflows`,
@@ -56,7 +72,8 @@ the owner runs `/review factory#<n> <digits>` in their session on incident-platf
 It fetches the draft from GitHub's API as files, a new directory for each head
 (`scripts/factory-admin/fetch-factory-pr.sh` there): the diff pinned to the head, the delta since the round before,
 every commit's full message, the description, the changed files and the gate, which is this pull request's own CI.
-Nothing of the change runs on the owner's Mac, and no git runs on a clone of it. It refuses while the CI runs (the owner waits, then fetches again); a failed
+In this review nothing of the change runs on the owner's Mac, and no git runs on a clone of it; the challenge after it
+(the step "Challenge" of part 1) does both, on a pull request the owner or the app opened, at the head this review found clean. The fetch refuses while the CI runs (the owner waits, then fetches again); a failed
 check stops the review until it is fixed; a change under `.github/` is judged as a change of the CI that gates it.
 A round that finds something is followed by fixes as further commits and a new `/review factory#<n>` on the new head.
 

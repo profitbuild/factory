@@ -311,7 +311,9 @@ The session runs in `.devcontainer/`, on the owner's Mac:
    SSH agent into the container (`credential-check.sh` refuses such a container loudly; it is a tripwire, not a
    boundary). The first start
    clones the repository into the container's own volume (`factory-dev-workspace`): the host's clone is not mounted,
-   so nothing the container writes is ever run by the host. Log in to Claude Code there once; the login stays in the
+   so the host runs nothing the container writes before it is merged, with one exception: `/autopilot:challenge
+   factory#<n>`, which the owner types, runs a pull request's code on the host, in a clone of its own, after the panel
+   reviewed that head clean (CONTRIBUTING.md, "Challenge"; incident-platform's ADR-0076). Log in to Claude Code there once; the login stays in the
    volume `factory-dev-claude`.
 3. `git` and `gh` there use the app's token (a credential helper and a wrapper of `gh` read the file); commits are
    `profitbuild-factory-dev[bot]`'s. Outbound traffic is HTTPS to GitHub and Anthropic only (`init-firewall.sh`).
