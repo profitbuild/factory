@@ -46,6 +46,9 @@
 #   readied_items <before> <after>     → ["0-50", …]: the items whose section the change from <before> to <after>
 #                                        (two BACKLOG.md files) made or changed, and that are `ready` or `human-only`
 #                                        after it: the items a /autopilot:ready PR readied (backlog #0-220, audit-data.sh)
+#   done_rows_json < BACKLOG-DONE.md   → [{id, title, delivered}]
+#   ids_at, closed_since, direction_last, queue_target, not_queued_json: what changed since a commit, and the last
+#                                        report of /autopilot:direction (backlog #0-429; described where they stand)
 #   queue_json     < queue.md          → {markers: bool, lateHeaders: [n], twiceNamed: [name], badRows: [{row, cells, header}],
 #                                          escapedPipes: [line], notRows: [line],
 #                                          rows: [{index, pos, item, why, group, row}]}: the columns by their
@@ -293,6 +296,82 @@ done_json() {
     # read no item as done (seen in check-queue.sh on the real file, not on the test's small one).
     LC_ALL=C awk '/^## Details/ { stop = 1 } !stop' | LC_ALL=C grep -oE '^\| *0-[0-9]+ *\|' | grep -oE '0-[0-9]+' \
         | jq -R . | jq -s 'unique'
+}
+
+# The rows of that table, for a reader (backlog #0-429, direction-facts.sh): [{id, title, delivered}], the last cell being
+# where the item was delivered. A title may hold an escaped pipe, so the last cell is taken from the end.
+done_rows_json() {
+    LC_ALL=C awk "$AWK_FIELDS"'
+        /^## Details/ { stop = 1 }
+        { gsub(/\t/, " ") }
+        !stop && /^\| *0-[0-9]+ *\|/ {
+            n = split($0, c, "|"); title = c[3]
+            for (i = 4; i < n - 1; i++) title = title "|" c[i]
+            gsub(/\\\|/, "|", title); printf "%s\t%s\t%s\n", trim(c[2]), trim(title), trim(c[n - 1])
+        }
+    ' | jq -R -s 'split("\n") | map(select(length > 0) | split("\t") | {id: .[0], title: .[1], delivered: .[2]})'
+}
+
+# What changed in the backlog between two commits, and since when (backlog #0-429): read by direction-facts.sh and, for
+# its one line, by autopilot-backlog, so both count the same. The older commit is read for its ids alone, never through
+# backlog_read: its configuration may be of a form this plugin no longer reads, or not be there yet.
+# ids_at <open|done> <commit>: the ids of BACKLOG.md's sections, or of BACKLOG-DONE.md's table. Fails when the file is
+# not on that commit: an empty list would make every item of today new, or none closed.
+ids_at() {
+    local file=BACKLOG.md ids
+    [ "$1" = open ] || file=BACKLOG-DONE.md
+    git cat-file -e "$2:$file" 2>/dev/null || return 1
+    if [ "$1" = open ]; then
+        ids=$(git show "$2:$file" | LC_ALL=C sed -nE 's/^### (0-[0-9]+)\..*/\1/p' | jq -R . | jq -s 'unique') || return 1
+    else
+        ids=$(git show "$2:$file" | done_json)   # its grep answers 1 for a table with no row yet, and [] is printed
+    fi
+    [ -n "$ids" ] || return 1
+    printf '%s\n' "$ids"
+}
+# closed_since <since> <base>: the ids done on <base> and not yet on <since>.
+closed_since() {
+    local old new
+    old=$(ids_at 'done' "$1") && new=$(ids_at 'done' "$2") || return 1
+    jq -cn --argjson old "$old" --argjson new "$new" '$new - $old'
+}
+# direction_last <base>: the newest report of /autopilot:direction on that commit, `.ai/audit/<date>[-<n>]-direction.md`, the
+# second of a day being its -2. Sets DIRECTION_REPORT (its path) and DIRECTION_BASE (the commit its line `Base: <sha>`
+# names, where the next period starts). 0: found; 2: there is none; 1: it cannot be used, with why in DIRECTION_WHY.
+# Call it plainly, never in $(...): it answers in variables.
+# shellcheck disable=SC2034 # read by the callers
+direction_last() {
+    local files
+    DIRECTION_REPORT='' DIRECTION_BASE='' DIRECTION_WHY=''
+    files=$(git ls-tree --name-only "$1" .ai/audit/ 2>/dev/null) || { DIRECTION_WHY="cannot list .ai/audit/"; return 1; }
+    # <date> <n> <path>, so that the tenth report of a day comes after its second.
+    DIRECTION_REPORT=$(sed -nE 's#^(\.ai/audit/([0-9]{4}-[0-9]{2}-[0-9]{2})(-([0-9]+))?-direction\.md)$#\2 0\4 \1#p' <<<"$files" \
+        | LC_ALL=C sort -k1,1 -k2,2n | tail -1 | cut -d' ' -f3)
+    [ -n "$DIRECTION_REPORT" ] || return 2
+    DIRECTION_BASE=$(git show "$1:$DIRECTION_REPORT" 2>/dev/null | LC_ALL=C awk '/^Base: [0-9a-f]+$/ && !n++ { print $2 }')
+    if [ "${#DIRECTION_BASE}" -ne 40 ] || ! git merge-base --is-ancestor "$DIRECTION_BASE" "$1" 2>/dev/null; then
+        DIRECTION_WHY="$DIRECTION_REPORT has no line \"Base: <sha>\" naming a commit of the base branch"
+        return 1
+    fi
+}
+
+# Two parts of queue.md beside its table (backlog #0-429). queue_target: the text of its section `## Target`, what the
+# owner steers by, up to the next section or the table's first marker; empty without one, or with blank lines alone.
+# not_queued_json: the ids its section `## Not queued` gives a reason for, those
+# before the first colon of each bullet (`- #0-N, #0-M: <why>`), since an id after it is part of a reason.
+queue_target() {
+    LC_ALL=C awk '/^## / { on = ($0 ~ /^## Target *$/); next } /<!-- queue:start -->/ { on = 0 }
+        on && (seen || !/^[ \t]*$/) { seen = 1; print }'
+}
+not_queued_json() {
+    LC_ALL=C awk '
+        function flush() { if (b != "") { sub(/:.*/, "", b); print b }; b = "" }
+        /^## / { flush(); on = ($0 ~ /^## Not queued *$/); next }
+        on && /^- / { flush(); b = $0; next }
+        on && /^ *$/ { flush(); next }
+        on && b != "" { b = b " " $0 }
+        END { flush() }
+    ' | jq -R -s '[scan("#(0-[0-9]+)") | .[0]] | unique'
 }
 
 queue_json() {

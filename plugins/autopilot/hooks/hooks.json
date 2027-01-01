@@ -55,7 +55,7 @@
           },
           {
             "type": "command",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/readonly-bash.sh --agent autopilot:acceptance-reviewer,autopilot:defect-seeder,autopilot:planner,autopilot:ready-checker,autopilot:review-architecture,autopilot:review-docs,autopilot:review-general,autopilot:review-k8s,autopilot:review-migration,autopilot:review-performance,autopilot:review-security",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/readonly-bash.sh --agent autopilot:acceptance-reviewer,autopilot:audit-direction,autopilot:defect-seeder,autopilot:planner,autopilot:ready-checker,autopilot:review-architecture,autopilot:review-docs,autopilot:review-general,autopilot:review-k8s,autopilot:review-migration,autopilot:review-performance,autopilot:review-security",
             "onFailure": "block",
             "timeout": 30
           },

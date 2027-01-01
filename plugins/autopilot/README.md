@@ -84,7 +84,7 @@ cases and each check on the made-up product, in the same CI.
    `/workspace/plugins`).
 10. **What the plugin also reads from the product** (found by the first product, incident-platform backlog #0-350):
     - `.devcontainer/claude-code.pin`: the Claude Code the preflight requires, and `scripts/plugin-live.sh` too
-      (incident-platform backlog #0-365), so `/autopilot:review`, `accept`, `ready` and `plan-backlog` and the audit,
+      (incident-platform backlog #0-365), so `/autopilot:review`, `accept`, `ready`, `plan-backlog` and `direction` and the audit,
       docs-audit and seed-bugs workflows stop on any other version, on the owner's host as in the devcontainer. The
       product's docs must say how to install and start that version on the host, apart from a Claude Code that updates
       itself: `.devcontainer/install-claude-code.sh` installs the Linux binary only;

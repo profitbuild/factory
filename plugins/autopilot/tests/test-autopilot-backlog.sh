@@ -274,6 +274,25 @@ has "a pin in another letter case is the same repository (backlog #0-426)" "in p
 printf 'PLUGIN_SOURCE=https://github.com/example/plugin.git\nPLUGIN_COMMIT=%040d\n' 0 > "$SRC/.factory/plugin.pin"
 (cd "$SRC" && git add -A && git -c user.name=t -c user.email=t@t commit -q -m 'the pin back') && git -C "$CLONE" fetch -q
 
+echo "how many items were closed since the last direction report (backlog #0-429)"
+has "no report yet: said, with the command" "No direction report yet: /autopilot:direction <date>" "$(view)"
+land() { (cd "$SRC" && git add -A && git -c user.name=t -c user.email=t@t commit -q -m "$1") && git -C "$CLONE" fetch -q; }
+mkdir -p "$SRC/.ai/audit"
+printf '# Direction\n\nBase: %s\n' "$(git -C "$SRC" rev-parse HEAD)" > "$SRC/.ai/audit/2026-03-01-direction.md"
+land 'a direction report'
+has "none closed since the report" "(.ai/audit/2026-03-01-direction.md): 0." "$(view)"
+cp "$SRC/BACKLOG-DONE.md" "$WORK/done-before"
+awk '{ print } /^\| 0-1 /{ print "| 0-70 | Seventy | PR #70 |"; print "| 0-71 | Seventy-one | PR #71 |" }' "$WORK/done-before" > "$SRC/BACKLOG-DONE.md"
+land 'two items closed'
+has "two closed since" "(.ai/audit/2026-03-01-direction.md): 2." "$(view)"
+printf '# Direction\n\nBase: nothing\n' > "$SRC/.ai/audit/2026-03-02-direction.md"
+land 'a report with no base'
+out=$(view); code=$?
+if [ "$code" -eq 0 ]; then ok "a report it cannot use does not stop the view"; else fail "exit $code for a bad report: $out"; fi
+has "and is named, never counted as none" "unknown, .ai/audit/2026-03-02-direction.md has no line" "$out"
+rm -r "$SRC/.ai/audit"; cp "$WORK/done-before" "$SRC/BACKLOG-DONE.md"
+land 'the reports gone'
+
 echo "the base, never the working tree, and nothing written (AC1)"
 before=$(view 2)
 queue '| 11 | D | #0-99 | x |'
