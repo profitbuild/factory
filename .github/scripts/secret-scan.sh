@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ============================================================
-# Scans the commits of a range for secrets with betterleaks (backlog #0-109, ADR-0036), or the staged change before
-# it is committed (backlog #0-156, ADR-0075).
+# Scans the commits of a range for secrets with betterleaks (backlog #0-109, ADR-0036), the staged change before
+# it is committed (backlog #0-156, ADR-0075), or a text about to be published (backlog #0-436).
 #
 # A copy of profitbuild/incident-platform's .github/scripts/secret-scan.sh (backlog #0-268 there): the backlog items
 # and ADRs named here, messages included, are that repository's. ci.yml's `Secret Scan` job runs it here, on the
@@ -11,13 +11,17 @@
 #
 #   secret-scan.sh <betterleaks binary> <from> <to>
 #   secret-scan.sh <betterleaks binary> --staged     what `git commit` would record now (the pre-commit hook's)
+#   secret-scan.sh <betterleaks binary> --text       the text on stdin: a pull request's title and body
 #
 # Scans what every commit in <from>..<to> adds (`git log -p -m`), not the tree at <to>: a secret added in
 # one commit of a pull request and deleted in the next is in neither tree, but the merge commit keeps both
 # commits in main's history, public for good, and the commit that added it is scanned. `-m` gives a merge
 # commit its diff against each parent: without it `git log -p` shows none, and a secret written while
 # resolving a conflict (and deleted later) passed unseen (security review of #0-109; a case of the tests).
-# The same finding can then be reported once per parent. ci.yml's secret-scan job passes the pull
+# The same finding can then be reported once per parent.
+# Every commit's message is scanned too, a merge's included (backlog #0-436): `betterleaks git` reads what the commits add
+# to files and no message, so a token in one passed, and a message is as public as a file. Each message is scanned on its
+# own, so a finding names its commit and the line of the message. ci.yml's secret-scan job passes the pull
 # request's base and head, or a push's before and after. The rules are betterleaks' own defaults, generic
 # passwords and keys included (what GitHub's push protection does not see: the JWT secret, the AES keys,
 # the database passwords), and nothing in the repository can change them:
@@ -37,9 +41,11 @@
 # alone hid whatever its line held with nothing for the reviewer to weigh. A line the range adds with
 # the marker not followed by `: ` and a reason fails, named by commit and file (not the line); what the reason
 # says is the reviewer's to judge, as #0-149's `# not-a-download: <why>`.
+# In a message and in --text the marker allows nothing (#0-436): a text has no line of code whose comment a reviewer would
+# read, and a sentence that looks like a secret is written another way.
 # Findings are redacted: one ::error annotation each (rule, file, line, commit), never the value.
 # Exit status (backlog #0-156): 0 nothing found; 1 the range brings something to fix (a finding, a bare allow
-# marker, a config or an ignore file at the root); 2 the range could not be scanned (usage, a scanner that is
+# marker, a config or an ignore file at the root); 2 the range could not be scanned (usage, an empty --text, a scanner that is
 # missing or fails, a range end that is no commit, an all-zero <from>: a new branch or a force-push, no range).
 # CI fails on both, and so do the pre-commit hook, the autopilot's test gate and its push guard. --staged reads the
 # same rules, root files and allow markers, on `git diff --cached` (betterleaks `git --pre-commit --staged`). Validation
@@ -49,14 +55,18 @@
 # ============================================================
 set -euo pipefail
 
-usage() { echo "usage: $0 <betterleaks binary> <from> <to> | <betterleaks binary> --staged" >&2; exit 2; }
-staged=false
-if [ $# -eq 2 ] && [ "$2" = --staged ]; then staged=true; scanner=$1 from="" to=""
-elif [ $# -eq 3 ] && [ "$2" != --staged ] && [ "$3" != --staged ]; then scanner=$1 from=$2 to=$3
-else usage; fi
+usage() { echo "usage: $0 <betterleaks binary> <from> <to> | <betterleaks binary> --staged | <betterleaks binary> --text < <file>" >&2; exit 2; }
+staged=false text=false
+case "$#:${2:-}:${3:-}" in
+    2:--staged:) staged=true; scanner=$1 from="" to="" ;;
+    2:--text:) text=true; scanner=$1 from="" to="" ;;
+    3:--*|3:*:--*) usage ;;
+    3:*) scanner=$1 from=$2 to=$3 ;;
+    *) usage ;;
+esac
 
 [ -x "$scanner" ] || { echo "::error::$scanner is not an executable betterleaks (backlog #0-109)"; exit 2; }
-if [ "$staged" = false ]; then
+if [ "$staged" = false ] && [ "$text" = false ]; then
     if [[ "$from" =~ ^0+$ ]]; then
         echo "::error::no range to scan: the push has no previous commit (a new branch or a force-push); the ruleset of main allows neither (backlog #0-109)"
         exit 2
@@ -81,11 +91,52 @@ for ignore in .betterleaksignore .gitleaksignore; do
     fi
 done
 unset BETTERLEAKS_CONFIG BETTERLEAKS_CONFIG_TOML GITLEAKS_CONFIG GITLEAKS_CONFIG_TOML
+# A local `git replace` shows another object in a commit's place, and a push sends the real one (#0-436).
+export GIT_NO_REPLACE_OBJECTS=1
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir "$work/no-ignore-file"
 report=$work/report.json
+
+# scan_text <file> <where> — scans a text that is no file of a commit (a commit's message, a pull request's title and body).
+# Returns 1 on a finding, each one an ::error with its rule and its line in the text, never the value; a scanner that
+# fails ends the script with 2. --ignore-gitleaks-allow: no marker counts here (the header says why).
+# The scanner gets the text after TEXT_PAD empty lines, taken off the line it reports (the challenge of #0-436):
+# `betterleaks stdin` guesses a file's type from its first bytes and skips one it takes for a binary, as clean, so a title
+# beginning with `MZ` or `%PDF`, or with `ustar` at byte 257, was not scanned at all. More than 257 lines, or the padding
+# only moves the `ustar` that counts to an earlier byte of the text.
+TEXT_PAD=512
+scan_text() {
+    local rc=0
+    { printf "%${TEXT_PAD}s" '' | tr ' ' '\n'; cat "$1"; } >"$work/padded" || { echo "::error::cannot write the text to scan (backlog #0-436)"; exit 2; }
+    "$scanner" stdin --ignore-gitleaks-allow --gitleaks-ignore-path "$work/no-ignore-file" \
+        --redact --no-banner --no-color --log-level warn \
+        --report-format json --report-path "$report" --exit-code 3 <"$work/padded" || rc=$?
+    case "$rc" in
+        0) return 0 ;;
+        3)
+            jq -r --arg where "$2" --argjson pad "$TEXT_PAD" '.[] | "::error::\(.RuleID) in \($where), line \(.StartLine - $pad): a secret, or what looks like one. A real one is rotated now if it ever left this machine; either way write the text without it: an allow comment does not count here (backlog #0-436)"' "$report"
+            return 1
+            ;;
+        *)
+            echo "::error::betterleaks failed (exit $rc) on $2 (backlog #0-436)"
+            exit 2
+            ;;
+    esac
+}
+
+if [ "$text" = true ]; then
+    cat >"$work/text"
+    # Nothing on stdin is a broken pipe or a wrong file, not a clean text.
+    if ! grep -q '[^[:space:]]' "$work/text"; then
+        echo "::error::no text to scan on stdin (backlog #0-436)"
+        exit 2
+    fi
+    scan_text "$work/text" "the text" || exit 1
+    echo "No secret in the text."
+    exit 0
+fi
 
 # Every allow comment the range adds or removes (-G matches either), by commit and file (a range only: the staged
 # change is warned about in CI, once it is a commit). `leaks.allow` matches both spellings in a basic regular
@@ -126,6 +177,20 @@ if [ -n "$bare" ]; then
     done <<<"$bare"
 fi
 
+# The messages of the range's commits (#0-436). The list is read first, so a git that fails is no empty range. A message is
+# the commit object's own bytes, after its headers (the first empty line; a header's own empty line starts with a space):
+# `git log` converts it from the encoding its header names, so a commit that says IBM037 showed the scanner other characters
+# than it holds, and its token passed. LC_ALL=C: BSD's sed stops at a byte that is no UTF-8. Not seen, knowingly: a token
+# written on purpose in such an encoding's own bytes (EBCDIC, UTF-7); this scan is for a secret let out by mistake.
+messages=0
+if [ "$staged" = false ]; then
+    git rev-list "$from..$to" -- >"$work/commits" || { echo "::error::git cannot list the commits of $from..$to (backlog #0-436)"; exit 2; }
+    while read -r commit; do
+        git cat-file commit "$commit" | LC_ALL=C sed '1,/^$/d' >"$work/text" || { echo "::error::git cannot read the message of commit $commit (backlog #0-436)"; exit 2; }
+        scan_text "$work/text" "the message of commit ${commit:0:12}" || messages=$((messages + 1))
+    done <"$work/commits"
+fi
+
 # --exit-code 3 for findings, so any other non-zero exit is the scanner failing, not a finding.
 rc=0
 if [ "$staged" = true ]; then
@@ -142,6 +207,10 @@ case "$rc" in
     0)
         if [ -n "$bare" ]; then
             echo "No secret in $scope, but $(wc -l <<<"$bare" | tr -d ' ') allow comment(s) without a reason."
+            exit 1
+        fi
+        if [ "$messages" -gt 0 ]; then
+            echo "No secret in the files of $scope, but one in the message of $messages commit(s)."
             exit 1
         fi
         echo "No secret in $scope."
