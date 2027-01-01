@@ -132,9 +132,9 @@ done
 # start or times out refuses the call instead of letting it through. Claude Code honours the field from 2.1.295;
 # 2.1.294 ignores it without a word (spike of 2026-10-25), and the devcontainer installs whatever version is
 # current when its image is built. The version is the running binary's (CLAUDE_CODE_EXECPATH, which Claude Code
-# sets for its commands), or the one on PATH when that is unset; one that cannot say its version refuses. A field
-# has at most six digits: a longer one is not a version, and would reach `[ -gt ]` past what bash compares (review
-# round 1).
+# sets for its commands), or, in the devcontainer, the one on PATH when that is unset; one that cannot say its version
+# refuses. A field has at most six digits: a longer one is not a version, and would reach `[ -gt ]` past what bash
+# compares (review round 1).
 # Amended (backlog #0-249, ADR-0065): the devcontainer installs exactly the version .devcontainer/claude-code.pin names,
 # and the running binary must be that one, not merely 2.1.295 or newer: a container built from an older commit runs
 # another version, which ADR-0064's measurements (the hooks, the agents' tools) were not made on. 2.1.295 stays the
