@@ -1,12 +1,13 @@
 {
-  "$comment": "The spring-boot profile's part of the autopilot session's settings (plugins/autopilot/bin/autopilot-settings): the Maven wrapper and the jar listing it runs, and Maven's credentials it never reads.",
+  "$comment": "The spring-boot profile's part of the autopilot session's settings (plugins/autopilot/bin/autopilot-settings): the Maven wrapper and the jar listing it runs, and Maven's credentials and Spring Boot's local configuration (application-local.yml, .yaml or .properties), which it never reads.",
   "permissions": {
     "allow": [
       "Bash(./mvnw *)",
       "Bash(jar tf *)"
     ],
     "deny": [
-      "Read(~/.m2/settings*.xml)"
+      "Read(~/.m2/settings*.xml)",
+      "Read(**/application-local*)"
     ]
   }
 }

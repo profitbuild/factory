@@ -59,7 +59,8 @@ a new channel, a new combination of powers).
   is a finding. No allow rule or skill's `allowed-tools` entry is a wildcard over a command with an option that
   writes a file or runs a program (`git show *` and `git diff *` take `--output=<file>`, `--ext-diff`), unless a
   hook of that session refuses the option: pre-approved means no prompt, in a session that reads the change (review
-  round 2 of #0-161; #0-165 removed them from `/autopilot:review` and `/autopilot:accept`, #0-167 is the rest). No allow rule or
+  round 2 of #0-161; #0-165 removed them from `/autopilot:review` and `/autopilot:accept`, and #0-397's `/autopilot:ship`
+  has none; a product's own ship skill is the product's to clean). No allow rule or
   `allowed-tools` entry of an autopilot session runs a program that can remove or move a path it does not name
   (`rm`, `find`, `mv`, an interpreter, `git clean`, a wrapper such as `env`): the shell guard sees only a command
   that names a path (#0-235, ADR-0054). The runtime state the factory trusts to decide (the lock, `state.json`, the
@@ -87,7 +88,10 @@ a new channel, a new combination of powers).
   a finding (review rounds 1 and 2 and the independent review of #0-372 b2). The text patterns stay as the
   second line: they resolve the spellings a path takes without changing first (`//`, `/./`): one that checks the
   literal spelling only is a finding (review round 3 of #0-235: `git log --output=.ai/runs//LOCK` overwrote the
-  lock).
+  lock). What a git command may read is held by a closed form or by where its paths lead, not by a list of bad options
+  alone (`command_unsafe`, #0-167: `git diff /dev/null .env` and `git blame -S .env` printed a secret with no option a
+  list named). The secret files are named once, by the `Read(...)` denies, from which `autopilot-settings` writes the
+  shell guard's pattern (#0-211): a second list by hand is a finding.
   A mode of a guard hook
   that lets a command through by its first words allows its options and arguments too, so it names the forms it
   allows, and an argument that reads outside the repository's tracked files (a directory whose own files a tool

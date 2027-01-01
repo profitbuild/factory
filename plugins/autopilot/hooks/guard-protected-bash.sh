@@ -27,8 +27,10 @@
 #            hooks, write it), the same way.
 #            (Since backlog #0-236 these records are in git's directory, .git/autopilot, under the entry .git/.)
 # A command that only reads (git diff/log/show, cat, grep, ls, head, tail, wc) passes.
-# Also refused, whatever the verb: commands naming a secret (docker/.env, docker/secrets, application-local,
-# credentials files, gh/ssh config) and `git diff --no-index`, which reads any file around the Read denies.
+# Also refused, whatever the verb (backlog #0-167, #0-211): a command that is not one plain command, one
+# whose git options or paths write a file or read outside the repository's history, `gh auth`, `git credential`
+# (command_unsafe), and one that names a secret file, however it is quoted or globbed (secret_unsafe): the files the
+# session's Read denies name, as one pattern, env.FACTORY_SECRET_RE, which autopilot-settings writes from them.
 # `git grep` options that run a program or read files git does not track (the secrets) are refused too, and so are the
 # git forms that remove or move the gitignored runtime state without naming it: `git add -f`, `git mv .ai`
 # (backlog #0-235). Backlog #0-372 AC9 (which took in #0-354): a path write is read as words first (git_path_unsafe:
@@ -54,15 +56,11 @@ cmd=$(json_get "$input" '.tool_input.command'); rc=$?
 json_checked "$rc" "the autopilot's hooks"
 [ -n "$cmd" ] || exit 0
 
-# factory-token: the directory the devcontainer mounts the app's hour token in, /run/factory-token (backlog #0-330).
-secrets='(docker/\.env|docker/secrets|application-local|\.credentials|\.claude\.json|config/gh|factory-token|\.ssh/|\.netrc|\.git-credentials|settings-security\.xml|--no-index)'
-if finds "$cmd" "$secrets"; then
-    block "the command names a secret file or reads files outside the repository's history (--no-index). Agents never read secrets."
-fi
 # A line continuation (backslash-newline) is joined by bash before it runs the command, so a pattern
 # split across it (`git gr\<newline>ep`, `doc\<newline>ker/.env`) is seen by bash and not by these checks.
 # No command an agent needs is written that way (review round 2, sec-b7d2).
 case "$cmd" in *\\$'\n'*) block "a line continuation (backslash-newline) is not allowed: write the command on one line" ;; esac
+shell_words_once "$cmd"   # for every check below
 # A command over more than one line (backlog #0-372, review round 2 of b2, sec-6c1e): only as one command whose newlines
 # are all inside quotes (a commit message of several lines), as shell_words reads it. A comment (`#` to the end of its
 # line) and a heredoc's body are text bash does not read as words, so a lone quote in either turned the word checks'
@@ -79,14 +77,19 @@ why=$(git_grep_unsafe "$cmd") || block "the git grep check failed, so the comman
 [ -z "$why" ] || block "$why"
 why=$(gh_label_unsafe "$cmd") || block "the gh label check failed, so the command is refused${why:+: $why}"
 [ -z "$why" ] || block "$why"
+why=$(redirect_unsafe "$cmd") || block "the redirection check failed, so the command is refused${why:+: $why}"
+[ -z "$why" ] || block "$why"
+# Before the path check, which then reads one plain command (backlog #0-167).
+why=$(command_unsafe "$cmd") || block "the check of the command's words failed, so the command is refused${why:+: $why}"
+[ -z "$why" ] || block "$why"
+why=$(secret_unsafe "$cmd") || block "the secret-file check failed, so the command is refused${why:+: $why}"
+[ -z "$why" ] || block "$why"
 # Backlog #0-235 (sec-4a1d): git's own way to the ignored runtime state, without naming it (`git add -f .ai/runs`, then
 # `git rm -r -f .ai/runs`; `git mv .ai x`); backlog #0-372 AC9: a path write read as words against the protected
 # entries (`git mv x plugins` after `git mv plugins old`, #0-354). The pattern check below only sees a command that
 # names a protected path, as text. Since backlog #0-236 the runtime state is in git's own directory (.git/autopilot),
 # which git never stages or removes, so the first of these reaches nothing; the paths into it are under .git/.
 why=$(git_path_unsafe "$cmd") || block "the path-write check failed, so the command is refused${why:+: $why}"
-[ -z "$why" ] || block "$why"
-why=$(redirect_unsafe "$cmd") || block "the redirection check failed, so the command is refused${why:+: $why}"
 [ -z "$why" ] || block "$why"
 protected=${FACTORY_PROTECTED_RE:-}
 [ -n "$protected" ] || block "the session's settings carry no protected-path pattern (env.FACTORY_PROTECTED_RE): start the autopilot with claude --settings .claude/settings.autopilot.json, written by plugins/autopilot/bin/autopilot-settings"
@@ -115,7 +118,7 @@ finds "$norm" "$protected" || exit 0
 
 # git's own writing options count as writes (backlog #0-131, review round 3): `--output=<file>` writes the file, and
 # `--ext-diff`/`--textconv` run a program; an allow-listed read (`git log`, `git diff`, `git show`) could otherwise
-# write the lock the push guard trusts. Their plain form only: a word spliced with quotes is #0-167's.
+# write the lock the push guard trusts. Their plain form only: command_unsafe reads them as words, above.
 writes='(>|[[:space:]]tee[[:space:]]|sed[[:space:]]+(-[a-zA-Z]*i|--in-place)|perl[[:space:]]+-[a-zA-Z]*i|(^|[[:space:];&|])(cp|mv|rm|rmdir|ln|chmod|chown|truncate|install|touch|mkdir)[[:space:]]|git[[:space:]]+(checkout|restore|rm|mv|apply|am|stash|reset)|(python3?|ruby|node|perl)[[:space:]]|--output|--ext-diff|--textconv)'
 if finds "$cmd" "$writes"; then
     block "the command may write to a human-owned path (.ai/rules/protected-paths.md lists them; also .git/ and the run state). Agents never change these; if the item needs it, stop and report NEEDS_HUMAN."

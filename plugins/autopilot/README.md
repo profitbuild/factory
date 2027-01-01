@@ -69,7 +69,8 @@ cases and each check on the made-up product, in the same CI.
 7. **`CLAUDE.md`**: the commands (how to test one module, as the profile's gate runs it), and the plugin's general
    words in this product's terms (a customer, the operator, a message, the shared security chains): the plugin's text
    names no product, so this is where they meet it.
-8. **The session's settings.** Write `.factory/settings.extra.json` (the product's own secret files to deny, its
+8. **The session's settings.** Write `.factory/settings.extra.json` (the product's own secret files to deny, as
+   `Read(...)` rules, from which the shell guard's pattern of them is written too, incident-platform backlog #0-211; its
    marketplace, the three limits of `env` if not the defaults), then run `plugins/autopilot/bin/autopilot-settings`,
    which writes `.claude/settings.autopilot.json`; a CI job runs it with `--check`. Never edit that file by hand.
    The same job runs the two checks that read both settings files and the product's own agents and skills, from the
@@ -97,7 +98,9 @@ cases and each check on the made-up product, in the same CI.
       `dispatcher/bin/dev-token.mjs --app autopilot --watch`, run on the host from a clone of `profitbuild/factory` (the
       plugin's copy does not hold it), keeps its hour token in a directory the devcontainer mounts read-only at
       `/run/factory-token`, where its `git` and `gh` read it: the session's rules and the shell guard keep the agents
-      out of that path and no other, so mount it nowhere else. A devcontainer that holds the host's Docker mounts
+      out of that path and no other, so mount it nowhere else. The guard reads a command's words as bash does, so a
+      quoted or globbed spelling of the path is refused, and so are `gh auth` and `git credential`, which print the
+      token without naming it (incident-platform backlog #0-211); code the agents run, the build's, still reads it (its #0-116). A devcontainer that holds the host's Docker mounts
       whatever Docker Desktop shares: share the projects and the token's directory, never the key's or that clone's
       (incident-platform backlog #0-116). `--app-id`, `--installation-id`, `--owner`, `--repo`, `--key` and `--out` name another product's.
       `FACTORY_BOT_LOGIN` and the `GIT_*` names are its bot's, `<slug>[bot]`. The preflight refuses a personal access

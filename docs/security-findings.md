@@ -26,6 +26,45 @@ leak, and how its security features are built (incident-platform backlog #0-417)
 
 ---
 
+## SF-2026-08: an agent could print or publish a secret file by another spelling of an allowed command
+
+- **Date:** 2026-12-31 (found and fixed).
+- **State:** fixed by incident-platform backlog #0-167 and #0-211, in the pull request that adds this entry; a product has
+  the fix once its pin moves to it.
+
+### Context
+The analysis of both items, by the owner's session, fed the guards the commands an agent is allowed. Two independent
+reviews of the fix then tried to get past it.
+
+### Situation
+- An agent reads text others wrote (a diff, a backlog item). If that text steers it, it may run an allowed command whose
+  options or paths reach a secret: the session's token, a product's `.env`.
+- The guards matched the command's text, while bash runs its words; and the secret files were named twice by hand, in the
+  `Read(...)` denies and in the shell guard, which had drifted apart.
+
+### Evidence
+- **Measured,** by giving command texts to the guards, and by running git on made-up files only:
+  - a token's path with quotes inside a word passed as the file of `gh pr create --body-file`, in a public repository;
+  - `git blame --contents <file>` passed both guards, and git prints the file;
+  - `git diff /dev/null <file>` and `git diff HEAD:<tracked file> <file>` printed a file git ignores, with no option a
+    list could refuse, on git 2.43 and 2.54. The second was found by the first independent review, after three rounds of
+    the panel had passed the change;
+  - `git mv` of a directory took its ignored files out from under the rules that name their place, and `git add .` then
+    staged one.
+- **Not known:** whether any run ever did one of these; the runs' records were not searched for it.
+
+### Assessment
+High: the first form could have put the token into a public pull request. What stood in the way was that an agent had to be
+steered into it.
+
+### Fix (2026-12-31)
+- `command_unsafe` and `secret_unsafe` read the words bash passes, and refuse what they cannot read. What git may read is
+  held by closed forms, by where a path leads and by git's own answer on what a word names.
+- The secret files are named once, by the `Read(...)` denies, from which `autopilot-settings` writes the guard's pattern.
+- `--body-file` takes a file under `.ai/runs/` only.
+- **Still open:** code the build runs reads the token (incident-platform backlog #0-116). What the guard does not see is
+  listed at `secret_unsafe` in `hooks/_lib.sh`.
+
 ## SF-2026-07: an agent could skip the tests, or run any Maven plugin, past the build guard
 
 - **Date:** 2026-12-31 (found and fixed).
