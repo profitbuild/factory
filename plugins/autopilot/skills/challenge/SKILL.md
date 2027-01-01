@@ -65,7 +65,8 @@ stop). Who the change is from rests on what GitHub
 authenticates, never on a commit's author alone, which the pusher writes (review round 1 of #0-424, security): it
 refuses a pull request that is not open, one from a fork (`isCrossRepository`), one opened by anyone but the owner (the
 `gh` login) or the factory's app (which commits for the owner's sessions; the product's script names it), one whose
-head is not the reviewed head, and, as a second line, one with a commit whose author or committer is neither
+head is not the reviewed head, one into another branch than `main` (the subagent takes its commands and tests
+from the base, and only `main`'s were reviewed), and, as a second line, one with a commit whose author or committer is neither
 (GitHub's own committer, `noreply@github.com`, excepted, as above). GitHub names who opened the pull request, not who
 pushed its later commits: this rests on only the owner and the app having write access to `profitbuild/factory`, and
 another writer ends the mode until it is decided again. Then it

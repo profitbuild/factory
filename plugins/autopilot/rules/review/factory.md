@@ -38,7 +38,7 @@ a new channel, a new combination of powers).
   ADR-0076; what is not committed rests on the owner's word), or a pull request of the factory that its own app opened
   for the owner's sessions, or the owner did (`/autopilot:challenge factory#<n>`, ADR-0076 as amended by #0-424: from a
   branch of the repository, not a fork, its opener as GitHub authenticates it, its head the one the panel reviewed
-  clean; only while the owner and the app alone can push there, since the opener is not proof of who pushed later: a
+  clean, its target `main`, whose commands the subagent runs; only while the owner and the app alone can push there, since the opener is not proof of who pushed later: a
   change that gives another writer access ends this exception): it takes the diff out of the first of the three, and nothing else, so the subagent's brief limits what it reads to the change, the base commit and the output of the
   product's checks, and forbids any other text, whatever tool offers it. Check: for every agent whose tools, hooks, scopes, allow rules or
   brief (the prompt a skill gives it) the diff changes, which of the three it has after the change; name the three and the agent.
