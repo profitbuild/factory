@@ -67,6 +67,8 @@ base=$(git rev-parse --verify --quiet "$head^{commit}") || die "$head names no c
 when=$(git log -1 --format=%cd --date=format:'%Y-%m-%d %H:%M' "$base")
 
 backlog_read "$base" || die "on $head: $BACKLOG_WHY"
+# backlog_read takes a missing BACKLOG-DONE.md for an empty one, which holds a run back; here it would show nothing done.
+git cat-file -e "$base:BACKLOG-DONE.md" 2>/dev/null || die "cannot read BACKLOG-DONE.md on $head"
 queue_text=$(git show "$base:.ai/plan/queue.md" 2>/dev/null) || die "no .ai/plan/queue.md on $head: no approved queue to show"
 queue=$(queue_json <<<"$queue_text") || die "cannot read .ai/plan/queue.md on $head"
 # check-queue.sh writes nothing either (it does not source _common.sh).

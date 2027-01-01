@@ -209,7 +209,8 @@ const NOTIFIED = answerOf({ sent: { type: 'boolean' }, reason: { type: 'string' 
 const STARTED = answerOf({ branch: { type: 'string' }, workDir: { type: 'string' }, head: { type: 'string' } })
 const RESUMED = answerOf({ branch: { type: 'string' }, item: { type: 'string' }, head: { type: 'string' },
   modules: { type: ['array', 'null'], items: { type: 'string' } }, touchesUnread: { type: ['string', 'null'] },
-  risk: { type: ['string', 'null'] }, complexity: { type: ['string', 'null'] } })   // backlog #0-226
+  risk: { type: ['string', 'null'] }, complexity: { type: ['string', 'null'] },   // backlog #0-226
+  stop: { type: 'string' } })   // a refusal that is no failure, backlog #0-428
 const CLEANED = answerOf({ pr: { type: 'number' }, branch: { type: 'string' }, item: { type: 'string' },
   deletedLocal: { type: 'boolean' }, remoteLeft: { type: 'boolean' } })   // cleanup-merged.sh, backlog #0-326
 // `result` is the local model's answer: `claude -p --output-format json`'s text, or its whole output if it has none.
@@ -934,7 +935,7 @@ async function main() {
     // read-only (readonly-bash.sh --picker). Fixed: the picker ran `git switch <branch>` itself, so its session held the
     // autopilot's git write rules (`git switch *`, until #0-391, matches `-c` too), and no guard could tell the owner's branch from
     // another item's. A refusal changes nothing (the tree stays on main) and stops the item at `pick`, recorded and
-    // notified, as a picker that failed; the item is the one the branch names.
+    // notified, as a picker that failed, but for the two below; the item is the one the branch names.
     resumeId = (ITEM_BRANCH.exec(String(params.branch)) ?? [])[1]
     if (!resumeId) return notStarted([`branch must be an item's branch (<type>/0-<n>-<slug>), got ${String(params.branch).slice(0, 80)}`])
     if (params.item !== undefined && String(params.item).replace(/^#/, '') !== resumeId) {
@@ -943,7 +944,12 @@ async function main() {
     const resumed = await ops('resume-item.sh', [base.sha, params.branch], RESUMED, 'resume')
     if (!resumed || resumed.ok !== true || resumed.branch !== params.branch || resumed.item !== resumeId) {
       const why = resumed?.error ?? (Array.isArray(resumed?.reasons) && resumed.reasons.length ? resumed.reasons.join('; ') : null)
-      return stopItem({ itemId: `#${resumeId}`, id: resumeId }, `could not resume #${resumeId} on ${params.branch}: ${String(why ?? 'no answer').slice(0, 300)}`)
+      const said = `could not resume #${resumeId} on ${params.branch}: ${String(why ?? 'no answer').slice(0, 300)}`
+      // An item that may not run, or GitHub not answering, ends the run as on a fresh one: not recorded as blocked, so two
+      // such answers do not trip the circuit breaker (the independent review of backlog #0-428). Any other refusal is.
+      if (resumed?.ok === false && !resumed.error && resumed.stop === 'ineligible') return notStarted([said], 'NOTHING_TO_DO')
+      if (resumed?.ok === false && !resumed.error && resumed.stop === 'unanswered') return notStarted([said])
+      return stopItem({ itemId: `#${resumeId}`, id: resumeId }, said)
     }
     held.item = { itemId: `#${resumeId}`, id: resumeId }
     // Unread, it is said and the run goes on: scope is a measurement (backlog #0-226).

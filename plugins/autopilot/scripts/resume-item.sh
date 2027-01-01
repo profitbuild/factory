@@ -2,7 +2,7 @@
 # ============================================================
 # Switches an autopilot run to the existing branch it resumes (backlog #0-215). Prints one JSON object:
 #   {"ok": true, "branch", "item", "head", "modules", "touchesUnread", "risk", "complexity"}
-#   or   {"ok": false, "reasons": [...]}
+#   or   {"ok": false, "reasons": [...]}, with "stop": "ineligible" or "unanswered" when nothing is wrong with the run
 #
 #   resume-item.sh <base sha> <branch>      e.g. resume-item.sh <40 hex> fix/0-25-queue-version
 #
@@ -27,14 +27,22 @@
 # its Touches and its dependencies done, all read from the base commit, never from the branch, whose BACKLOG.md an agent
 # may have edited; and no other branch or open PR may hold it, the resumed branch and its draft PR aside (review round 1
 # of factory#83). check-queue.sh, which a fresh run also asks, is not run: a queue in error does not concern the owner's
-# own choice of a branch. An item that cannot be read on the base commit is refused as well. Fixed (backlog #0-428): of all this
-# only the Autopilot field was read in code, and it made the run high risk; the dependencies were the picker's word, and
-# the status and a design type nobody's (SF-2026-05). A design item on hold resumed as risk low.
+# own choice of a branch. The branch's own prefix is not compared with the item's type, as start-item.sh compares it: the
+# type may have changed since the branch was made. An item that cannot be read on the base commit is refused as well.
+# Fixed (backlog #0-428): of all this only the Autopilot field was read in code, and it made the run high risk; the
+# dependencies were the picker's word, and the status and a design type nobody's (SF-2026-05). A design item on hold
+# resumed as risk low.
+# A branch whose name holds more than one item (LOCKED_BY_JQ's rule: fix/0-25-0-51-x holds both) is refused: a run is of
+# one item, and only the first would be asked about.
+# `stop` tells the workflow that a refusal is an ordinary answer, not a failure of the factory, so that it ends the run as
+# a fresh one ends and never counts it toward the circuit breaker (two BLOCKED in a row stop the autopilot): `ineligible`,
+# the item or the branch's name does not allow a resume; `unanswered`, the locks could not be read (GitHub, above all). Every other
+# refusal has no `stop` and is recorded as blocked (the independent review of #0-428).
 # `modules` are those of the item's **Touches:** on the base commit, as next-item.sh reads them for a fresh run; null when
 # they cannot be read, with the reason in `touchesUnread` (null otherwise). That alone never refuses the resume: they feed
 # the scope the run records, a measurement. Fixed (backlog #0-226): a resume skips next-item.sh, whose lock check would
 # refuse the item's own draft PR, so its scope was `not-measured` whatever its Touches said (PR #576, #583, #639, #761).
-# check-queue.sh does not run on a resume, so a Touches it would refuse can reach this script.
+# With check-queue.sh not run, a Touches it would refuse can reach this script.
 # `risk` and `complexity` are the item's on the base commit too: the workflow takes anything but `low` as high. Fixed
 # (backlog #0-226): on a resume both came from the picker's answer alone, where a fresh run needs next-item.sh's copy as well.
 # Run by the backlog-autopilot workflow through factory-ops, before the picker, in resume mode only.
@@ -47,6 +55,8 @@ set -uo pipefail
 . "$(dirname "$0")/_config.sh"
 
 refuse() { jq -n --arg r "$1" '{ok: false, reasons: [$r]}'; exit 0; }
+# refuse_as <ineligible|unanswered> <reason>: a refusal that is no failure (the header).
+refuse_as() { jq -n --arg s "$1" --arg r "$2" '{ok: false, stop: $s, reasons: [$r]}'; exit 0; }
 
 [ $# -eq 2 ] || refuse "usage: resume-item.sh <base sha> <branch>"
 base=$1 branch=$2
@@ -54,6 +64,11 @@ base=$1 branch=$2
 # The rule of an item's branch (_common.sh's ITEM_BRANCH_RE, backlog #0-216), with the item read from the name.
 [[ $branch =~ $ITEM_BRANCH_RE ]] || refuse "not an item's branch (<type>/0-<n>-<slug>): ${branch:0:80}"
 item=${BASH_REMATCH[1]}
+# $locks is bound because the definitions name it; only branchItems is used here.
+named=$(jq -n --arg b "$branch" --argjson locks '[]' "$LOCKED_BY_JQ"' $b | branchItems | length') \
+    || refuse "cannot read the items the branch ${branch:0:80} names"
+[ "$named" -eq 1 ] \
+    || refuse_as ineligible "the branch ${branch:0:80} names more than one item, and a run is of one: rename it to name #$item alone, then resume"
 
 why=$(clean_main_at "$base") || refuse "$why"
 git show-ref --verify --quiet "refs/heads/$branch" || refuse "no local branch $branch to resume"
@@ -82,7 +97,7 @@ claude_md_outside_blocks_differ "$base" "refs/heads/$branch" \
 
 # The item on the base commit, and why it cannot start, if so (the header).
 backlog_read "$base" || refuse "cannot read #$item on the base commit: $BACKLOG_WHY"
-locks=$(locks_json "$branch") || refuse "gh pr list failed: cannot check locks"
+locks=$(locks_json "$branch") || refuse_as unanswered "cannot read the locks (gh pr list or git)"
 facts=$(printf '%s' "$BACKLOG_ITEMS" | jq -c --arg id "$item" --argjson 'done' "$DONE_IDS" --argjson locks "$locks" \
       --argjson prefixOf "$BRANCH_PREFIX_OF" '
   (map({key: .id, value: .}) | from_entries) as $byId
@@ -100,7 +115,7 @@ facts=$(printf '%s' "$BACKLOG_ITEMS" | jq -c --arg id "$item" --argjson 'done' "
 sections=$(jq -r .sections <<<"$facts")
 [ "$sections" -le 1 ] || refuse "BACKLOG.md has $sections sections ### $item. on the base commit, not one"
 why=$(jq -r '.why // empty' <<<"$facts") || refuse "cannot read whether #$item can start on the base commit"
-[ -z "$why" ] || refuse "#$item cannot be resumed: $why; put it right, then resume"
+[ -z "$why" ] || refuse_as ineligible "#$item cannot be resumed: $why; put it right, then resume"
 
 git switch --quiet "$branch" 2>/dev/null || refuse "cannot switch to the branch $branch"
 head=$(git rev-parse HEAD) || refuse "cannot read the head of $branch"

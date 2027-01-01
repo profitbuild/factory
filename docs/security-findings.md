@@ -138,7 +138,7 @@ Low while shadow mode is on, as the owner merges every pull request; it would ha
 - `resume-item.sh` answers the item's risk and complexity from the base commit, never from the branch, and the workflow
   asks both copies, as on a fresh run.
 - An item it cannot read there, or that is not `Autopilot: ready` there, counts as high: the run goes on and the owner
-  merges.
+  merges. (No longer so: the fix below refuses it.)
 - **What stayed open:** the item's status, its type and its dependencies were not read in code on a resume. A diff that
   touches a human-owned path stops at the path gate, resumed or not.
 
@@ -148,8 +148,11 @@ Low while shadow mode is on, as the owner merges every pull request; it would ha
   human-owned path in its Touches each resumed as risk low.
 - `resume-item.sh` refuses, before it switches to the branch, an item that is not fit to start, by a fresh run's own rule
   (`WHY_JQ`), and one it cannot read on the base commit. Another branch or open pull request of the item refuses it too;
-  the resumed branch and its own do not.
+  the resumed branch and its own do not. So does a branch whose name holds a second item, which nothing would ask about.
+- Such a refusal, or GitHub not answering, ends the run as a fresh one ends: it is not recorded as blocked, so it does not
+  count toward the circuit breaker. An item that cannot be read on the base commit still is, as a failure.
 - **Not asked on a resume:** `check-queue.sh`. An error in the queue, or a Touches that cannot be read, does not stop it.
+  Nor is the branch's prefix compared with the item's type, as `start-item.sh` compares it on a fresh run.
 - This replaces the second point of the fix above: such an item no longer runs as high risk, it does not run. The owner
   puts it right on the base branch first, then resumes.
 

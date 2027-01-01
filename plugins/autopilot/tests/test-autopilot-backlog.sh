@@ -301,6 +301,19 @@ out=$(view); code=$?
 if [ "$code" -eq 1 ]; then ok "a ready item check-queue.sh refuses stops the view, never reads can start"
 else fail "exit $code for a ready item of an unknown module: $out"; fi
 has "names it" "#0-10: unknown module \"nosuchmodule\"" "$out"
+# No BACKLOG-DONE.md is an error, not "0 rows done"; one with no row yet is a view (the independent review of #0-428). The
+# queue names no done item and no item depends on one, so check-queue.sh has nothing to refuse.
+sed -e 's/nosuchmodule/docs/' -e 's/\*\*Depends on:\*\* #0-1$/**Depends on:** —/' "$SRC/BACKLOG.md" > "$WORK/b" && mv "$WORK/b" "$SRC/BACKLOG.md"
+grep -v '#0-1 |' "$SRC/.ai/plan/queue.md" > "$WORK/q" && mv "$WORK/q" "$SRC/.ai/plan/queue.md"
+printf '# Done\n\n| # | What | PR |\n|---|---|---|\n' > "$SRC/BACKLOG-DONE.md"
+(cd "$SRC" && git add -A && git -c user.name=t -c user.email=t@t commit -q -m 'nothing done yet') && git -C "$CLONE" fetch -q
+out=$(view); code=$?
+if [ "$code" -eq 0 ]; then ok "an empty table of done items is a view"; else fail "exit $code for an empty table: $out"; fi
+has "with nothing done" "0 of 9 rows done" "$out"
+(cd "$SRC" && git rm -q BACKLOG-DONE.md && git -c user.name=t -c user.email=t@t commit -q -m 'no BACKLOG-DONE.md') && git -C "$CLONE" fetch -q
+out=$(view); code=$?
+if [ "$code" -eq 1 ]; then ok "no BACKLOG-DONE.md: exit 1"; else fail "exit $code with no BACKLOG-DONE.md: $out"; fi
+has "and it is named" "cannot read BACKLOG-DONE.md on refs/remotes/origin/main" "$out"
 for bad in 0 x 01; do
     (cd "$CLONE" && plugins/autopilot/bin/autopilot-backlog "$bad" >/dev/null 2>&1); code=$?
     if [ "$code" -eq 2 ]; then ok "n=$bad is refused"; else fail "n=$bad: exit $code"; fi

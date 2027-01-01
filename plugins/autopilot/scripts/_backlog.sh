@@ -90,8 +90,8 @@ LOCKED_BY_JQ='
 '
 
 # locks_json [<branch>]: what $locks holds for next-item.sh and resume-item.sh, the branches of the open PRs (draft or
-# not) and the local ones, but for <branch>, the one a resume is of. Returns 1 when GitHub does not answer: a caller then
-# refuses (fail closed).
+# not) and the local ones, but for <branch>, the one a resume is of. Fails when GitHub does not answer or git or jq fails:
+# a caller then refuses (fail closed). Needs the caller's `set -o pipefail`.
 locks_json() {
     local prs
     prs=$(gh pr list --state open --json headRefName --limit 300 --jq '.[].headRefName' 2>/dev/null) || return 1
@@ -157,8 +157,9 @@ AWK_FIELDS='
 # each held these lines): the configuration, the protected paths, the items and the ids that are done, from the commit
 # <ref> (a run's base), or from the working tree without one. Sets BACKLOG_ITEMS and DONE_IDS, and what config_load sets.
 # Returns 1 with the reason in BACKLOG_WHY when one of the first three cannot be read, and every caller stops then. A
-# BACKLOG-DONE.md that cannot be read is an empty list: every dependency then counts as open. Needs _protected.sh and
-# _config.sh, sourced by the caller. Call it plainly, never in $(...): it answers in variables.
+# BACKLOG-DONE.md that cannot be read is an empty list: every dependency then counts as open (autopilot-backlog, which
+# shows what is done, asks for the file itself). Needs _protected.sh and _config.sh, sourced by the caller, and its
+# `set -o pipefail`: without it a file that cannot be read passes for an empty one. Call it plainly, never in $(...): it answers in variables.
 # shellcheck disable=SC2034 # read by the callers
 backlog_read() {
     local ref=${1:-} err re

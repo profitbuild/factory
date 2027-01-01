@@ -1015,8 +1015,9 @@ test("a resume's arguments are checked before anything moves; a refused switch s
     // runs on main, where guard-factory-scripts.sh lets the unlock, the return and the notification through.
     [{ ok: false, reasons: ["the branch fix/0-1-an-item's plugins/autopilot differs from the base commit, so the guard would refuse the run's factory scripts after the switch: merge main into it, then resume"] },
       /: the branch fix\/0-1-an-item's plugins\/autopilot differs from the base commit, .*: merge main into it, then resume$/],
-    // Backlog #0-428: so is an item a fresh run would refuse; the picker is not asked.
-    [{ ok: false, reasons: ['#0-1 cannot be resumed: waits for #0-9'] }, /: #0-1 cannot be resumed: waits for #0-9$/],
+    // A `stop` the workflow does not know, or one beside an error, is a failure like any other (backlog #0-428).
+    [{ ok: false, stop: 'other', reasons: ['x y'] }, /: x y$/],
+    [{ ok: false, stop: 'ineligible', error: 'resume-item.sh: failed' }, /: resume-item\.sh: failed$/],
     [{ error: 'resume-item.sh: Permission denied', exitCode: 126 }, /: resume-item\.sh: Permission denied$/],
     [{ ok: true, branch: 'fix/0-1-other', item: '0-1', head: SHA('d') }, /: no answer$/],
     [{ ok: true, branch: 'fix/0-1-an-item', item: '0-2', head: SHA('d') }, /: no answer$/],
@@ -1030,6 +1031,21 @@ test("a resume's arguments are checked before anything moves; a refused switch s
     assert.ok(stateCalls(calls).includes("state.sh 'record' 'blocked' '0-1' '-' 'pick' 'run-1'"), stateCalls(calls).join(' | '))
     assert.ok(!keys(calls).includes('picker') && !keys(calls).includes('shipper'), label)
     assert.ok(keys(calls).includes('ops:return-to-main.sh') && keys(calls).includes('ops:notify.sh'), label)
+  }
+})
+
+test('a resume refused for its item, or with no answer from GitHub, ends as a fresh run does and is not recorded as blocked (#0-428)', async () => {
+  for (const [answer, ended, notified] of [
+    [{ ok: false, stop: 'ineligible', reasons: ['#0-1 cannot be resumed: waits for #0-9'] }, 'NOTHING_TO_DO', 'nothing-to-do'],
+    [{ ok: false, stop: 'unanswered', reasons: ['cannot read the locks (gh pr list or git)'] }, 'NOT_STARTED', 'pick'],
+  ]) {
+    const { outcome, calls } = await run({ args: { branch: 'fix/0-1-an-item' }, answers: { 'ops:resume-item.sh': answer } })
+    assert.equal(outcome.outcome, ended)
+    assert.equal(outcome.reason ?? outcome.reasons[0], `could not resume #0-1 on fix/0-1-an-item: ${answer.reasons[0]}`)
+    assert.ok(!stateCalls(calls).some((s) => s.includes("'record'")), stateCalls(calls).join(' | '))
+    assert.ok(stateCalls(calls).some((s) => s.includes("'unlock'")), stateCalls(calls).join(' | '))
+    assert.ok(!keys(calls).includes('picker') && keys(calls).includes('ops:return-to-main.sh'), ended)
+    assert.ok(calls.some((c) => c.key === 'ops:notify.sh' && c.prompt.includes(`'stopped' '${notified}'`)), ended)
   }
 })
 

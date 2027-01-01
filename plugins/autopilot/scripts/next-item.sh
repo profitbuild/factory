@@ -71,7 +71,7 @@ queue='{"markers":true,"rows":[]}'
 [ "$present" = true ] && queue=$(git show "$base:.ai/plan/queue.md" | queue_json)
 
 # Locks: open PRs (draft or not) and local branches. Fail closed: no answer from GitHub, no start.
-locks=$(locks_json) || fail "gh pr list failed: cannot check locks"
+locks=$(locks_json) || fail "cannot read the locks (gh pr list or git)"
 
 # The items through stdin, as check-queue.sh's: one argument of Linux holds at most 128 KiB (backlog #0-407).
 # 'done' quoted: bare, shellcheck reads jq's variable name as the shell keyword (SC1010, backlog #0-149).

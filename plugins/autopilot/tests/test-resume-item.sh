@@ -192,7 +192,14 @@ unread "a Touches only the branch has"         "no **Touches:**"                
 
 echo "resume-item: an item a fresh run would refuse is refused, before the switch (backlog #0-428)"
 # unfit <name> <reason text> <item>: next-item.sh's own rule (WHY_JQ), but for the lock, which is the item's own branch.
-unfit() { started "$3"; refused "$1" "$2" "$base" "fix/$3-x"; git switch -q main; }
+# Its answer says so in `stop`, by which the workflow does not count it as blocked: ineligible, or the fourth argument.
+unfit() {
+    local stop
+    started "$3"; refused "$1" "$2" "$base" "fix/$3-x"
+    stop=$(run "$base" "fix/$3-x" | jq -r '.stop // "none"')
+    [ "$stop" = "${4:-ineligible}" ] || fail "$1: stop is $stop, not ${4:-ineligible}"
+    git switch -q main
+}
 unfit "an item that is not ready"              "#0-37 cannot be resumed: not ready (Autopilot: human-only)" 0-37
 unfit "a design item"                          "#0-50 cannot be resumed: a design item"                     0-50
 unfit "an item on hold"                        "#0-51 cannot be resumed: its status is not Open (Status: On hold.)" 0-51
@@ -200,7 +207,7 @@ unfit "an item that waits for an open one"     "#0-52 cannot be resumed: waits f
 unfit "a protected path in its Touches"        "#0-53 cannot be resumed: Touches names .github"             0-53
 unfit "an item already done"                   "#0-55 cannot be resumed: done"                              0-55
 unfit "an item the backlog does not hold"      "#0-34 cannot be resumed: not in BACKLOG.md on main"         0-34
-unfit "an item it holds twice"                 "BACKLOG.md has 2 sections ### 0-35."                        0-35
+unfit "an item it holds twice"                 "BACKLOG.md has 2 sections ### 0-35."                        0-35 none
 started 0-54
 out=$(run "$base" fix/0-54-x)
 if [ "$(jq -r .ok <<<"$out")" = true ]; then ok "a dependency that is done holds nothing back"; else fail "a done dependency: got $out"; fi
@@ -219,9 +226,15 @@ git branch -q -D docs/0-24-0-25-by-hand
 printf 'fix/0-25-x\nfeat/0-25-elsewhere\n' > "$WORK/open-prs"
 unfit "another open PR of the item"            "#0-25 cannot be resumed: in progress or blocked (branch feat/0-25-elsewhere)" 0-25
 : > "$WORK/open-prs"; touch "$WORK/gh-fails"
-unfit "GitHub does not answer"                 "gh pr list failed: cannot check locks"                      0-25
+unfit "GitHub does not answer"                 "cannot read the locks (gh pr list or git)"                  0-25 unanswered
 rm "$WORK/gh-fails"
 git branch -m kept/x fix/0-25-queue-version
+# A branch that names two items: only the first would be asked about, here with #0-51 on hold.
+git branch fix/0-25-0-51-both fix/0-25-queue-version
+refused "a branch that names two items" "names more than one item" "$base" fix/0-25-0-51-both
+if [ "$(run "$base" fix/0-25-0-51-both | jq -r .stop)" = ineligible ]; then ok "and it is no failure"; else fail "a branch that names two items: no stop"; fi
+git switch -q main
+git branch -q -D fix/0-25-0-51-both
 # The branch's own backlog counts for nothing here either: it cannot make itself ready.
 git switch -q fix/0-37-x && sed 's/human-only/ready/' BACKLOG.md > "$WORK/b" && cat "$WORK/b" > BACKLOG.md
 git commit -qam ready-on-the-branch && git switch -q main
