@@ -38,7 +38,7 @@ mkdir -p "$WORK/repo/plugins/autopilot/profiles" && cp -R "$SRC/plugins/autopilo
 # makes its call fail, as gh does: the answer's body on stdout and a non-zero exit.
 cat > "$WORK/bin/gh" <<'STUB'
 #!/usr/bin/env bash
-jq_expr=. branch="" event="" limit=20 state=open
+jq_expr=. branch="" event="" limit=20 state=open workflow=""
 refused() { echo '{"message":"Resource not accessible","status":"403"}'; exit 1; }
 cmd="$1 $2"
 shift 2
@@ -49,7 +49,7 @@ while [ $# -gt 0 ]; do
         --event) event=$2; shift 2 ;;
         --limit) limit=$2; shift 2 ;;
         --state) state=$2; shift 2 ;;
-        --workflow) printf '%s\n' "$2" > "${GH_WORKFLOW_SEEN:-/dev/null}"; shift 2 ;;
+        --workflow) workflow=$2; shift 2 ;;
         *) shift ;;
     esac
 done
@@ -69,6 +69,8 @@ case "$cmd" in
     "pr list") echo '[]' | jq -r "$jq_expr" ;;
     "label list") jq -n '[{name:"autopilot"},{name:"shadow"},{name:"blocked"},{name:"risk-high"},{name:"needs-decision"},{name:"autopilot-stop"}]' | jq -r "$jq_expr" ;;
     "run list")
+        # One line for each read, an empty one for a read that names no workflow (backlog #0-427).
+        printf '%s\n' "$workflow" >> "${GH_WORKFLOW_SEEN:-/dev/null}"
         [ -n "$branch" ] || [ "${RUNS_ANY-}" != fail ] || refused
         printf '%s' "$RUNS" | jq --arg b "$branch" --arg e "$event" --argjson n "$limit" \
                     '[.[] | select(($b == "" or .headBranch == $b) and ($e == "" or .event == $e))] | .[:$n]' | jq -r "$jq_expr" ;;
@@ -163,7 +165,7 @@ expect "a passing run names the configured base branch and labels" "[$(push comp
     '.ok == true and .baseBranch == "main" and .labels.autopilot == "autopilot" and .labels.needsDecision == "needs-decision"'
 expect "a red push to main stops" "[$(push completed failure)]" \
     '.ok == false and (.reasons | index("latest CI run on main: completed/failure"))'
-# "None" counts only from a read that shows it can see the workflow's runs (backlog #0-373 AC5).
+# "None" counts only from a read that shows it can see the workflow's runs (backlog #0-373 AC4).
 expect "no run of main yet passes when the workflow has a run of another branch" "[$(branchpr completed success)]" \
     '.ok == true and .reasons == []'
 expect "no run of any branch stops: the token may not see them" "[]" \
@@ -331,6 +333,13 @@ wt_out=$(cd "$wt" && RUNS=$green PATH="$WORK/bin:$PATH" env -u CLAUDE_CODE_EXECP
 if jq -e '.ok == false and any(.reasons[]; test("run the autopilot in a plain clone of its own"))' <<<"$wt_out" >/dev/null; then ok "a linked worktree stops: its state is outside the root's .git/"
 else fail "a linked worktree: $wt_out"; fi
 git worktree remove --force "$wt"
+# Backlog #0-427: the other clone the reason names, whose .git is a file that points elsewhere.
+sgd="$WORK/separate-tree"
+git clone -q --separate-git-dir "$WORK/separate-git" . "$sgd" || fail "could not make a clone with a separate git directory"
+sgd_out=$(cd "$sgd" && RUNS=$green PATH="$WORK/bin:$PATH" env -u CLAUDE_CODE_EXECPATH plugins/autopilot/scripts/preflight.sh)
+if jq -e '.ok == false and any(.reasons[]; test("run the autopilot in a plain clone of its own"))' <<<"$sgd_out" >/dev/null; then ok "a clone with a separate git directory stops"
+else fail "a clone with a separate git directory: $sgd_out"; fi
+rm -rf "$sgd" "$WORK/separate-git"
 FACTORY_SESSION='' expect "a session without FACTORY_SESSION stops" "$green" "$(has "FACTORY_SESSION is not autopilot")"
 FACTORY_SETTINGS_SHA256='' expect "a session without settings.autopilot.json stops" "$green" \
     "$(has "the session was not started with .claude/settings.autopilot.json")"
@@ -433,25 +442,66 @@ schema_branch=$(jq -er '.properties.baseBranch.pattern' "$SRC/plugins/autopilot/
 workflow_branch=$(sed -n 's/.*!\/\(.*\)\/\.test(pre\.baseBranch).*/\1/p' "$SRC/plugins/autopilot/workflows/backlog-autopilot.js")
 [ -n "$workflow_branch" ] || { fail "the workflow has no pattern for baseBranch"; workflow_branch='.'; }
 branch_re() { node -e 'process.exit(new RegExp(process.argv[1]).test(process.argv[2]) ? 0 : 1)' -- "$1" "$2"; }
-# config_branch <name> — the validator's answer, on the product's configuration with that base branch.
-config_branch() {
+# config_with <jq edit> [value] — the validator's answer on the product's configuration after that edit ($v: the value);
+# its reasons go to $WORK/branch/why.
+config_with() {
     mkdir -p "$WORK/branch/.factory"
-    jq --arg b "$1" '.baseBranch = $b' .factory/autopilot.json > "$WORK/branch/.factory/autopilot.json" || return 2
+    jq --arg v "${2-}" "$1" .factory/autopilot.json > "$WORK/branch/.factory/autopilot.json" || return 2
     # shellcheck source=../scripts/_config.sh
-    (cd "$WORK/branch" && . "$SRC/plugins/autopilot/scripts/_config.sh" && config_load) 2>/dev/null
+    (cd "$WORK/branch" && . "$SRC/plugins/autopilot/scripts/_config.sh" && config_load) 2>"$WORK/branch/why"
 }
+# shellcheck disable=SC2016 # $v is jq's variable, not the shell's
+config_branch() { config_with '.baseBranch = $v' "$1"; }
 for entry in main release/3.x _x .x x-; do
     if config_branch "$entry" && branch_re "$schema_branch" "$entry" && branch_re "$workflow_branch" "$entry"; then
         ok "the validator, the schema and the workflow accept the branch $entry"
     else fail "the validator, the schema and the workflow do not all accept the branch $entry"; fi
 done
-for entry in '' -x /x a..b 'a b' 'a;b' 'a~1' $'main\nx' $'x y\nmain'; do
+for entry in '' -x /x a..b 'a b' 'a;b' 'a~1' $'main\nx' $'x y\nmain' $'main\n'; do
     name=$(printf '%q' "$entry")
     if config_branch "$entry"; then fail "the validator accepts the branch $name"
     elif branch_re "$schema_branch" "$entry"; then fail "the schema accepts the branch $name"
     elif branch_re "$workflow_branch" "$entry"; then fail "the workflow accepts the branch $name"
     else ok "the validator, the schema and the workflow refuse the branch $name"; fi
 done
+# Every other field the validator matches against a pattern refuses a final line break too (backlog #0-427).
+if config_with .; then ok "the unchanged configuration is accepted"; else fail "the unchanged configuration is refused: the cases below test nothing"; fi
+for edit in '.profile += "\n"' '.modules[0] += "\n" | .sharedModules = []' '.areas[0] += "\n"' '.ciWorkflow += "\n"' \
+    '.secretScan.command += "\n"' '.verifierDomains[0] += "\n"' '.labels.stop += "\n"' '.queue.files[0] += "\n"' \
+    '.branchPrefixes |= with_entries(.key += "\n")' '.branchPrefixes |= with_entries(.value += "\n")' \
+    '.labels.stop += "\u0000\n"'; do
+    field=${edit#.}; field=${field%%[^A-Za-z]*}
+    config_with "$edit"
+    case $? in   # 2: the edit itself failed, which is no refusal
+        1) if [ "$(wc -l < "$WORK/branch/why")" -eq 1 ] && grep -q "autopilot.json: $field " "$WORK/branch/why"; then
+               ok "the validator refuses a final line break, naming $field alone: $edit"
+           else fail "refused, but not for $field alone: $edit: $(cat "$WORK/branch/why")"; fi ;;
+        0) fail "the validator accepts a final line break: $edit" ;;
+        *) fail "the edit failed, so nothing was tested: $edit" ;;
+    esac
+done
+# A label is no word of the owner's (human:) and no two names (a comma), and holds no control character, which could hide
+# either: bash drops a NUL, so "\u0000human:agree" was human:agree to the hook that keeps those labels from the shipper.
+# The validator says which, and the schema's pattern refuses the same names. That `contains` of jq 1.6 finds no comma
+# after a NUL shows only on jq 1.6 (the devcontainer's), not on CI's 1.7.
+schema_label=$(jq -er '.properties.labels.properties.shadow.pattern' "$SRC/plugins/autopilot/schemas/autopilot.schema.json") \
+    || { fail "the schema has no pattern for a label"; schema_label='.'; }
+if [ "$(jq '[.properties.labels.properties[].pattern] | unique | length' "$SRC/plugins/autopilot/schemas/autopilot.schema.json")" = 1 ]; then
+    ok "the schema holds every label to one pattern"; else fail "the schema's label patterns differ"; fi
+# label_refused <the label as JSON> <the reason's words>
+label_refused() {
+    config_with ".labels.shadow = $1"
+    if [ $? -ne 1 ] || ! grep -q "$2" "$WORK/branch/why"; then fail "the label $1 is not refused as such: $(cat "$WORK/branch/why")"
+    elif node -e 'process.exit(new RegExp(process.argv[1]).test(JSON.parse(process.argv[2])) ? 0 : 1)' -- "$schema_label" "$1"; then
+        fail "the schema accepts the label $1"
+    else ok "the validator and the schema refuse the label $1"; fi
+}
+for label in '"human:x"' '"Human:x"' '"a,b"' '"a\u0000,b"'; do label_refused "$label" 'labels names one that starts with human: or holds a comma'; done
+for label in '"\u0000human:agree"' '"hum\u0000an:agree"' '"x\r"' '"x\ty"' '"x\u007f"' '"x\u0085"' '"x\n"'; do
+    label_refused "$label" 'labels does not name exactly'
+done
+if config_with '.labels.shadow = "wymaga człowieka: tak"' && node -e 'process.exit(new RegExp(process.argv[1]).test(process.argv[2]) ? 0 : 1)' -- "$schema_label" "wymaga człowieka: tak"; then
+    ok "a label with spaces and other letters is accepted"; else fail "a plain label is refused: $(cat "$WORK/branch/why")"; fi
 with_config '.profile = "quarkus"' "a profile the plugin does not hold stops" "$green" "$(has "no profile for the configuration: no profile quarkus")"
 printf '#!/bin/sh\nexit 1\n' > "$WORK/bin/docker"
 expect "the profile's machine check: no Docker stops (spring-boot's preflight.sh)" "$green" "$(has "Docker is not reachable (Testcontainers tests need it)")"
@@ -468,6 +518,12 @@ seen="$WORK/workflow-seen"
 GH_WORKFLOW_SEEN=$seen with_config '.ciWorkflow = "build.yml"' "the configured CI workflow is the one read" "$green" '.ok == true'
 if [ "$(cat "$seen" 2>/dev/null)" = build.yml ]; then ok "... gh run list asked for build.yml"
 else fail "the preflight read the CI of $(cat "$seen" 2>/dev/null), not the configured build.yml"; fi
+# Its second read, of a run of any branch, asks for the same workflow (backlog #0-427): the stub writes a line for each.
+rm -f "$seen"
+GH_WORKFLOW_SEEN=$seen with_config '.ciWorkflow = "build.yml"' "no run of main yet, one of another branch in the configured workflow, passes" \
+    '[{"headBranch":"feat/x","event":"pull_request","status":"completed","conclusion":"success","databaseId":1}]' '.ok == true'
+if [ "$(cat "$seen" 2>/dev/null)" = $'build.yml\nbuild.yml' ]; then ok "... and both reads asked for build.yml"
+else fail "the preflight's two reads asked for '$(tr '\n' ' ' < "$seen" 2>/dev/null)', not the configured build.yml each"; fi
 
 # The hash is compared after the preflight's fast-forward (review round 1): main moved on with a change to the
 # settings since the session started, so the session's value is the old files'. Compared before the fast-forward, the

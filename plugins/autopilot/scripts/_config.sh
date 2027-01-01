@@ -35,7 +35,11 @@ CONFIG_REQUIRED='["version","profile","baseBranch","modules","sharedModules","ar
 # and no field beyond the schema's is allowed.
 # shellcheck disable=SC2016 # a jq program: its $required and $re are jq's variables, not the shell's
 CONFIG_CHECK_JQ='
-  def str($re): type == "string" and test($re);
+  # No value holds a control character (backlog #0-427). A line break: `$` in jq also matches before a final one, so
+  # "main\n" passed as a branch name, which the schema and the workflow refuse. A NUL: bash drops it from what it reads, so
+  # a label "\u0000human:agree" passed the ban below and was human:agree to every script and hook. Not `contains`: in jq
+  # 1.6 it stops at a NUL and misses what comes after it.
+  def str($re): type == "string" and (test("[[:cntrl:]]") | not) and test($re);
   def strs($re): type == "array" and all(.[]; str($re));
   if type != "object" then ["the file is not a JSON object"] else
   ($required - keys | map("missing field " + .))
@@ -53,14 +57,14 @@ CONFIG_CHECK_JQ='
   + (if has("modules") and has("areas") and ((.modules | type) == "array") and ((.areas | type) == "array")
         and ((.modules - (.modules - .areas)) | length) > 0 then ["a name is both a module and an area"] else [] end)
   + (if has("branchPrefixes") and ((.branchPrefixes | type == "object" and length > 0
-        and all(keys[]; test("^[a-z][a-z0-9-]*$")) and all(.[]; str("^[a-z]+$"))) | not)
+        and all(keys[]; str("^[a-z][a-z0-9-]*$")) and all(.[]; str("^[a-z]+$"))) | not)
      then ["branchPrefixes is not a map of a lower-case type to a lower-case prefix"] else [] end)
   + (if has("labels") and ((.labels | type == "object" and (keys | sort) == (["autopilot","blocked","needsDecision","riskHigh","shadow","stop"])
         and all(.[]; str("^[^\\s].*$"))) | not)
      then ["labels does not name exactly autopilot, shadow, blocked, riskHigh, needsDecision, stop"] else [] end)
   # A name of the kind the owner labels with, or one gh would split (backlog #0-372 AC10): a `human:` name would let the
   # shipper set the word of the owner to the audits past the allow-list of the hook, and a comma makes one name two.
-  + (if has("labels") and (.labels | type == "object") and ([.labels[] | strings | select(test("^human:"; "i") or contains(","))] | length > 0)
+  + (if has("labels") and (.labels | type == "object") and ([.labels[] | strings | select(test("^human:"; "i") or test(","))] | length > 0)
      then ["labels names one that starts with human: or holds a comma"] else [] end)
   + (if has("ciWorkflow") and (.ciWorkflow | str("^[A-Za-z0-9._-]+\\.ya?ml$") | not) then ["ciWorkflow is not a workflow file name"] else [] end)
   + (if has("queue") and ((.queue | type == "object" and (keys | sort) == ["files","kind"] and .kind == "backlog-md"

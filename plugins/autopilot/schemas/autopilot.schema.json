@@ -89,30 +89,30 @@
       "properties": {
         "autopilot": {
           "type": "string",
-          "pattern": "^(?![Hh][Uu][Mm][Aa][Nn]:)[^\\s,][^\\n,]*$"
+          "pattern": "^(?![Hh][Uu][Mm][Aa][Nn]:)[^\\s,\\u0000-\\u001f\\u007f-\\u009f][^,\\u0000-\\u001f\\u007f-\\u009f]*$"
         },
         "shadow": {
           "type": "string",
-          "pattern": "^(?![Hh][Uu][Mm][Aa][Nn]:)[^\\s,][^\\n,]*$"
+          "pattern": "^(?![Hh][Uu][Mm][Aa][Nn]:)[^\\s,\\u0000-\\u001f\\u007f-\\u009f][^,\\u0000-\\u001f\\u007f-\\u009f]*$"
         },
         "blocked": {
           "type": "string",
-          "pattern": "^(?![Hh][Uu][Mm][Aa][Nn]:)[^\\s,][^\\n,]*$"
+          "pattern": "^(?![Hh][Uu][Mm][Aa][Nn]:)[^\\s,\\u0000-\\u001f\\u007f-\\u009f][^,\\u0000-\\u001f\\u007f-\\u009f]*$"
         },
         "riskHigh": {
           "type": "string",
-          "pattern": "^(?![Hh][Uu][Mm][Aa][Nn]:)[^\\s,][^\\n,]*$"
+          "pattern": "^(?![Hh][Uu][Mm][Aa][Nn]:)[^\\s,\\u0000-\\u001f\\u007f-\\u009f][^,\\u0000-\\u001f\\u007f-\\u009f]*$"
         },
         "needsDecision": {
           "type": "string",
-          "pattern": "^(?![Hh][Uu][Mm][Aa][Nn]:)[^\\s,][^\\n,]*$"
+          "pattern": "^(?![Hh][Uu][Mm][Aa][Nn]:)[^\\s,\\u0000-\\u001f\\u007f-\\u009f][^,\\u0000-\\u001f\\u007f-\\u009f]*$"
         },
         "stop": {
           "type": "string",
-          "pattern": "^(?![Hh][Uu][Mm][Aa][Nn]:)[^\\s,][^\\n,]*$"
+          "pattern": "^(?![Hh][Uu][Mm][Aa][Nn]:)[^\\s,\\u0000-\\u001f\\u007f-\\u009f][^,\\u0000-\\u001f\\u007f-\\u009f]*$"
         }
       },
-      "description": "The names of the labels the autopilot sets and reads; the preflight refuses to start while one is missing. None starts with human: (the owner's labels) or holds a comma (backlog #0-372 AC10)."
+      "description": "The names of the labels the autopilot sets and reads; the preflight refuses to start while one is missing. None starts with human: (the owner's labels), holds a comma (backlog #0-372 AC10) or a control character (#0-427)."
     },
     "ciWorkflow": {
       "type": "string",
@@ -136,7 +136,7 @@
           "items": {
             "type": "string",
             "minLength": 1,
-            "pattern": "^[^\\n]+$"
+            "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]+$"
           }
         }
       },
