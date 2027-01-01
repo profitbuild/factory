@@ -158,8 +158,8 @@ require_in_repo() {
 # blocks the call (`onFailure: "block"`, ADR-0039), so a long command only stalls a run, but for
 # up to the hook's timeout. A cheap check of the length before the expensive reading (OWASP's order) bounds it; no
 # command an agent is told to run comes near it, and long text goes through a file. The walk stays quadratic under the
-# bound, and the shapes that cost most are not one long word but many parts or paths (`git rm a/b a/b …`, `git rm x ;
-# git rm x ; …`, which git_path_unsafe reads part by part): at 8,192 bytes they took up to 13 s on Linux and 56 s on
+# bound, and the shapes that cost most are not one long word but many paths (`git rm a/b a/b …`), and until backlog #0-167
+# refused a chain whole, many parts (`git rm x ; git rm x ; …`): at 8,192 bytes they took up to 13 s on Linux and 56 s on
 # macOS's bash 3.2, over an entry's 30 s timeout (the independent review of #0-416). At 4,096 each takes about a
 # quarter of that, and test-hooks.sh times the worst of them at the bound against its entry's timeout.
 COMMAND_MAX_BYTES=4096
@@ -168,7 +168,17 @@ COMMAND_MAX_BYTES=4096
 command_too_long() {
     local LC_ALL=C
     [ "${#1}" -gt "$COMMAND_MAX_BYTES" ] || return 1
-    echo "the command is ${#1} bytes, longer than the $COMMAND_MAX_BYTES the guards read (backlog #0-416): write long text to a file and pass the file (gh pr create --body-file <file>); a commit message has to be shorter"
+    echo "the command is ${#1} bytes, longer than the $COMMAND_MAX_BYTES the guards read (backlog #0-416): write long text to a file and pass the file (gh pr create --body-file <a file under .ai/runs/>); a commit message has to be shorter"
+}
+
+# shell_words_once <command> — reads the command's words now, and every later shell_words of the same command answers from
+# this reading (backlog #0-167): a guard's checks each ask for them, five times in guard-protected-bash.sh, and the walk
+# is the slow part. A reading that failed is not kept. Emptied here, so that nothing in the environment sets them.
+WORDS_OF="" WORDS="" WORDS_RC=""
+shell_words_once() {
+    local words rc
+    words=$(shell_words "$1"); rc=$?
+    case "$rc" in 0|3) WORDS_OF=$1 WORDS=$words WORDS_RC=$rc ;; esac
 }
 
 # shell_words <command> — splits a command into words the way bash would, one per line, quotes and
@@ -185,6 +195,7 @@ command_too_long() {
 # shim told a refusal from a failure by the text; the words are now kept until the end.
 shell_words() {
     local s=$1 i=0 n c q="" tok="" have=0 glob=0 nl=$'\n' out="" long
+    if [ -n "$WORDS_RC" ] && [ "$s" = "$WORDS_OF" ]; then printf '%s\n' "$WORDS"; return "$WORDS_RC"; fi
     # A refusal, as for any form it does not read (status 3 and its reason): before the walk, which is the slow part.
     if long=$(command_too_long "$s"); then echo "$long"; return 3; fi
     n=${#s}
@@ -271,8 +282,7 @@ finds() {
 # command behind one. One list for both (backlog #0-132). Not on it, and not refused here: an interpreter run by its
 # path or another name, a listed program behind one that is not (`stdbuf sh -c …`), and a git alias; the autopilot's
 # dontAsk allow-list does not let them run, and readonly-bash.sh reads only the first two words (decided in #0-132,
-# review round 1: refusing any word on the list would refuse plain commands that contain one, such as `command`; a
-# guard that reads a command as bash does is #0-167). The allow-list alone would not hold `stdbuf git …` or `stdbuf gh …`:
+# review round 1: refusing any word on the list would refuse plain commands that contain one, such as `command`). The allow-list alone would not hold `stdbuf git …` or `stdbuf gh …`:
 # Claude Code takes `stdbuf` and a few more off before it matches a rule. guard-protected-bash.sh refuses those itself.
 WRAPPER_PROGRAMS='sh bash zsh dash env xargs eval exec command nohup timeout nice sudo time'
 is_wrapper() {
@@ -410,7 +420,7 @@ COMMIT_FORM='git commit -m "<subject>" [-m "<body>"]... [--trailer "<key>: <valu
 # `git comm{it,}`, `git $'comm\x69t'`), a glob for it behind git's options (`git -C . comm?t`), a script given to a shell
 # that is not the first word (`A=1 sh -c "git commit -n"`, `stdbuf sh -c …`), a commit that another git command runs
 # (`git rebase -x`, `git submodule foreach`), an alias, and `git commit-tree`. The session's allow rules alone hold these:
-# none matches one of them, so `dontAsk` refuses it (`$'..'` and `$".."` are refused by redirect_unsafe too). An allow rule that would match one needs this check to read it first,
+# none matches one of them, so `dontAsk` refuses it (command_unsafe refuses the spellings with `$` and `{` too, backlog #0-167). An allow rule that would match one needs this check to read it first,
 # and check-agent-commands.rb's rules 4 and 5 fail on one together (rule 4: a program not judged safe, a wrapper or an
 # interpreter among them; rule 5: an assignment or a wrapper first, git with an option or a pattern for its
 # subcommand, a git subcommand that may commit; backlog #0-396 AC13). One allow rule passes both, the build's: it runs
@@ -469,6 +479,8 @@ commit_unsafe() {
 # list of this repository's names, so a product that names its labels otherwise had every `gh pr create` refused.
 # Removing is narrower: the shipper only ever removes the `blocked` role's. Removing `autopilot` would take a PR out of
 # the audit's data (it lists PRs by that label); removing a human:* label would erase the owner's word (review round 2).
+# Checked here too, since it is the same command and the same reading of gh's flags (backlog #0-211): --body-file names a
+# file under .ai/runs/, and --template, which would put any file into the text, is refused.
 # gh_labels_load — sets GH_LABELS_ALLOWED and GH_LABELS_REMOVABLE from the base's configuration; returns 2 on any
 # failure (no base, a configuration that does not validate, a role without a name), so the guard refuses, with the
 # reason in GH_LABELS_WHY (not on stdout: a $(...) would lose the lists it sets).
@@ -481,7 +493,7 @@ gh_labels_load() {
         || { GH_LABELS_WHY="the blocked role has no name in the base's configuration"; return 2; }
 }
 gh_label_unsafe() {
-    local cmd=$1 plain head words w first second third value="" skip=0 rest why rc nl=$'\n'
+    local cmd=$1 plain head words w first second third value="" skip=0 body=0 rest why rc nl=$'\n'
     plain=$(printf '%s' "$cmd" | tr -d "'\"\\\\\n") || return 2
     matches "$plain" '(^|[^[:alnum:]_-])(create|new|edit)([^[:alnum:]_-]|$)' || { [ $? -eq 1 ] && return 0; return 2; }
     matches "$plain" '(^|[^[:alnum:]_-])(pr|issue)([^[:alnum:]_-]|$)' || { [ $? -eq 1 ] && return 0; return 2; }
@@ -524,6 +536,14 @@ gh_label_unsafe() {
     case "$second $third" in "pr create"|"pr new"|"pr edit"|"issue create"|"issue new"|"issue edit") ;; *) return 0 ;; esac
     GH_LABELS_WHY=""
     gh_labels_load || { echo "$GH_LABELS_WHY"; return 2; }
+    # The one file an agent publishes: a pull request's body, written under .ai/runs/ (agents/shipper.md). A place, not a
+    # list of what may not be read: a secret no rule names is refused too (backlog #0-211).
+    body_ok() {   # body_ok <path>
+        local rel
+        rel=$(repo_rel "$1") || rel=""
+        case "$rel" in .ai/runs/?*) [ -L "$1" ] || return 0 ;; esac
+        echo "the body's file $1 is not a file under .ai/runs/: write the body there and pass that path (backlog #0-211)"; return 1
+    }
     label_ok() {   # label_ok <allowed list, one per line> <comma-separated values>
         local IFS=, x
         # No glob expansion of a value (`--add-label "*"` named a file; the independent review of #0-372 part a).
@@ -538,6 +558,7 @@ gh_label_unsafe() {
         # An unquoted glob: bash expands it into file names, which an agent can create (`./--remove-label`,
         # `./human:x`), so what runs is not what is read here — refused, as git_grep_unsafe does (review round 3, sec-3a9c).
         case "$w" in "$(printf '\t')"*) echo "an unquoted glob (${w#?}) in gh $second $third: quote it"; return 0 ;; esac
+        if [ "$body" = 1 ]; then body_ok "$w" || return 0; body=0; continue; fi
         if [ -n "$value" ]; then label_ok "$value" "$w" || return 0; value=""; continue; fi
         if [ "$skip" = 1 ]; then skip=0; continue; fi
         case "$w" in
@@ -547,11 +568,16 @@ gh_label_unsafe() {
             --remove-label=*) label_ok "$GH_LABELS_REMOVABLE" "${w#*=}" || return 0 ;;
             # A recover file carries the PR's metadata, labels included, where no word here shows them.
             --recover|--recover=*) echo "gh pr create --recover reads labels from a file: not allowed"; return 0 ;;
+            --body-file|-F) body=1 ;;
+            --body-file=*) body_ok "${w#*=}" || return 0 ;;
+            --template|--template=*|-T*) echo "gh $second $third --template puts a file into the text: write the body to a file under .ai/runs/ and use --body-file (backlog #0-211)"; return 0 ;;
             # A flag that takes a value: its value is text (a title may start with a dash), not a flag.
-            --title|-t|--body|-b|--body-file|-F|--base|-B|--head|-H|--assignee|-a|--add-assignee|--remove-assignee|--reviewer|-r|--add-reviewer|--remove-reviewer|--milestone|-m|--project|-p|--add-project|--remove-project|--template|-T|--repo|-R)
+            --title|-t|--body|-b|--base|-B|--head|-H|--assignee|-a|--add-assignee|--remove-assignee|--reviewer|-r|--add-reviewer|--remove-reviewer|--milestone|-m|--project|-p|--add-project|--remove-project|--repo|-R)
                 skip=1 ;;
             --*) ;;
             *)
+                # A short-flag cluster with F or T, the flags that read a file (`-dF x`, `-F.env`): written apart only.
+                if [[ "$w" =~ ^-[A-Za-z]*[FT] ]]; then echo "$w: write --body-file <file> as words of its own (backlog #0-211)"; return 0; fi
                 # A short-flag cluster with l (`-dl x`, `-lx`): what follows l is its value, else the next word is.
                 if [[ "$w" =~ ^-[A-Za-z]*l(.*)$ ]]; then
                     rest=${BASH_REMATCH[1]}
@@ -667,38 +693,17 @@ lower_ascii() {
 #     byte other than printable ASCII (a case-insensitive file system folds more than A-Z: `pluginſ` is `plugins`);
 #   - `--pathspec-from-file` in every abbreviation git takes (`--pathspec-fr=`): every word that begins `--pathspec-f`.
 # With no entries in the session (FACTORY_PROTECTED_ENTRIES unset or empty), or entries that are not paths separated by
-# `:` (a value cut or reshaped on its way to the hook), every such command is refused (fail closed). A compound command is cut at its separators and redirects
-# and each part is checked; a part shell_words still refuses (a substitution, a quote across a separator) is refused
-# when its text, quotes and backslashes removed as bash removes them, holds `git … add|rm|mv|checkout|restore` or
-# `mkdir`. Exit 0 always but on a failure of its own (2).
+# `:` (a value cut or reshaped on its way to the hook), every such command is refused (fail closed). A command shell_words
+# cannot read (a chain, a substitution) is refused whole. Refused too: `git mv` of a directory that holds ignored files
+# (backlog #0-211 AC5), which git moves with it, out from under the Read denies and the ignore rules that name their
+# place: after `git mv docker dk`, `git add .` staged `dk/secrets/<file>`. Exit 0 always but on a failure of its own (2).
 git_path_unsafe() {
-    local cmd=$1 words rc w sub="" i=0 n opts=1 path part why plain tab prog rest
-    local -a list=()
-    # Refused with its reason before shell_words (backlog #0-416): it would refuse it too, and this check would then
-    # read the command's parts one by one.
-    command_too_long "$cmd" && return 0
+    local cmd=$1 words rc w sub="" i=0 n opts=1 path tab prog rest ignored
+    local -a list=() moved=()
     tab=$(printf '\t')
     words=$(shell_words "$cmd"); rc=$?
-    if [ "$rc" -eq 3 ]; then
-        matches "$cmd" '[;&|()<>]'; rc=$?
-        [ "$rc" -le 1 ] || return 2
-        if [ "$rc" -eq 0 ]; then
-            while IFS= read -r part; do
-                [ -n "${part//[[:space:]]/}" ] || continue
-                [ "$part" != "$cmd" ] || break
-                why=$(git_path_unsafe "$part") || return 2
-                [ -z "$why" ] || { echo "$why"; return 0; }
-            done <<<"${cmd//[;&|()<>]/$'\n'}" || return 2   # a here-string bash could not write (backlog #0-400)
-            return 0
-        fi
-        plain=$(printf '%s' "$cmd" | tr -d "'\"\\\\") || return 2
-        if matches "$plain" '(^|[^[:alnum:]_.-])(git([[:space:]][^;&|]*)?[[:space:]](add|rm|mv|checkout|restore)|mkdir)([[:space:]]|$)'; then
-            echo "a path write (git add, rm, mv, checkout, restore or mkdir) in a command shell_words cannot split ($words): run it as one plain command"
-        else
-            [ $? -eq 1 ] || return 2
-        fi
-        return 0
-    fi
+    # What shell_words cannot read is refused whole (backlog #0-167): it was cut at its separators and read part by part.
+    [ "$rc" -ne 3 ] || { echo "a command no check can read as bash does ($words): run it as one plain command"; return 0; }
     [ "$rc" -eq 0 ] || return 2
     # A here-string bash could not write reads as an empty command, "nothing unsafe" (backlog #0-400).
     while IFS= read -r w; do list+=("$w"); done <<<"$words" || return 2
@@ -755,6 +760,10 @@ git_path_unsafe() {
         mkdir) sub="mkdir" ;;
         *) return 0 ;;
     esac
+    # An empty last word is lost with the line that would hold it, and to `git mv` it is the root: `git mv a/b ""` moved
+    # the directory there with the ignored files in it. Only a command that ends in a pair of quotes can hold one.
+    w=${cmd%"${cmd##*[![:space:]]}"}
+    case "$sub:$w" in mv:*\"\"|mv:*"''") echo "git mv with an empty last word, which git reads as the repository's root: name the destination (backlog #0-211)"; return 0 ;; esac
     matches "${FACTORY_PROTECTED_ENTRIES:-}" '^[A-Za-z0-9._/-]+(:[A-Za-z0-9._/-]+)*$' || {
         echo "the session's settings carry no protected entries, or none as paths separated by : (env.FACTORY_PROTECTED_ENTRIES), so a path write cannot be checked: write them with plugins/autopilot/bin/autopilot-settings (backlog #0-372)"; return 0; }
     while [ "$i" -lt "$n" ]; do
@@ -799,6 +808,7 @@ git_path_unsafe() {
         rest=$(printf '%s' "$w" | LC_ALL=C tr -d ' -~') || return 2
         [ -z "$rest" ] || { echo "$sub of $w, a path holding a byte other than printable ASCII, which a case-insensitive file system may fold into a protected name: name it in ASCII (backlog #0-372)"; return 0; }
         path=$(runtime_path "$w") || { echo "$sub of $w, a path that does not resolve inside the repository: name it relative to the root, without .. (backlog #0-235)"; return 0; }
+        [ "$sub" != mv ] || moved+=("$path")
         path=$(lower_ascii "$path") || return 2
         protected_entry_hit "$path" "$([ "$sub" = add ] || [ "$sub" = mkdir ] && echo inside || echo ancestor)"; rc=$?
         if [ "$rc" -eq 0 ]; then
@@ -806,6 +816,13 @@ git_path_unsafe() {
         fi
         [ "$rc" -eq 1 ] || return 2
     done
+    # The sources of `git mv`: every path but the last, the destination, which may hold ignored files. One git for all.
+    n=${#moved[@]}
+    if [ "$n" -gt 1 ]; then
+        unset "moved[$((n - 1))]"
+        ignored=$(git ls-files --others --ignored --exclude-standard --directory -- "${moved[@]/#/:(top,literal)}") || return 2
+        [ -z "$ignored" ] || { echo "git mv of a directory that holds files git ignores (${ignored%%$'\n'*}): they would move with it, out from under the rules that name their place; move its tracked files by name (backlog #0-211)"; return 0; }
+    fi
     return 0
 }
 
@@ -824,11 +841,9 @@ redirect_unsafe() {
     # Refused with its reason before the walk below (backlog #0-416).
     command_too_long "$s" && return 0
     n=${#s}
-    # ANSI-C and locale quoting (`$'..'`, `$".."`) are refused outright: inside them `\'` does not end the quote and
-    # `\x67` is a `g`, so neither this scanner nor a text pattern reads what bash runs (`$'--output=plu\x67ins/..'`;
-    # the review of #0-372 b2, sec-3a71). No agent needs them.
-    # shellcheck disable=SC2016 # `$'` and `$"` are the command's own text, matched, not expanded here
-    case "$s" in *"\$'"*|*'$"'*) echo "ANSI-C or locale quoting (\$'..', \$\"..\"), which no check reads as bash does: quote with plain ' or \" (backlog #0-372)"; return 0 ;; esac
+    # ANSI-C and locale quoting (`$'..'`, `$".."`), which this scan reads wrongly (`$'--output=plu\x67ins/..'`; the review
+    # of #0-372 b2, sec-3a71), is command_unsafe's to refuse, as every unquoted `$`: matched as text here until backlog
+    # #0-167, it also refused a search that ends in `$` inside single quotes.
     # shellcheck disable=SC2016 # `$(` and the backtick are the command's own text, matched, not expanded here
     case "$s" in *'$('*'>'*|*'>'*'$('*|*'`'*'>'*|*'>'*'`'*) echo "an output redirection inside a command substitution cannot be checked: write the file with the file tools (backlog #0-372)"; return 0 ;; esac
     t="${s#"${s%%[![:space:]]*}"}"; t=${t%%[[:space:];|&)]*}
@@ -879,6 +894,183 @@ redirect_unsafe() {
         case "$name" in --o|--ou|--out|--outp|--outpu|--output) echo "git's $name writes its output to a file it names: write a file with the file tools, never through the shell (backlog #0-372)"; return 0 ;; esac
     done
     return 0
+}
+
+# command_unsafe <command> — why a command is refused by how it is written or by what its git options and paths reach, or
+# nothing (backlog #0-167, #0-211); three answers, as the checks above. One reading for both guards,
+# guard-protected-bash.sh and readonly-bash.sh, on the words bash runs (shell_words) and not on the text: until then the
+# text was matched, so `"--out"put=x`, `--no""-index` and `/run/fac""tory-token` were other strings to the guards and the
+# same words to bash. Refused:
+#   - what shell_words cannot read (a chain, a redirect, an expansion): one plain command per call, as every agent's
+#     definition says;
+#   - `gh auth` and `git credential` (`git-credential…` too), which print a mounted token without naming its path, and an
+#     option before the subcommand, which can hide it (`git --attr-source HEAD diff`, `gh --hostname h auth`), move git to
+#     another directory than the one read here (`-C`) or set what git runs (`-c`);
+#   - git's options that write a file, run a program or read outside the repository (GIT_OPTIONS_REFUSED). Their exact
+#     names: `git diff`, `log` and `show` take no abbreviation of them (tried on git 2.43 and 2.54: refused, or read as
+#     --no-indent-heuristic);
+#   - `git diff` with a path outside the repository, before or after `--`: with one, git compares the two files as
+#     `--no-index` does without being told (`git diff /dev/null .env` printed the file);
+#   - `git diff` of a blob (diff_names_blob): against one, git reads the file beside it from the disk, tracked or not
+#     (`git diff HEAD:lib/a.txt .env`, found by the independent review of #0-211). No list of options holds either;
+#   - every option of `git blame` but -L, -w, -M and -C: `--contents`, `-S` and `--ignore-revs-file` print the file they
+#     are given, or a line of it in an error. A closed form, not a list of refusals: the next such option is refused too;
+#   - every option of `git cat-file` but -e, -p, -s and -t, closed for the same reason: git takes its long options
+#     abbreviated (`--textc`, tried on 2.43), and --textconv and --filters run the programs git's configuration names;
+#   - an unquoted glob before `--`: it may expand to an option (a file named `--output=x`) or to a blob's name.
+# Not read here: `git commit` (commit_unsafe holds it to one form) and `git grep` (git_grep_unsafe's list of options).
+# Not seen: a script given to a wrapper (`sh -c "gh auth token"`), which no allow rule lets run.
+# diff_names_blob <word> — 0 when git reads the word of a `git diff` as a blob, or as several objects with one among them;
+# 1 when not; 2 when git cannot say. Git's own answer, not the word's look: a blob is also a bare id, a tag, `^<blob>`, and
+# what `--tags` or `--glob=…` stands for (each printed an ignored file on git 2.43 and 2.54).
+diff_names_blob() {
+    local ids types
+    [ "$1" != --glob ] || return 0   # its pattern is the next word, which rev-parse does not read so: refused unread
+    ids=$(git rev-parse --revs-only "$1" 2>/dev/null) || return 2
+    ids=$(printf '%s\n' "$ids" | sed -nE 's/^\^?([0-9a-f]{40,64})$/\1/p') || return 2
+    [ -n "$ids" ] || return 1
+    types=$(printf '%s\n' "$ids" | git cat-file --batch-check='%(objecttype)' 2>/dev/null) || return 2
+    case $'\n'$types$'\n' in *$'\nblob\n'*) return 0 ;; esac
+    return 1
+}
+GIT_OPTIONS_REFUSED='--output --ext-diff --textconv --no-index'
+command_unsafe() {
+    local cmd=$1 words rc w o n i=1 end=0 sub="" tab=$'\t'
+    local -a list=()
+    words=$(shell_words "$cmd"); rc=$?
+    [ "$rc" -ne 3 ] || { echo "a command no check can read as bash does ($words): write one plain command per call, with no chain, pipe, redirect or expansion; quote text that holds \$, { or # with single quotes (backlog #0-167)"; return 0; }
+    [ "$rc" -eq 0 ] || return 2
+    while IFS= read -r w; do list+=("$w"); done <<<"$words" || return 2   # a here-string bash could not write (backlog #0-400)
+    n=${#list[@]}
+    case "${list[0]##*/}" in
+        git|gh) ;;
+        git-*) echo "${list[0]##*/}: run git's command as git <subcommand> (backlog #0-211)"; return 0 ;;
+        *)  # git behind another word is git_path_unsafe's.
+            for w in "${list[@]:1}"; do
+                case "$w" in gh|*/gh) echo "gh behind ${list[0]}: run gh as the command's first word (backlog #0-211)"; return 0 ;; esac
+            done
+            return 0 ;;
+    esac
+    # The subcommand: the first word that is no option, and no value of git's own options before it.
+    while [ "$i" -lt "$n" ]; do
+        w=${list[$i]}; i=$((i + 1))
+        case "${list[0]##*/}:$w" in
+            git:--no-pager|git:--version|git:--help|gh:--version|gh:--help) ;;
+            *:-*) echo "${list[0]##*/} $w before the subcommand: an option there can hide what runs; put it after, or leave it out (backlog #0-211)"; return 0 ;;
+            *) sub=$w; break ;;
+        esac
+    done
+    case "${list[0]##*/} $sub" in
+        "gh auth"|"git credential"|"git credential-"*) echo "${list[0]##*/} $sub reads or prints the session's token: no agent does (backlog #0-211)"; return 0 ;;
+        "gh "*|"git commit"|"git grep") return 0 ;;
+    esac
+    # The words are one per line, so a newline inside a quoted word would make two of it (`'x<newline>--'` read as `--`).
+    case "$cmd" in *$'\n'*) echo "git $sub: a newline inside a quoted word: write the command on one line (backlog #0-167)"; return 0 ;; esac
+    while [ "$i" -lt "$n" ]; do
+        w=${list[$i]}; i=$((i + 1))
+        if [ "$end" = 0 ]; then
+            [ "$w" != -- ] || { end=1; continue; }
+            for o in $GIT_OPTIONS_REFUSED; do
+                [ "${w%%=*}" != "$o" ] || { echo "git $sub $o: git's option that writes a file, runs a program or reads outside the repository's history (backlog #0-167)"; return 0; }
+            done
+            case "$sub:$w" in
+                diff:"$tab"*|log:"$tab"[-*?[]*|show:"$tab"[-*?[]*|blame:"$tab"[-*?[]*|cat-file:"$tab"[-*?[]*)
+                    echo "git $sub with an unquoted glob (${w#"$tab"}) that a file's name could turn into an option or a revision: put paths after -- (backlog #0-167)"; return 0 ;;
+                blame:-L) i=$((i + 1)) ;;
+                blame:-L*|blame:-w|blame:-M|blame:-C) ;;
+                cat-file:-[epst]) ;;
+                cat-file:-*) echo "git cat-file $w: only -e, -p, -s and -t are allowed (others can run a program; backlog #0-167)"; return 0 ;;
+                blame:-*) echo "git blame $w: only -L, -w, -M and -C are allowed (others print any file they are given; backlog #0-167)"; return 0 ;;
+            esac
+        fi
+        if [ "$sub" = diff ]; then
+            if [ "$end" = 0 ]; then
+                diff_names_blob "$w"; rc=$?
+                [ "$rc" -le 1 ] || { echo "git diff $w: git cannot say what it names (backlog #0-211)"; return 0; }
+                [ "$rc" -eq 1 ] || { echo "git diff of a file's content by its id or <revision>:<path> ($w): git then reads the other path from the disk, tracked or not. Compare revisions, git diff <a> <b> -- <paths>, or read one with git show <revision>:<path> (backlog #0-211)"; return 0; }
+            fi
+            case "/${w#"$tab"}/" in
+                //*|/~*|*/../*) echo "git diff with a path outside the repository ($w), which git then compares as files, tracked or not (an option's own value goes in one word with it: -S/x; backlog #0-167)"; return 0 ;;
+            esac
+        fi
+    done
+    return 0
+}
+
+# secret_unsafe <command> — why a command that names a secret file is refused, or nothing (backlog
+# #0-211); three answers, as above. What a secret is comes from the session's settings alone: env.FACTORY_SECRET_RE,
+# which plugins/autopilot/bin/autopilot-settings writes from every `Read(...)` deny, so the file tools' rules and this
+# guard cannot name different files (they were two lists by hand, and had drifted). Matched on each word as bash passes
+# it, and on what an unquoted glob expands to here (`/run/fac*/token`): the hook runs where the command would. Not read:
+# `git commit` in its one form and `git grep`, which can open no such file, so a message or a search may name one.
+# A path through `..` is refused whatever it names: the rules from the root cannot match `x/../docker/.env`, and no command
+# an agent is told to run holds one. A path glued to a short option (`-Xdocker/.env`) is matched, by the pattern itself.
+# Not seen: a secret no Read deny names, an absolute path to the clone through a symlink (`/proc/self/cwd/…`), a command that
+# reads a directory above a secret without naming it (`ls -R /run`, `grep -r x docker`) or the environment
+# (`/proc/self/environ`), and code a command runs (the build's, #0-116); the session's allow rules alone hold these.
+# A repository nested in the clone counts as a root of its own, and a quoted glob that git expands itself (`git ls-files
+# -o 'dock*/x'`) is not expanded here: both show names.
+# Run from the clone's root alone: in `docker/` the rules from the root would not match `secrets/x`; elsewhere only `cd` runs.
+# A glob with `[` is refused: shell_words drops the quotes inside it, and `[\!n]` (`!` or `n`) would be read as `[!n]`.
+# Refused though harmless: a pull request's title or --body that names a secret file.
+secret_unsafe() {
+    local cmd=$1 re=${FACTORY_SECRET_RE:-} words rc w text root here tab=$'\t'
+    [ -n "$re" ] || { echo "the session's settings carry no pattern of the secret files (env.FACTORY_SECRET_RE): start the autopilot with claude --settings .claude/settings.autopilot.json, written by plugins/autopilot/bin/autopilot-settings (backlog #0-211)"; return 0; }
+    words=$(shell_words "$cmd"); rc=$?
+    [ "$rc" -ne 3 ] || { echo "$words"; return 0; }
+    [ "$rc" -eq 0 ] || return 2
+    case "$words" in
+        git$'\n'grep$'\n'*) return 0 ;;
+        git$'\n'commit$'\n'*) w=$(commit_unsafe "$cmd") || return 2; [ -n "$w" ] || return 0 ;;
+    esac
+    case "$words" in
+        cd|cd$'\n'*) ;;
+        *)  # The same directory, not the same text; none inside .git or outside a repository, where git has no answer.
+            w=$(git rev-parse --show-toplevel 2>/dev/null) || w=""
+            [ "$w" -ef . ] || { echo "the shell is not in the repository's root: go back there first (cd <the root>, on its own), then name paths from it (backlog #0-211)"; return 0; } ;;
+    esac
+    # A case-insensitive disk folds more than A-Z (`docker/ſecrets` is docker/secrets), as in git_path_unsafe. Not gh's
+    # words, a title or a body in any language: the one file gh reads is body_ok's.
+    case "$words" in
+        gh$'\n'*) ;;
+        *)  w=$(printf '%s' "$words" | LC_ALL=C tr -d ' -~\t\n') || return 2
+            [ -z "$w" ] || { echo "a word holding a byte other than printable ASCII ($w), which a case-insensitive file system may fold into a secret's name: write it in ASCII (backlog #0-211)"; return 0; } ;;
+    esac
+    root=$(pwd -P)/ || return 2
+    text=$words
+    while IFS= read -r w; do
+        # A tilde bash expands, glob or none: `~/` is read as the home directory; any other form (`~+/`, the current
+        # directory, `~-/`, `~user/`, and one after `=` or `:` in a word like an assignment, `if=~/x`) is refused, not read.
+        case "${w#"$tab"}" in
+            \~) ;;
+            \~/*) w=${w%%\~*}$HOME/${w#*\~/}; text+=$'\n'$w ;;
+            \~*|[A-Za-z_]*[=:]\~*) echo "a word with a ~ that bash may expand (${w#"$tab"}): name the path from the repository's root (backlog #0-211)"; return 0 ;;
+        esac
+        case "$w" in "$tab"*) w=${w#"$tab"} ;; *) continue ;; esac
+        case "$w" in *'['*) echo "a glob with [ ($w), which no check reads as bash does: use * or ?, or name the files (backlog #0-211)"; return 0 ;; esac
+        # dotglob: more than bash would expand to, never less. No match is compgen's status 1; any other is a failure
+        # (127 on a bash built without it), which must not read as "names nothing".
+        w=$(shopt -s dotglob; compgen -G "$w"); rc=$?
+        [ "$rc" -le 1 ] || return 2
+        text+=$'\n'$w
+    done <<<"$words" || return 2
+    while [[ $text == *//* ]]; do text=${text//\/\//\/}; done
+    while [[ $text == */./* ]]; do text=${text//\/.\//\/}; done
+    # Lower case first, the clone's own path too: a case-insensitive disk takes docker/.ENV for docker/.env.
+    text=$(lower_ascii "$text") || return 2
+    root=$(lower_ascii "$root") || return 2
+    here=$(lower_ascii "${PWD%/}/") || return 2
+    # Before the clone's path is taken out: with a clone at /workspace, `/workspace/../workspace/docker/x` lost both its
+    # slashes to that and passed (review round 2 of #0-211).
+    matches "$text" '(^|[^[:alnum:]_.-])(-[[:alpha:]]+)?\.\./'; rc=$?
+    [ "$rc" -le 1 ] || return 2
+    [ "$rc" -eq 1 ] || { echo "a path through .. : name it from the repository's root (backlog #0-211)"; return 0; }
+    # A space, not nothing, in its place: a rule from the root needs a boundary before its path.
+    text=${text//"$root"/ }; text=${text//"$here"/ }
+    matches "$text" "$re"; rc=$?
+    [ "$rc" -ne 1 ] || return 0
+    [ "$rc" -eq 0 ] || return 2
+    echo "the command names a secret file (a Read deny of the session's settings). Agents never read, move or publish secrets (backlog #0-211)"
 }
 
 # state_dir — the directory of the run's state (the lock, the seed record, the record that the hooks are live): git's own
@@ -967,8 +1159,7 @@ base_config() {
 # (`<runId> <sha> <branch>`, written by plugins/autopilot/scripts/state.sh branch, backlog #0-131). Nothing outside a run,
 # or before the workflow recorded it. Like the sha, it is written by a factory script, which only factory-ops runs
 # (guard-factory-scripts.sh), and the autopilot refuses an agent's writes to the lock itself (its denies, and
-# guard-protected-bash.sh, git's --output included), except code run through the build (#0-116) and a command shaped
-# past the shell guard's text match (#0-167). Returns 2 when the lock exists but cannot be read.
+# guard-protected-bash.sh, git's --output included), except code run through the build (#0-116). Returns 2 when the lock exists but cannot be read.
 run_branch() {
     local dir lock
     dir=$(state_dir) || return 0

@@ -124,6 +124,37 @@ else fail "the product's marketplace is not carried"; fi
 if has allow 'Bash(./mvnw *)' && has deny 'Read(~/.m2/settings*.xml)'; then ok "the profile's part is added"
 else fail "the profile's part is missing"; fi
 
+# With the core's and the profile's denies alone (backlog #0-211): the guard named application-local itself before.
+secret() { [[ $1 =~ $(out .env.FACTORY_SECRET_RE) ]]; }
+fresh; jqi .factory/settings.extra.json '.permissions.deny = []'
+gen >/dev/null
+if secret application-local.yml && secret svc/src/main/resources/application-local.properties && ! secret svc/application.yml; then ok "the profile alone covers application-local"
+else fail "the profile alone does not cover application-local"; fi
+# The shell guard's pattern of the secret files (backlog #0-211): every Read deny, whichever input holds it.
+fresh; jqi .factory/settings.extra.json '.permissions.deny += ["Read(./product.key)", "Read(**/deep*.yml)", "Read(./slash-dir/)"]'
+jqi .claude/settings.json '.permissions.deny += ["Read(./project/**)"]'
+if gen --check >/dev/null; then fail "--check passed a Read deny left out of the guard's pattern"; else ok "--check fails a Read deny not yet in the guard's pattern"; fi
+gen >/dev/null
+missed=""
+for path in run/factory-token/token /home/x/.ssh/id .m2/settings-security.xml product.key ./product.key :/product.key a/b/deep-1.yml project/a/b project slash-dir/pw slash-dir; do secret "$path" || missed+=" $path"; done
+if [ -z "$missed" ]; then ok "the core's, the profile's, the product's and the project's Read denies are in the guard's pattern"; else fail "not in the guard's pattern:$missed"; fi
+wrong=""
+for path in a/product.key product.keys myproject/a a/deep/x.yml README.md; do ! secret "$path" || wrong+=" $path"; done
+if [ -z "$wrong" ]; then ok "... and no path beside them"; else fail "the guard's pattern takes:$wrong"; fi
+fresh; jqi .factory/settings.extra.json '.permissions.deny += ["Read(./a{b,c})"]'
+said=$(gen); if grep -q 'a Read deny names a path the shell guard cannot read' <<<"$said"; then ok "a Read deny the guard cannot read fails"
+else fail "a Read deny the guard cannot read was written: $said"; fi
+for deny in 'a/**/b' './**/b' 'a**'; do
+    fresh; jqi .factory/settings.extra.json ".permissions.deny += [\"Read($deny)\"]"
+    said=$(gen); if grep -q 'holds \*\* elsewhere' <<<"$said"; then ok "a Read deny with ** elsewhere than at an end fails: $deny"
+    else fail "a Read deny of $deny was written: $said"; fi
+done
+fresh
+for f in plugins/autopilot/settings/core.json plugins/autopilot/profiles/*/settings.json .factory/settings.extra.json .claude/settings.json; do
+    for g in "$root"/$f; do jqi "${g#"$root"/}" 'if .permissions.deny then .permissions.deny |= map(select(startswith("Read(") | not)) else . end'; done
+done
+said=$(gen); if grep -q 'no Read deny in any input' <<<"$said"; then ok "no Read deny at all fails"; else fail "no Read deny at all was written: $said"; fi
+
 echo "--check"
 fresh; jqi .claude/settings.autopilot.json '.permissions.deny -= ["Bash(curl *)"]'
 if o=$(gen --check); then fail "--check passed a hand edit"

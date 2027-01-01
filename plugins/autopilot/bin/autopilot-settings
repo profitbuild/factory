@@ -30,6 +30,10 @@
 #      and env.FACTORY_PROTECTED_ENTRIES, the same entries as they are written (separated by `:`, which no entry holds,
 #      not by newlines, which a settings value may not carry to a hook intact; a directory ending in `/`), against which
 #      the hook compares a path write it reads as words, each path resolved (backlog #0-372 AC9);
+#      And env.FACTORY_SECRET_RE (backlog #0-211): every `Read(...)` deny of this file and of
+#      .claude/settings.json as one pattern, which guard-protected-bash.sh refuses a shell command by. A rule from the
+#      root (`./x`) matches there alone, any other (`~/x`, `//x`, `**/x`) wherever the path ends so; `*` stops at a `/`.
+#      The hook held a list of its own until then, and the two had drifted;
 #   4. the product's own part, .factory/settings.extra.json: its other rules, and any other key (the marketplace the
 #      plugin is loaded from); its `env` entries override the core's;
 #   5. env.FACTORY_SETTINGS_SHA256, the hash settings-hash.sh gives this file and .claude/settings.json, which the
@@ -130,6 +134,19 @@ bad=$(printf '%s' "$paths" | LC_ALL=C grep -E '^/|^\./|//|(^|/)\.(/|$)|(^|/)\.\.
     printf 'autopilot-settings: %s lists an entry that is not a plain path from the root (no leading / or ./, no //, . or ..): %s\n' \
         "$PROTECTED_PATHS_FILE" "$(printf '%s' "$bad" | head -1)" >&2; exit 1; }
 
+# The Read denies, one path per line (backlog #0-211). A path the pattern cannot say is refused, never left out of it.
+secrets=$(jq -rn --argjson core "$core" --argjson part "$part" --argjson own "$own" --argjson project "$projectsettings" '
+    [$core, $part, $own, $project] | .[] | .permissions.deny // [] | .[] | select(startswith("Read(") and endswith(")")) | .[5:-1]')
+[ -n "$secrets" ] || { echo "autopilot-settings: no Read deny in any input, so the shell guard would know no secret file" >&2; exit 1; }
+bad=$(printf '%s\n' "$secrets" | LC_ALL=C grep -v -E '^[A-Za-z0-9._/~*-]*[A-Za-z0-9][A-Za-z0-9._/~*-]*$') && {
+    printf 'autopilot-settings: a Read deny names a path the shell guard cannot read (only letters, digits, . _ / ~ * -, and at least one letter or digit): %s\n' \
+        "$(printf '%s' "$bad" | head -1)" >&2; exit 1; }
+# `**` only where the pattern below reads it: first (`**/x`) or last (`x/**`). Elsewhere (`a/**/b`, which is `a/b` too) it is
+# refused, not half read.
+bad=$(printf '%s\n' "$secrets" | LC_ALL=C sed -E 's,^\*\*/,,; s,/\*\*$,,' | grep -F '**') && {
+    printf 'autopilot-settings: a Read deny holds ** elsewhere than at its start or end, which the shell guard cannot read: %s\n' \
+        "$(printf '%s' "$bad" | head -1)" >&2; exit 1; }
+
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
@@ -137,7 +154,7 @@ jq -n \
     --argjson core "$core" --argjson part "$part" --argjson own "$own" \
     --arg base "$(config_get .baseBranch)" \
     --argjson domains "$(config_get '.verifierDomains')" \
-    --arg paths "$paths" '
+    --arg paths "$paths" --arg secrets "$secrets" '
     def firsts: reduce .[] as $r ([]; if index([$r]) then . else . + [$r] end);
     def rule($p): "./" + (if ($p | endswith("/")) then $p + "**" else $p end);
     ($paths | split("\n") | map(select(length > 0))) as $ps
@@ -151,13 +168,19 @@ jq -n \
        | if endswith("/") then "(^|^/|[^</]|[^<]/)" + (rtrimstr("/") | esc) + "(/|[[:space:];&|\u0027\"*?{},()<>`$\\\\[]|$)" else esc end] as $alts
     | ("(" + ($alts | join("|")) + ")") as $re
     | (if ($run | length) > 0 then "(" + ($run | map(esc) | join("|")) + ")" else "" end) as $runre
+    | [$secrets | split("\n")[] | select(length > 0)
+       | (if startswith("./") then {root: true, p: .[2:]} else {root: false, p: sub("^(~/|//|/|\\*\\*/)"; "")} end)
+       | (.p | rtrimstr("/**") | rtrimstr("/") | split("*") | map(esc) | join("[^/]*") | ascii_downcase) as $body
+       # A path may be glued to a short option (`-Xdocker/.env`), and `:/` is the root to git.
+       | (if .root then "(^|:/|[^[:alnum:]_./-])(-[[:alpha:]]+)?(\\./)*" else "(^|[^[:alnum:]_.-])(-[[:alpha:]]+)?" end) + $body + "([^[:alnum:]_.-]|$)"] as $sec
+    | ("(" + ($sec | unique | join("|")) + ")") as $secre
     | ($core | walk(if type == "string" then gsub("\\{baseBranch\\}"; $base) else . end)) as $c
     | {"$comment": ("Written by plugins/autopilot/bin/autopilot-settings (backlog #0-349): never edit this file by hand; change its inputs (the plugin\u0027s settings/core.json, the profile\u0027s settings.json, the protected-path list, .factory/autopilot.json, .factory/settings.extra.json) and run it, Factory guards checks the result. " + $c["$output-comment"]),
        permissions: {
          defaultMode: $c.permissions.defaultMode,
          allow: ($c.permissions.allow + ($part.permissions.allow // []) + $web + ($own.permissions.allow // []) | firsts),
          deny: ($c.permissions.deny + $protected + ($part.permissions.deny // []) + ($own.permissions.deny // []) | firsts)},
-       env: ($c.env + ($own.env // {}) + {FACTORY_PROTECTED_RE: $re, FACTORY_PROTECTED_RUN_RE: $runre, FACTORY_PROTECTED_ENTRIES: ($ps | join(":"))})}
+       env: ($c.env + ($own.env // {}) + {FACTORY_PROTECTED_RE: $re, FACTORY_PROTECTED_RUN_RE: $runre, FACTORY_PROTECTED_ENTRIES: ($ps | join(":")), FACTORY_SECRET_RE: $secre})}
       + (if $own | has("extraKnownMarketplaces") then {extraKnownMarketplaces: $own.extraKnownMarketplaces} else {} end)' >"$tmp/settings.json"
 
 hash=$("$plugin/scripts/settings-hash.sh" "$tmp/settings.json" "$project") || { echo "autopilot-settings: cannot hash the settings" >&2; exit 1; }

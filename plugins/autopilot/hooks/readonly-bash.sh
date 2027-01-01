@@ -82,12 +82,12 @@ case "$cmd" in
         block "one read-only command per call: no pipes, chaining, redirects or substitutions (a | inside quotes counts too). $HINT" ;;
 esac
 
-case "$cmd" in
-    *--output*|*--ext-diff*|*--textconv*|*--no-index*) block "git option not allowed here (it can write files, run programs or read outside the repository). $HINT" ;;
-esac
-
 # A check that fails (exit status not 0) refuses: its empty output does not mean "may run" (backlog #0-130).
+shell_words_once "$cmd"   # for every check below
 why=$(git_grep_unsafe "$cmd") || block "the git grep check failed, so the command is refused${why:+: $why}. $HINT"
+[ -z "$why" ] || block "$why. $HINT"
+# As words, not as text (backlog #0-167): `"--out"put=x` passed a match on the text.
+why=$(command_unsafe "$cmd") || block "the check of the command's words failed, so the command is refused${why:+: $why}. $HINT"
 [ -z "$why" ] || block "$why. $HINT"
 
 set -f  # no glob expansion while splitting the command into words

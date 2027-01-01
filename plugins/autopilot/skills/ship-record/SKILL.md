@@ -7,7 +7,8 @@ user-invocable: false
 # Autopilot PR description
 
 The PR description is the permanent record of the run: `.ai/work/<item>/` is deleted before merge, and
-the audit reads verdicts from here. Write it to a file and pass it with `--body-file`.
+the audit reads verdicts from here. Write it to a file under `.ai/runs/`, the one place
+the shell guard lets `--body-file` read, and pass it with that option.
 
 **A decision first** (backlog #0-227): when your task says `needs-decision: true`, the body starts with a
 `## Decision needed` section, before `## Summary`, so the owner reads the question before anything else (the PR also

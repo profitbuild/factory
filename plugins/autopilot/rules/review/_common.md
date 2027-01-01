@@ -130,8 +130,11 @@ end it with the same JSON in a fenced block.
 ## Your limits (every reviewer)
 
 Your tools are Read, and Bash for read-only git (`diff`, `log`, `show`, `status`, `blame`, `rev-parse`,
-`merge-base`, `ls-files`, `cat-file`, `grep`, listing branches) — a hook enforces the list and refuses
-`--no-index`, `--output` and chaining; no reviewer renders or validates manifests (backlog #0-182: CI does).
+`merge-base`, `ls-files`, `cat-file`, `grep`, listing branches) — a hook enforces the list, reads the words bash
+would run and refuses `--no-index`, `--output`, `--ext-diff`, `--textconv`, `git diff` with a path outside the
+repository (`/dev/null` too) or of a blob (`<revision>:<path>`: compare with `git diff <a> <b> -- <paths>`), every
+option of `git blame` but `-L`, `-w`, `-M` and `-C` and of `git cat-file` but `-e`, `-p`, `-s` and `-t`, and chaining; quote a revision that holds braces (`'HEAD^{commit}'`) (backlog #0-167).
+No reviewer renders or validates manifests (backlog #0-182: CI does).
 **Search with `git grep`** (`git grep -n <pattern> -- <paths>`; tracked files only, so never a secret).
 The hook allows only its listed options (`-n -i -w -l -L -c -h -H -E -F -P -v -o -e -A/-B/-C`, their long
 names, `--count`, `--name-only`…, written out in full: git's abbreviations are refused), no `$`, and no

@@ -70,7 +70,7 @@ In every mode:
 ## How commands run here
 
 Your session runs in `dontAsk` mode: a Bash command that matches no allow rule of `.claude/settings.autopilot.json`
-is refused, and in a chained or piped command every part must match one. Hooks refuse more on top (no secret files,
+is refused, and a chained, piped or redirected command is refused whole (backlog #0-167). Hooks refuse more on top (no secret files,
 no protected paths, no skipped verification, nothing in the background). A refused call costs a turn and is not
 retried for you (backlog #0-207: the implementer of run 20261106-214534 lost ten calls this way). So:
 

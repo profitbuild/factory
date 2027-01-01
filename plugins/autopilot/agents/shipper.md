@@ -43,7 +43,7 @@ yours (step 7) and the owner's (backlog #0-254).
 ## How commands run here
 
 Your session runs in `dontAsk` mode: a Bash command that matches no allow rule of `.claude/settings.autopilot.json`
-is refused, and in a chained command every part must match one; hooks refuse more on top. A refused call costs a
+is refused, and a chained, piped or redirected command is refused whole (backlog #0-167); hooks refuse more on top. A refused call costs a
 turn and is not retried for you (backlog #0-207: the shipper of run 20261106-214534 lost four calls this way). So:
 one plain command per Bash call, from the repository root (no `&&`, `;`, `|`, `>`, no heredoc); edit `BACKLOG.md`,
 `BACKLOG-DONE.md` and `progress.md` with the Edit tool, never `sed` or `python3` (neither runs here); write the PR
