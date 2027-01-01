@@ -29,12 +29,15 @@ if plugin_hooks_live 60; then
     # The pin is the base's (base_ref): a run's lock names it first, else origin's branch as last fetched. A lock a
     # stopped run left, or an origin not fetched since a bump, holds the session to an older pin, so the reason says
     # which (the challenge of factory#79), in few words: the workflows keep a reason's first 400 characters.
-    if [ -n "$(lock_field 2)" ]; then
+    # Whether the lock named it is base_ref's answer, not the lock's own: base_ref skips a lock whose commit is no sha
+    # (review round 4 of factory#79).
+    ref=$(base_ref)
+    if [ -n "$(lock_field 2)" ] && [ "$ref" = "$(lock_field 2)" ]; then
         fix="$fix (a run's lock names the base: /autopilot:factory-unlock if that run stopped)"
     else
         fix="$fix (the pin is the base's: git fetch origin if it moved)"
     fi
-    why=$(claude_code_on_pin "$fix" "$(base_ref)")
+    why=$(claude_code_on_pin "$fix" "$ref")
     if [ -n "$why" ]; then jq -n --arg r "$why" '{live: false, reason: $r}'; exit 1; fi
     jq -n '{live: true}'; exit 0
 fi

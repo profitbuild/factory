@@ -1715,6 +1715,10 @@ live_case "an uncommitted pin bump, on the bump's version: not live" 1 '.live ==
 echo "R9 $pin_base" > "$WORK/repo/.git/autopilot/LOCK"
 live_case "a run's lock names the base: its pin, and the reason names the unlock" 1 '.live == false and (.reason | contains("not the pinned 2.1.310") and contains("/autopilot:factory-unlock") and (contains("git fetch origin") | not) and length <= 400)' \
     CC_STUB_VERSION=2.1.358
+# A lock whose commit is no sha: base_ref skips it, so the reason does not name the lock (review round 4 of factory#79).
+echo "R9 not-a-sha" > "$WORK/repo/.git/autopilot/LOCK"
+live_case "a lock whose commit is no sha: the base is not the lock's, nor is the reason" 1 '.live == false and (.reason | contains("git fetch origin if it moved") and (contains("factory-unlock") | not))' \
+    FACTORY_BASE_REF="$pin_base" CC_STUB_VERSION=2.1.358
 echo "R9 $(printf '%040d' 7)" > "$WORK/repo/.git/autopilot/LOCK"
 live_case "a run's lock names a commit this clone lacks: refused, naming the lock" 1 '.live == false and (.reason | contains("the commit a run'"'"'s lock names, is not in this clone") and contains("/autopilot:factory-unlock"))'
 rm -f "$WORK/repo/.git/autopilot/LOCK"
