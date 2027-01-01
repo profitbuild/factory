@@ -240,7 +240,8 @@ done
 # Maven's name in any case (backlog #0-423): a disk that ignores case, macOS's by default, runs ./mvnw as ./MVNW too. A glob
 # is read as written: folded to lower case, `mv[!N]w` would no longer match the file it runs.
 for c in './MVNW verify -DskipTests' './MVNW exec:java' './Mvnw verify' 'MVN verify' './M"VN"W verify' 'timeout 60 ./MVNW verify' \
-    './mv[!N]w verify -DskipTests'; do
+    './mv[!N]w verify -DskipTests' 'plugins/autopilot/scripts/../../../MVNW verify' 'plugins/auto""pilot/scripts/../../../MVNW verify' \
+    '/tmp/x/Mvnw verify'; do
     expect 2 "Maven by another spelling: $c" "$G" -- "$(bash_call "$c")"
 done
 for c in 'git add MVNW' 'git commit -m "docs: MVN is Maven"' 'plugins/autopilot/scripts/run-tests.sh mvnw 1'; do
@@ -853,10 +854,19 @@ echo "guard-factory-scripts"
 (cd "$WORK/repo" && mkdir -p plugins/autopilot/scripts && printf '#!/bin/sh\necho ok\n' > plugins/autopilot/scripts/preflight.sh && git add -A && git -c user.email=t@t -c user.name=t commit -q -m factory && git branch -f main HEAD)
 expect 0 "intact factory script"          "$FS" -- "$(ops_call autopilot:factory-ops 'plugins/autopilot/scripts/preflight.sh')"
 expect 0 "unrelated command"              "$FS" -- "$(bash_call 'git status')"
-# The scripts' allow rule holds for every agent, so a path that begins as one of them and leads out is refused here to all but
-# factory-ops, and to factory-ops by its own guard (backlog #0-423).
-expect 2 "an agent through the scripts' path to the wrapper" "$FS" -- "$(ops_call autopilot:implementer 'plugins/autopilot/scripts/../../../MVNW verify -DskipTests')"
-expect 2 "factory-ops through the scripts' path"  "$HOOKS/factory-ops-bash.sh" -- "$(run_call dotdot1 toolu_dotdot1 'plugins/autopilot/scripts/../../../MVNW verify -DskipTests')"
+# The scripts' allow rule holds for every agent, so the path is read as bash and the disk read it, and a program's path that is
+# not written out plainly is refused (backlog #0-423).
+for c in 'plugins/autopilot/scripts/state.sh unlock' 'plugins/auto""pilot/scripts/state.sh unlock' "plug'in's/autopilot/scripts/state.sh unlock" \
+    'plugins/auto\pilot/scripts/state.sh unlock' $'plugins/auto\\\npilot/scripts/state.sh unlock' 'plugins/Autopilot/scripts/state.sh unlock' \
+    'PLUGINS/autopilot/scripts/state.sh unlock' 'bash plugins/auto""pilot/scripts/state.sh unlock' 'plugins/autopilo?/scripts/state.sh unlock' \
+    'p*/a*/scripts/state.sh unlock' '  plugin[s]/autopilot/scripts/state.sh unlock' 'plugins/{autopilot,x}/scripts/state.sh unlock' \
+    'plugins/auto${x}pilot/scripts/state.sh unlock' 'pluginſ/autopilot/scripts/state.sh unlock' \
+    'plugins/autopilot/scripts/../../../MVNW verify -DskipTests' 'scripts/factory-"admin"/x.sh'; do
+    expect 2 "an implementer, the scripts' path as: $c" "$FS" -- "$(ops_call autopilot:implementer "$c")"
+done
+for c in './mvnw -q verify -pl shared -am' 'git add src/main/java/A.java' 'git add src/*.java' 'git commit -m "docs: a/b and c*"' 'ls plugins' 'npm run build'; do
+    expect 0 "an implementer, not the scripts' path: $c" "$FS" -- "$(ops_call autopilot:implementer "$c")"
+done
 (cd "$WORK/repo" && echo "echo pass" >> plugins/autopilot/scripts/preflight.sh)
 expect 2 "modified factory script"        "$FS" -- "$(ops_call autopilot:factory-ops 'plugins/autopilot/scripts/preflight.sh')"
 expect 2 "factory-ops on modified script" "$HOOKS/factory-ops-bash.sh" -- "$(bash_call 'plugins/autopilot/scripts/preflight.sh')"

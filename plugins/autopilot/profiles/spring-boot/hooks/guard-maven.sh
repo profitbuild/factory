@@ -90,7 +90,7 @@ while IFS= read -r w; do list+=("$w"); done <<<"$words" || block "the command's 
 
 case "${list[0]}" in
     ./mvnw) ;;
-    mvn|mvnw|*/mvn|*/mvnw) refuse "${list[0]} is not the product's ./mvnw" ;;
+    [mM][vV][nN]|[mM][vV][nN][wW]|*/[mM][vV][nN]|*/[mM][vV][nN][wW]) refuse "${list[0]} is not the product's ./mvnw" ;;
     *=*) refuse "an assignment before Maven's name (${list[0]%%=*}) changes what it runs" ;;
     # Maven's name is a path or a text to these (`git add mvnw`, a commit's message), in every form the session allows.
     git|gh|ls|mkdir|jar|plugins/autopilot/scripts/*|./plugins/autopilot/scripts/*) exit 0 ;;

@@ -25,12 +25,25 @@ input=$(cat)
 # The autopilot's session only (backlog #0-346: wired in the plugin, loaded in every session; it was settings.autopilot.json).
 autopilot_only "$input"
 cmd=$(json_get "$input" '.tool_input.command'); rc=$?
+json_checked "$rc" "the autopilot's hooks"
 # The path spelled another way is the same path (review round 2 of #0-346, as guard-protected-bash.sh folds it): `//`
-# is `/`, `/./` is `/`, so plugins//autopilot or plugins/./autopilot is matched below as plugins/autopilot.
-norm=$cmd
+# is `/`, `/./` is `/`, so plugins//autopilot or plugins/./autopilot is matched below as plugins/autopilot. So is one with a
+# quote, a backslash or a line's end inside it, which bash takes off (`plugins/auto""pilot`), and one in another case, which
+# a disk that ignores case opens (backlog #0-423, its independent review: both passed here, and only the allow rule's text
+# was left).
+plain=$(printf '%s' "$cmd" | LC_ALL=C tr -d "'\"\\\\\n") || block "the command could not be read, so it is refused"
+norm=$(lower_ascii "$plain") || block "the command could not be read, so it is refused"
 while [[ $norm == *//* ]]; do norm=${norm//\/\//\/}; done
 while [[ $norm == */./* ]]; do norm=${norm//\/.\//\/}; done
-json_checked "$rc" "the autopilot's hooks"
+# A program's path of other characters may become this one without reading as it: a glob (`p*/a*/scripts/state.sh`), an
+# expansion, a letter past ASCII that the disk folds. One comparison, not a list of them; no command an agent is told to run
+# has one. Only the first word: what a program behind another runs is the allow rules' to hold.
+first=${plain#"${plain%%[![:space:]]*}"}; first=${first%%[[:space:]]*}
+case "$first" in
+    */*)
+        other=$(printf '%s' "$first" | LC_ALL=C tr -d 'A-Za-z0-9_./=-') || block "the command could not be read, so it is refused"
+        [ -z "$other" ] || block "a program's path that is not written out plainly ($first): letters, digits, '_', '.', '-' and '/' only" ;;
+esac
 # bash's own match, not grep: a grep that fails would read as "no match" and let the call through.
 # Backlog #0-326 (review round 1): the continuous session's wait (plugins/autopilot/scripts/wait-merge.sh) is the main
 # session's alone, the reverse of the factory scripts below: its allow rule holds for the whole session, and an agent
