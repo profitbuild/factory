@@ -87,7 +87,8 @@ cases and each check on the made-up product, in the same CI.
       (incident-platform backlog #0-365), so `/autopilot:review`, `accept`, `ready` and `plan-backlog` and the audit,
       docs-audit and seed-bugs workflows stop on any other version, on the owner's host as in the devcontainer. The
       product's docs must say how to install and start that version on the host, apart from a Claude Code that updates
-      itself: `.devcontainer/install-claude-code.sh` installs the Linux binary only;
+      itself: the source repository's `.devcontainer/install-claude-code.sh` installs it there too (on Apple silicon,
+      `--into` a directory of its own);
     - `.github/repository-settings/repository.json`: `admins` (the owner, whose labels and approvals count) and
       `writers` (the accounts with write access, the app's bot not among them); `scripts/owner-login.sh` reads the first;
     - the secret scan the configuration's `secretScan.command` names, and what it calls (in the source repository

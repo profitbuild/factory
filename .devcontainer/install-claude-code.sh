@@ -3,23 +3,27 @@
 # Installs Claude Code at the version claude-code.pin names, from a manifest Anthropic signed (backlog #0-249, #0-283,
 # ADR-0065), or only checks the pin against that manifest.
 #
-#   install-claude-code.sh --pin <claude-code.pin> --keys <dir> --into <dir>   the image's build (as root)
+#   install-claude-code.sh --pin <claude-code.pin> --keys <dir> --into <dir>   the image's build (as root), or a Mac
 #   install-claude-code.sh --pin <claude-code.pin> --keys <dir> --check        CI (lint-workflows in ci.yml)
 #
-# Both: the pin's four lines are read (never sourced) and their forms checked; <dir>/<CLAUDE_CODE_KEY>.asc must hold
+# Both: the pin's five lines are read (never sourced) and their forms checked; <dir>/<CLAUDE_CODE_KEY>.asc must hold
 # that key as its primary key; <version>/manifest.json and its detached manifest.json.sig are fetched, and the signature
 # must be good and made by that key (gpg's VALIDSIG, its primary fingerprint), from a key neither revoked nor expired;
-# the manifest's own `version` must be the pin's, and its checksum of linux-x64 and of linux-arm64 the pin's. So a
-# hash in the pin that did not come from Anthropic's signed manifest fails, whoever wrote it.
-# --into then downloads this machine's binary (linux-x64 or linux-arm64, by `uname -m`), compares its SHA-256 with the
-# pin before anything runs it, and installs it as <dir>/claude, mode 0755: run as root, it is root's, and the agent
-# user cannot replace it (ADR-0064's residual, the binary's part within one container).
+# the manifest's own `version` must be the pin's, and its checksums of linux-x64, linux-arm64 and darwin-arm64 the
+# pin's. So a hash in the pin that did not come from Anthropic's signed manifest fails, whoever wrote it.
+# --into then downloads this machine's binary (linux-x64, linux-arm64 or darwin-arm64, by `uname -s` and `uname -m`;
+# any other is refused), compares its SHA-256 with the pin before anything runs it, and installs it as <dir>/claude,
+# mode 0755: run as root, it is root's, and the agent user cannot replace it (ADR-0064's residual, the binary's part within
+# one container).
+# On the owner's Mac (backlog #0-365) it is the owner's, in a directory of its own beside the everyday `claude`, which
+# updates itself (docs/ai-factory.md "The pinned Claude Code on the owner's host").
 # Not `install.sh | bash`: that script is fetched unpinned at build time and runs `claude install`, which lays the
 # binary out under the user's ~/.local, where the agent can write.
 #
 # CLAUDE_CODE_RELEASES_URL (default https://downloads.claude.ai/claude-code-releases) exists for the tests
 # (.github/scripts/test-install-claude-code.sh, file:// URLs); whatever it serves still has to be signed by the key.
-# Needs bash, curl, jq, gpg, sha256sum (or shasum), uname. Nothing is left in <dir> on any failure.
+# Needs bash, curl, jq, gpg (on a Mac: brew install gnupg), sha256sum (or shasum), uname. Nothing is
+# left in <dir> on any failure.
 # ============================================================
 set -euo pipefail
 
@@ -39,6 +43,7 @@ done
 [ -n "$pin" ] && [ -n "$keys" ] || usage
 { [ "$check" = yes ] && [ -z "$into" ]; } || { [ "$check" = no ] && [ -n "$into" ]; } || usage
 [ -r "$pin" ] || die "cannot read $pin"
+command -v gpg >/dev/null 2>&1 || die "gpg is not installed: the manifest's signature cannot be checked (on a Mac: brew install gnupg)"
 
 # pin_value <KEY> — the value of the one line `KEY=value`, without a trailing ` # comment` (the secret scan's
 # gitleaks:allow on CLAUDE_CODE_KEY's line, ADR-0036); none, or more than one, is an error. Anything else after the
@@ -53,9 +58,10 @@ version=$(pin_value CLAUDE_CODE_VERSION)
 fpr=$(pin_value CLAUDE_CODE_KEY)
 sha_x64=$(pin_value CLAUDE_CODE_SHA256_LINUX_X64)
 sha_arm64=$(pin_value CLAUDE_CODE_SHA256_LINUX_ARM64)
+sha_darwin=$(pin_value CLAUDE_CODE_SHA256_DARWIN_ARM64)
 [[ "$version" =~ ^[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}$ ]] || die "CLAUDE_CODE_VERSION must be x.y.z, got '$version'"
 [[ "$fpr" =~ ^[0-9A-F]{40}$ ]] || die "CLAUDE_CODE_KEY must be a 40-character uppercase fingerprint, got '$fpr'"
-for s in "$sha_x64" "$sha_arm64"; do
+for s in "$sha_x64" "$sha_arm64" "$sha_darwin"; do
     [[ "$s" =~ ^[0-9a-f]{64}$ ]] || die "a CLAUDE_CODE_SHA256_* value must be 64 lowercase hex characters, got '$s'"
 done
 key="$keys/$fpr.asc"
@@ -91,21 +97,22 @@ fi
 
 manifest_version=$(jq -r '.version // empty' "$work/manifest.json") || die "$version/manifest.json is not JSON"
 [ "$manifest_version" = "$version" ] || die "$version/manifest.json is the manifest of '$manifest_version', not $version"
-for p in linux-x64:"$sha_x64" linux-arm64:"$sha_arm64"; do
+for p in linux-x64:"$sha_x64" linux-arm64:"$sha_arm64" darwin-arm64:"$sha_darwin"; do
     platform=${p%%:*} want=${p#*:}
     got=$(jq -r --arg p "$platform" '.platforms[$p].checksum // empty' "$work/manifest.json")
     [ "$got" = "$want" ] || die "the pin's $platform SHA-256 is $want, the signed manifest's is ${got:-missing}"
 done
 
 if [ "$check" = yes ]; then
-    echo "claude-code.pin: Claude Code $version, linux-x64 and linux-arm64, as signed by $fpr."
+    echo "claude-code.pin: Claude Code $version, linux-x64, linux-arm64 and darwin-arm64, as signed by $fpr."
     exit 0
 fi
 
-case "$(uname -m)" in
-    x86_64|amd64) platform=linux-x64 want=$sha_x64 ;;
-    aarch64|arm64) platform=linux-arm64 want=$sha_arm64 ;;
-    *) die "no pinned Claude Code for machine $(uname -m)" ;;
+case "$(uname -s) $(uname -m)" in
+    'Linux x86_64'|'Linux amd64') platform=linux-x64 want=$sha_x64 ;;
+    'Linux aarch64'|'Linux arm64') platform=linux-arm64 want=$sha_arm64 ;;
+    'Darwin arm64') platform=darwin-arm64 want=$sha_darwin ;;
+    *) die "no pinned Claude Code for $(uname -s) $(uname -m)" ;;
 esac
 # The binary is about 370 MB: a longer limit than the manifest's.
 fetch "$platform/claude" 900 "$work/claude"
