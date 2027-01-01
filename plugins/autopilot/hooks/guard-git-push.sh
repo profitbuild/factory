@@ -42,22 +42,15 @@ base=$(config_get .baseBranch) && [ -n "$base" ] || block "no baseBranch in .fac
 base_re=${base//./\\.}
 # scan_before_push <branch> — exits 0 when the secret scan finds nothing in <base commit>..refs/heads/<branch>, else blocks.
 scan_before_push() {
-    local cmd root out rc from
-    cmd=$(config_get '.secretScan.command // empty') && [ -n "$cmd" ] \
-        || block "no secretScan.command in .factory/autopilot.json on the base, so the push is not scanned and is refused (backlog #0-156)"
-    root=$(git rev-parse --show-toplevel 2>/dev/null) || block "cannot find the repository, so the push is not scanned and is refused"
+    local from rc
     from=$(base_ref)
     [[ $from =~ ^[0-9a-f]{40}$ ]] || block "the run's base is not a recorded commit ($from), so the push is not scanned and is refused (backlog #0-156)"
-    out=$(cd "$root" && bash "$cmd" "$from" "refs/heads/$1" 2>&1); rc=$?
-    [ "$rc" = 0 ] && return 0
-    # The scan's ::error lines (commit, file, line, rule: never the value), at most five; else its first line.
-    local line errors="" n=0 first=""
-    while IFS= read -r line; do
-        [ -n "$first" ] || first=$line
-        case "$line" in '::error'*) [ "$n" -lt 5 ] && errors="$errors $line"; n=$((n+1)) ;; esac
-    done <<<"$out"
-    [ "$rc" = 1 ] && block "the secret scan found, in the commits this push would publish (${from:0:12}..$1), what CI's Secret Scan reports: nothing is pushed (backlog #0-156).$errors"
-    block "the secret scan could not run (exit $rc), so nothing is pushed (backlog #0-156): ${errors:-${first:0:300}}"
+    secret_scan "$from" "refs/heads/$1"; rc=$?
+    case "$rc" in
+        0) return 0 ;;
+        1) block "the secret scan found, in the commits this push would publish (${from:0:12}..$1), what CI's Secret Scan reports: nothing is pushed (backlog #0-156). $SCAN_WHY" ;;
+        *) block "the secret scan could not run (exit $rc), so nothing is pushed (backlog #0-156): $SCAN_WHY" ;;
+    esac
 }
 
 # A fetch may only update origin/<base> from origin, with no refspec: `git fetch . HEAD:refs/remotes/origin/main`

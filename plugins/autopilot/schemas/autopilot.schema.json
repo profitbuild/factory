@@ -187,7 +187,7 @@
         "command": {
           "type": "string",
           "pattern": "^(?!.*\\.\\.)[A-Za-z0-9._][A-Za-z0-9._/-]*$",
-          "description": "A bash script's path in the repository, not starting with - or /, no .."
+          "description": "A bash script's path in the repository, not starting with - or /, without `..`. It scans the commits <from>..<to>, messages included, or with --text the text on stdin (a pull request's title and body); exit 0 nothing found, 1 a finding, any other: it could not scan."
         }
       },
       "description": "The product's secret scan of a range of commits (backlog #0-156, ADR-0075): `bash <command> <from> <to>` (a bash script: the plugin runs it with bash) exits 0 for nothing found, 1 for something the range brings (named by commit and file, never the value), 2 when it cannot scan. The test gate runs it on the branch's commits and the push guard before the autopilot's push; any exit but 0 stops either (a commit is fixed before it exists, by the product's pre-commit hook, which no agent may rewrite past). Run from the working tree, as the profile's scripts are: it must be a path no agent may write (the product's protected paths)."

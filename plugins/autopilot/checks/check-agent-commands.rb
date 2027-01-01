@@ -409,7 +409,8 @@ Dir.mktmpdir('agent-commands') do |repo|
   FileUtils.mkdir_p(File.join(repo, '.factory'))
   FileUtils.cp(File.join(ROOT, '.factory', 'autopilot.json'), File.join(repo, '.factory', 'autopilot.json'))
   # guard-git-push.sh scans the push it allows with the configuration's secretScan.command (backlog #0-156): a stub that
-  # finds nothing, since this checks the commands' shapes against the rules and hooks, not what any commit holds.
+  # finds nothing, since this checks the commands' shapes against the rules and hooks, not what any commit holds. So does
+  # guard-protected-bash.sh, with a pull request's title and body (backlog #0-436).
   scan = File.join(repo, CONFIG.dig('secretScan', 'command'))
   FileUtils.mkdir_p(File.dirname(scan))
   File.write(scan, "#!/usr/bin/env bash\nexit 0\n")
@@ -428,6 +429,9 @@ Dir.mktmpdir('agent-commands') do |repo|
   FileUtils.mkdir_p(File.join(repo, '.ai', 'work', '0-25'))
   File.write(File.join(repo, '.ai', 'work', '0-25', 'progress.md'), "staged\n")
   system('git', '-C', repo, 'add', '.ai/work/0-25/progress.md', exception: true)
+  # The body the shipper's listed `gh pr create|edit` names: guard-protected-bash.sh reads it for the scan (#0-436).
+  FileUtils.mkdir_p(File.join(repo, '.ai', 'runs', '0-25'))
+  File.write(File.join(repo, '.ai', 'runs', '0-25', 'pr-body.md'), "body\n")
   code_index = { 'GIT_INDEX_FILE' => File.join(repo, '.git', 'index-code') }
   FileUtils.mkdir_p(File.join(repo, 'src'))
   File.write(File.join(repo, 'src', 'Order.java'), "staged\n")

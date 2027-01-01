@@ -36,8 +36,9 @@
 # on a pushed branch is published; and CI reads every commit, so a fix in a later commit does not clear it). The
 # devcontainer's pre-commit hook (.githooks/pre-commit) refuses such a commit before it exists, and the implementer
 # fixes its file there; so what the gate finds (exit 1: a secret-shaped string, an allow marker without its reason) is
-# a commit git made without that hook, which only a rewrite of the branch fixes, and no agent may rewrite one (`git
-# rebase` is denied): the gate stops for the owner, with the scan's lines (commit, file, line, rule: never the value).
+# in a file of a commit git made without that hook, or in a commit's message, which that hook does not see (backlog
+# #0-436). Only a rewrite of the branch fixes either, and no agent may rewrite one (`git rebase` is denied): the gate
+# stops for the owner, with the scan's lines (commit, file, line, rule: never the value).
 # A scan that cannot run (exit 2: no betterleaks of CI's version) stops it too, as a build without Docker does; with
 # --working-tree, the owner's /autopilot:review on a host that may have no betterleaks, it is a line of the summary instead
 # ("the secret scan did not run": /autopilot:ship reads that line and pushes nothing, so keep its words), and
@@ -125,7 +126,7 @@ scan_errors=$(grep '^::error' <<<"$scan_out" | head -5 | tr '\n' ' ')
 case "$scan_rc" in
     0) ;;
     1)
-        stop "$head" "the secret scan found, in $base..HEAD, what CI's Secret Scan will report, in a commit the pre-commit hook did not see: nothing is pushed, the owner fixes that commit (backlog #0-156): ${scan_errors:-no line of its own}" ;;
+        stop "$head" "the secret scan found, in $base..HEAD, what CI's Secret Scan will report, in a commit's message or in a file the pre-commit hook did not scan: nothing is pushed, the owner fixes that commit (backlog #0-156, #0-436): ${scan_errors:-no line of its own}" ;;
     *)
         first=${scan_errors:-$(head -1 <<<"$scan_out")}
         if [ "$working_tree" = true ]; then

@@ -244,8 +244,8 @@ expect "a clean scan and a green build pass" '.status == "pass" and .artifact !=
 if [ "$(cat "$SCAN_ARGS")" = "main HEAD" ]; then ok "the scan reads <base>..HEAD"; else fail "the scan read '$(cat "$SCAN_ARGS")', not 'main HEAD'"; fi
 unset SCAN_ARGS
 export SCAN_MODE=found
-expect "a finding: stop for the owner (a commit the pre-commit hook did not see), no artifact" \
-    '.status == "stop" and .artifact == null and (.summary[0] | test("in a commit the pre-commit hook did not see"))' ok 0-1 6-1
+expect "a finding: stop for the owner (a commit's message, or a file the pre-commit hook did not scan), no artifact" \
+    '.status == "stop" and .artifact == null and (.summary[0] | test("in a commit.s message or in a file the pre-commit hook did not scan"))' ok 0-1 6-1
 if [ ! -e .ai/runs/0-1/gate-r6-1.json ]; then ok "a finding leaves no artifact file"; else fail "a finding left an artifact"; fi
 expect "the stop names the scan's error lines, not its warnings" \
     '(.summary[0] | test("::error file=a.txt,line=3::generic-api-key in commit 0123456789ab")) and (.summary[0] | test("::warning") | not)' ok 0-1 6-2

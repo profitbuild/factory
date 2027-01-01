@@ -93,9 +93,16 @@ owner's word, and the gate run again. Never print the value.
 2. `gh pr list --state open --head <branch> --json number,url`. One is open: the push updated it, go to step 6 with its number.
 3. Write the body to `.ai/runs/ship/pr-body.md`: `## Summary` (what changed and why, in points), `## Tests` (what the
    gate built and its result, or that no module changed), `## Notes for reviewers` when something could look like a
-   mistake and is not (and `/autopilot:challenge`'s line, when it ran), and the attribution this session names.
-4. `gh pr create --base <base> --head <branch> --title "<the commit's subject>" --body-file .ai/runs/ship/pr-body.md`.
-   With several commits the title says what they do together.
+   mistake and is not (and `/autopilot:challenge`'s line, when it ran), and the attribution this session names. Write the
+   title, one line, to `.ai/runs/ship/pr-title.txt`: the commit's subject; with several commits, what they do together.
+4. Scan both before they are public (backlog #0-436; no scan of the commits reads them, and no hook does it in this
+   session): `bash <secretScan.command of the configuration> --text < .ai/runs/ship/pr-title.txt`, then the same with
+   `pr-body.md`. Anything but exit 0 on both, a scan that could not run included: create nothing, show the owner the
+   rule and the line, never the value. The text is reworded at their word and scanned again; an allow marker does not
+   count in it.
+5. `gh pr create --base <base> --head <branch> --title "$(cat .ai/runs/ship/pr-title.txt)" --body-file .ai/runs/ship/pr-body.md`:
+   the files just scanned, never the text typed again. A title or a body changed later with `gh pr edit` is scanned the
+   same way first.
 
 ## 6. The backlog
 
