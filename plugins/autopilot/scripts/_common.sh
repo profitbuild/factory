@@ -178,6 +178,12 @@ claude_version() {
 claude_code_on_pin() {
     local fix=$1 ref=${2:-} pinned="" where=$PIN_FILE text bin out
     if [ -n "$ref" ] && ! git rev-parse --verify --quiet "$ref^{commit}" >/dev/null 2>&1; then
+        # A run's lock names a commit this clone does not hold: the lock is what to look at, not origin/HEAD (the
+        # challenge of factory#79).
+        if [ "$ref" = "$(lock_field 2)" ]; then
+            echo "cannot read the pinned Claude Code version: the base $ref, the commit a run's lock names, is not in this clone: run git fetch origin, or /autopilot:factory-unlock if that run stopped (backlog #0-365)"
+            return
+        fi
         echo "cannot read the pinned Claude Code version: the base $ref does not resolve to a commit, so which version it pins is unknown: run git fetch origin, and git remote set-head origin <the base branch> where origin/HEAD is missing (backlog #0-365)"
         return
     fi
