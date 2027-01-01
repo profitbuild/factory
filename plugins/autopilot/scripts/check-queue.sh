@@ -41,34 +41,25 @@ if [ "${1:-}" = "--ref" ]; then
     ref=${2:-}
     git rev-parse --verify --quiet "$ref^{commit}" >/dev/null || { jq -n --arg r "$ref" '{valid:false, errors:["unknown ref " + $r]}'; exit 1; }
 fi
-read_file() {   # read_file <path> — from the ref, or from the working tree
-    if [ -n "$ref" ]; then git show "$ref:$1" 2>/dev/null; else cat "$1" 2>/dev/null; fi
-}
 has_file() {
     if [ -n "$ref" ]; then git cat-file -e "$ref:$1" 2>/dev/null; else [ -f "$1" ]; fi
 }
 
 # The product's configuration (backlog #0-344): its modules and areas are the values a Touches line may name, its
 # branch prefixes what backlog_json reads; from the same ref as the files, or the working tree.
-cfg_err=$(config_load "$ref" 2>&1 >/dev/null) \
-    || { jq -n --arg r "$cfg_err" '{valid:false, errors:["the configuration is not usable: " + ($r | gsub("\n"; "; "))]}'; exit 1; }
-config_load "$ref" 2>/dev/null
-item_re=$({ protected_paths protected "$ref" && protected_paths build-config "$ref"; } | paths_regex free) \
-    || { echo '{"valid":false,"errors":["cannot read the lists of .ai/rules/protected-paths.md"]}'; exit 1; }
-backlog=$(read_file BACKLOG.md | backlog_json "$item_re") || { echo '{"valid":false,"errors":["cannot read BACKLOG.md"]}'; exit 1; }
-done_ids=$(read_file BACKLOG-DONE.md | done_json) || done_ids='[]'
+backlog_read "$ref" || { jq -n --arg r "$BACKLOG_WHY" '{valid:false, errors:[$r]}'; exit 1; }
 present=false
 queue='{"markers":true,"rows":[]}'
 if has_file .ai/plan/queue.md; then
     present=true
-    queue=$(read_file .ai/plan/queue.md | queue_json) || { echo '{"valid":false,"errors":["cannot parse .ai/plan/queue.md"]}'; exit 1; }
+    queue=$(backlog_file "$ref" .ai/plan/queue.md | queue_json) || { echo '{"valid":false,"errors":["cannot parse .ai/plan/queue.md"]}'; exit 1; }
 fi
 
 # The items go through stdin, not --argjson: Linux takes at most 128 KiB in one argument (MAX_ARG_STRLEN), and the
 # items of a long BACKLOG.md pass it ("Argument list too long", which failed Factory guards and would have refused
 # every run, backlog #0-407). The other values stay small.
 # 'done' quoted: bare, shellcheck reads jq's variable name as the shell keyword (SC1010, backlog #0-149).
-result=$(printf '%s' "$backlog" | jq --argjson 'done' "$done_ids" --argjson q "$queue" --argjson known "$KNOWN_MODULES" \
+result=$(printf '%s' "$BACKLOG_ITEMS" | jq --argjson 'done' "$DONE_IDS" --argjson q "$queue" --argjson known "$KNOWN_MODULES" \
       --argjson present "$present" '
   . as $items
   | ($items | map({key: .id, value: .}) | from_entries) as $byId

@@ -208,11 +208,16 @@ of 1 to 120 s (backlog #0-416), not `async`, a
   do" (`needsHuman` missing is not `false`). Untyped, the agent may answer every value as a string
   or wrap the JSON in another key (#0-174: `"ok": "true"`, `files` as one string; #0-176: every verdict's `blocking` as
   one string, so the Record phase threw). An untyped schema on an answer the workflow does not read (a notification, a
-  record that only reaches the PR) is not a finding. Backed by: `test-autopilot-workflow.mjs` (`seed-bugs.js`: each
+  record that only reaches the PR) is not a finding. **And what a script can read is not left to an agent's word:** a
+  decision the workflow takes in code (whether an item may run, its risk, the merge mode) rests on a value a script read
+  from the base commit; an agent's answer may only make it stricter. On a resume the picker's `low` alone opened the way
+  to an auto-merge, and nothing refused an item on hold (#0-226, #0-428). Backed by: `test-resume-item.sh` (a resume
+  refuses an item `WHY_JQ` refuses) and `test-autopilot-workflow.mjs` (`seed-bugs.js`: each
   factory script's answer and the panel's verdict; `backlog-autopilot.js` and `audit.js`: no `ops()` call without typed
   fields, and each script's answer against what it prints; the three workflows' `ERROR_FIELDS` and `answerOf` equal;
   every key a script's jq output names is in its schema, so a field added to a script fails the PR, not the run;
-  #0-175). Check: a new or changed `schema` of an `agent()` call, and every field of it the workflow reads afterwards.
+  #0-175). Check: a new or changed `schema` of an `agent()` call, and every field of it the workflow reads afterwards;
+  for a decision, which script read its value, and from which commit.
 - **FAC-A07 An empty answer is not a pass.** A script or a check that decides on what a command, an API or a search
   answered tells "nothing is there" from "nothing could be seen": an empty answer lets nothing through until the same
   read has shown that it sees what it looks for (it finds one it knows exists, or counts them all). GitHub gave an

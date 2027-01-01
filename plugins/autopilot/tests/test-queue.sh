@@ -504,7 +504,7 @@ rm -f .factory/autopilot.json; base=$(commit cfg-gone)   # the queue of 0-3 stay
 expect_jq "no configuration: check-queue refuses (fail closed)" "$($CQ --ref "$base")" \
     '(.valid | not) and (.errors | any(test("autopilot.json is missing")))'
 expect_jq "no configuration: next-item refuses (fail closed)" "$($NI "$base")" \
-    '(.ok | not) and (.reasons | any(test("configuration on the base commit is not usable")))'
+    '(.ok | not) and (.reasons | any(test("on the base commit: the configuration is not usable")))'
 printf '{"version":1}\n' > .factory/autopilot.json; base=$(commit cfg-bad)
 expect_jq "an invalid configuration: next-item names why" "$($NI "$base")" \
     '(.ok | not) and (.reasons | any(test("missing field modules")))'

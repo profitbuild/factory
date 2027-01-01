@@ -18,6 +18,12 @@ failures=0
 ok()   { echo "  ok: $1"; }
 fail() { echo "::error::$1"; failures=$((failures+1)); }
 
+# gh is a stub: the branches of the open pull requests from a file, and a failure when gh-fails exists.
+mkdir -p "$WORK/bin"
+printf '#!/bin/sh\ncat "%s/open-prs" 2>/dev/null; [ ! -f "%s/gh-fails" ]\n' "$WORK" "$WORK" > "$WORK/bin/gh"
+chmod +x "$WORK/bin/gh"
+export PATH="$WORK/bin:$PATH"
+
 R=$WORK/repo
 git init -q -b main "$R"
 cd "$R" || exit 1
@@ -63,7 +69,41 @@ cat > BACKLOG.md <<'EOF'
 
 **Type:** bug · **Priority:** Medium · **Status:** Open.
 **Touches:** docs
+
+### 0-50. A design item
+
+**Type:** design · **Priority:** Medium · **Status:** Open.
+**Autopilot:** ready · **Risk:** low
+**Touches:** docs
+
+### 0-51. On hold
+
+**Type:** bug · **Priority:** Medium · **Status:** On hold.
+**Autopilot:** ready · **Risk:** low
+**Touches:** docs
+
+### 0-52. Waits for an open item
+
+**Type:** bug · **Priority:** Medium · **Status:** Open.
+**Autopilot:** ready · **Risk:** low · **Depends on:** #0-25
+**Touches:** docs
+
+### 0-53. Names a protected path
+
+**Type:** ci · **Priority:** Medium · **Status:** Open.
+**Autopilot:** ready · **Risk:** low
+**Touches:** ci (`.github/workflows/ci.yml`)
+
+### 0-54. Waits for a done item
+
+**Type:** bug · **Priority:** Medium · **Status:** Open.
+**Autopilot:** ready · **Risk:** low · **Depends on:** #0-55
+**Touches:** docs
 EOF
+for n in 0-28 0-29 0-40 0-41 0-42 0-43 0-44 0-45; do
+    printf '\n### %s. An item a branch below resumes\n\n**Type:** bug · **Priority:** Medium · **Status:** Open.\n**Autopilot:** ready · **Risk:** low\n**Touches:** docs\n' "$n"
+done >> BACKLOG.md
+printf '# Done\n\n| # | Title | PR |\n|---|---|---|\n| 0-55 | Shipped | PR #1 |\n' > BACKLOG-DONE.md
 git add -A && git commit -qm base
 base=$(git rev-parse HEAD)
 # A branch an earlier run started (its work directory), and one that holds none.
@@ -117,45 +157,101 @@ git switch -q main
 
 out=$(run "$base" fix/0-25-queue-version)
 if [ "$(jq -c . <<<"$out")" = "$(jq -nc --arg h "$started" '{ok: true, branch: "fix/0-25-queue-version", item: "0-25", head: $h,
-        modules: ["docs", "oncall-service", "shared"], touchesUnread: null, risk: "low", complexity: "medium", autopilot: "ready"}')" ] \
+        modules: ["docs", "oncall-service", "shared"], touchesUnread: null, risk: "low", complexity: "medium"}')" ] \
    && [ "$(git rev-parse --abbrev-ref HEAD)" = fix/0-25-queue-version ] && [ -z "$(git status --porcelain --untracked-files=all)" ]; then
     ok "the run's branch: switched; item, head and the modules of its Touches answered"
 else fail "the run's branch: got $out (on $(git rev-parse --abbrev-ref HEAD))"; fi
 
 echo "resume-item: a Touches that cannot be read never stops the resume (backlog #0-226)"
-# unread <name> <reason text> <item> <risk, JSON> <autopilot, JSON> [<base>]: resumed all the same, with no modules and the reason. The risk
-# and the Autopilot field are still the item's when only its Touches is at fault, and null (high, to the workflow) when the item
-# cannot be read.
-unread() {
-    local name=$1 want=$2 item=$3 risk=$4 autopilot=$5 at=${6:-$base} out
+# started <item>: the branch fix/<item>-x an earlier run started, made once from main.
+started() {
+    git show-ref --verify --quiet "refs/heads/fix/$1-x" && return
+    git switch -q -c "fix/$1-x"
+    mkdir -p ".ai/work/$1" && printf '# #%s x\n' "$1" > ".ai/work/$1/progress.md"
+    git add -A && git commit -qm "start-$1"
     git switch -q main
-    git show-ref --verify --quiet "refs/heads/fix/$item-x" || {
-        git switch -q -c "fix/$item-x"
-        mkdir -p ".ai/work/$item" && printf '# #%s x\n' "$item" > ".ai/work/$item/progress.md"
-        git add -A && git commit -qm "start-$item"
-        git switch -q main
-    }
-    out=$(run "$at" "fix/$item-x")
-    if jq -e --arg w "$want" --arg i "$item" --argjson risk "$risk" --argjson a "$autopilot" \
-          '.ok == true and .item == $i and .risk == $risk and .autopilot == $a and .modules == null and (.touchesUnread | contains($w))' <<<"$out" >/dev/null \
+}
+# unread <name> <reason text> <item>: resumed all the same, with no modules and the reason; the risk is still the item's.
+unread() {
+    local name=$1 want=$2 item=$3 out
+    started "$item"
+    out=$(run "$base" "fix/$item-x")
+    if jq -e --arg w "$want" --arg i "$item" \
+          '.ok == true and .item == $i and .risk == "low" and .modules == null and (.touchesUnread | contains($w))' <<<"$out" >/dev/null \
        && [ "$(git rev-parse --abbrev-ref HEAD)" = "fix/$item-x" ]; then ok "$name"
     else fail "$name: expected a resume with no modules, naming '$want', got $out (on $(git rev-parse --abbrev-ref HEAD))"; fi
     git switch -q main
 }
-unread "no Touches line"                       "no **Touches:**"                       0-32 '"low"' '"ready"'
-unread "prose after a comma (PR #761's kind)"  'unknown module "the test keys"'        0-33 '"low"' '"ready"'
-unread "an item that is not ready"             "no **Touches:**"                       0-37 '"low"' '"human-only"'
-unread "an item the backlog does not hold"     "0 sections ### 0-34."                  0-34 null null
-unread "an item it holds twice"                "2 sections ### 0-35."                  0-35 null null
+unread "no Touches line"                       "no **Touches:**"                       0-32
+unread "prose after a comma (PR #761's kind)"  'unknown module "the test keys"'        0-33
 # The base commit's files, not the branch's: a branch that writes itself a Touches is not believed.
 git switch -q fix/0-32-x
 awk '{ print } /^### 0-32\./ { f = 1 } f && /^\*\*Autopilot:/ { print "**Touches:** docs"; f = 0 }' BACKLOG.md > "$WORK/b" && cat "$WORK/b" > BACKLOG.md
-git commit -qam touches-on-the-branch
-unread "a Touches only the branch has"         "no **Touches:**"                       0-32 '"low"' '"ready"'
-# A base whose configuration cannot be read: the branch is made from it, so its plugins are the base's.
-git rm -q .factory/autopilot.json && git commit -qm no-config
-unread "no configuration on the base commit"   "configuration"                         0-36 null null "$(git rev-parse HEAD)"
-git revert --no-edit HEAD >/dev/null && git switch -q main
+git commit -qam touches-on-the-branch && git switch -q main
+unread "a Touches only the branch has"         "no **Touches:**"                       0-32
+
+echo "resume-item: an item a fresh run would refuse is refused, before the switch (backlog #0-428)"
+# unfit <name> <reason text> <item>: next-item.sh's own rule (WHY_JQ), but for the lock, which is the item's own branch.
+# Its answer says so in `stop`, by which the workflow does not count it as blocked: ineligible, or the fourth argument.
+unfit() {
+    local stop
+    started "$3"; refused "$1" "$2" "$base" "fix/$3-x"
+    stop=$(run "$base" "fix/$3-x" | jq -r '.stop // "none"')
+    [ "$stop" = "${4:-ineligible}" ] || fail "$1: stop is $stop, not ${4:-ineligible}"
+    git switch -q main
+}
+unfit "an item that is not ready"              "#0-37 cannot be resumed: not ready (Autopilot: human-only)" 0-37
+unfit "a design item"                          "#0-50 cannot be resumed: a design item"                     0-50
+unfit "an item on hold"                        "#0-51 cannot be resumed: its status is not Open (Status: On hold.)" 0-51
+unfit "an item that waits for an open one"     "#0-52 cannot be resumed: waits for #0-25"                   0-52
+unfit "a protected path in its Touches"        "#0-53 cannot be resumed: Touches names .github"             0-53
+unfit "an item already done"                   "#0-55 cannot be resumed: done"                              0-55
+unfit "an item the backlog does not hold"      "#0-34 cannot be resumed: not in BACKLOG.md on main"         0-34
+unfit "an item it holds twice"                 "BACKLOG.md has 2 sections ### 0-35."                        0-35 none
+started 0-54
+out=$(run "$base" fix/0-54-x)
+if [ "$(jq -r .ok <<<"$out")" = true ]; then ok "a dependency that is done holds nothing back"; else fail "a done dependency: got $out"; fi
+git switch -q main
+# The lock (review round 1 of factory#83): the branch the run resumes and its draft PR hold the item for the run itself;
+# any other branch or open PR of the item is someone else's work, as on a fresh run.
+started 0-25
+printf 'fix/0-25-x\nfeat/0-99-another\n' > "$WORK/open-prs"
+git branch -m fix/0-25-queue-version kept/x
+out=$(run "$base" fix/0-25-x)
+if [ "$(jq -r .ok <<<"$out")" = true ]; then ok "its own branch and its own draft PR hold nothing back"; else fail "its own branch and PR: got $out"; fi
+git switch -q main
+git branch docs/0-24-0-25-by-hand
+unfit "another local branch of the item"       "#0-25 cannot be resumed: in progress or blocked (branch docs/0-24-0-25-by-hand)" 0-25
+git branch -q -D docs/0-24-0-25-by-hand
+printf 'fix/0-25-x\nfeat/0-25-elsewhere\n' > "$WORK/open-prs"
+unfit "another open PR of the item"            "#0-25 cannot be resumed: in progress or blocked (branch feat/0-25-elsewhere)" 0-25
+: > "$WORK/open-prs"; touch "$WORK/gh-fails"
+unfit "GitHub does not answer"                 "cannot read the locks (gh pr list or git)"                  0-25 unanswered
+rm "$WORK/gh-fails"
+git branch -m kept/x fix/0-25-queue-version
+# A branch that names two items: only the first would be asked about, here with #0-51 on hold.
+git branch fix/0-25-0-51-both fix/0-25-queue-version
+refused "a branch that names two items" "names more than one item" "$base" fix/0-25-0-51-both
+if [ "$(run "$base" fix/0-25-0-51-both | jq -r .stop)" = ineligible ]; then ok "and it is no failure"; else fail "a branch that names two items: no stop"; fi
+git switch -q main
+git branch -q -D fix/0-25-0-51-both
+# The branch's own backlog counts for nothing here either: it cannot make itself ready.
+git switch -q fix/0-37-x && sed 's/human-only/ready/' BACKLOG.md > "$WORK/b" && cat "$WORK/b" > BACKLOG.md
+git commit -qam ready-on-the-branch && git switch -q main
+unfit "a branch that marks its own item ready" "not ready (Autopilot: human-only)"                          0-37
+# A base whose files cannot be read: nothing is known of the item, so nothing is resumed. Each branch is made from that
+# base, so its plugins and its rules are the base's.
+kept=$base
+for file in .factory/autopilot.json .ai/rules/protected-paths.md BACKLOG.md; do
+    git rm -q "$file" && git commit -qm "no $file"
+    base=$(git rev-parse HEAD)
+    git branch -q -D fix/0-25-again 2>/dev/null
+    git switch -q -c fix/0-25-again && mkdir -p .ai/work/0-25 && printf 'x\n' > .ai/work/0-25/progress.md
+    git add -A && git commit -qm again && git switch -q main
+    refused "no $file on the base commit" "$file" "$base" fix/0-25-again
+    git switch -q main && git revert --no-edit HEAD >/dev/null
+done
+base=$kept
 
 echo "resume-item: a branch whose factory scripts are not the base's (backlog #0-253)"
 # A branch an earlier run started, then main changes a factory script: the branch's copy is the old one.
