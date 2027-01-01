@@ -109,6 +109,19 @@ passed one, and what a commit holds is scanned before a push and in CI.
   (incident-platform backlog #0-116); and `-Dtest` itself, which names the tests to run, so it can name only those that
   pass, or none when `failIfNoSpecifiedTests` is `false`, as before. The test gate's own command runs every test.
 
+### Correction (2027-01-01, incident-platform backlog #0-423)
+"None matches such a command" was not shown for every path to `MVNW`. Incident-platform's review panel (security), on the pull request that
+moves its pin to this fix, found a spelling that begins as an allowed one.
+- **Situation:** `plugins/autopilot/scripts/../../../MVNW` begins like the rule for the plugin's scripts, and on a disk that
+  ignores case (macOS's by default) it is `./mvnw`. The guard looked for Maven's name in lower case, and knew the plugin's
+  scripts by how a path begins.
+- **Measured,** by giving command texts to the guard, none run: that path and `./MVNW`, with `verify -DskipTests`, passed. On
+  the owner's Mac both names are one file.
+- **Reasoned, not tried:** whether Claude Code lets a path through `..` match the rule. The devcontainer's Linux disk tells
+  the cases apart.
+- **Fix:** Maven's name counts in any case, `./MVNW` included, and a program's path through `..` is refused in a command that
+  names Maven. The other forms listed above as weaker stay so. `hooks/test-hooks.sh` has the spellings.
+
 
 ---
 

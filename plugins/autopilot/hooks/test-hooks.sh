@@ -237,6 +237,17 @@ for c in 'git add mvnw' 'git grep -n mvnw -- README.md' 'git log --oneline -5' '
     'git commit -m "docs: say when ./mvnw verify runs, never with -DskipTests"' 'git status --short && git diff HEAD' 'ls *.md' 'plugins/autopilot/scripts/s*.sh'; do
     expect 0 "no Maven run: $c" "$G" -- "$(bash_call "$c")"
 done
+# Maven's name in any case (backlog #0-423): a disk that ignores case, macOS's by default, runs ./mvnw as ./MVNW too. And a
+# path through `..` is not one of the plugin's scripts, whatever it begins with.
+for c in './MVNW verify -DskipTests' './MVNW exec:java' './Mvnw verify' 'MVN verify' './MV?W verify' './M"VN"W verify' \
+    'timeout 60 ./MVNW verify' 'plugins/autopilot/scripts/../../../MVNW verify -DskipTests' \
+    'plugins/autopilot/scripts/../../../mvnw verify' './plugins/autopilot/scripts/../../../mvnw exec:java' \
+    'plugins/autopilot/scripts/../../../x.sh mvnw'; do
+    expect 2 "Maven by another spelling: $c" "$G" -- "$(bash_call "$c")"
+done
+for c in 'git add MVNW' 'git commit -m "docs: MVN is Maven"' 'plugins/autopilot/scripts/run-tests.sh mvnw 1'; do
+    expect 0 "no Maven run, any case: $c" "$G" -- "$(bash_call "$c")"
+done
 # A long command that never names Maven is let through in time: the entry's 30 s, not a measure of speed. Taking the quotes
 # out with bash's own substitution took over 60 s for this one on macOS's bash 3.2 (the challenge of factory#78).
 quoted=$(printf 'git commit -m "%s"' "$(for _ in $(seq 1100); do printf "a 'b' cd "; done)")
