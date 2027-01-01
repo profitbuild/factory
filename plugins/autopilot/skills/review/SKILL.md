@@ -79,8 +79,9 @@ $ARGUMENTS, the steps below change as follows; everything else in them holds.
   the whole change by its `FAC-S`/`FAC-A` rules".
 - **Step 5.** The commit is the pull request's head, and the gate's artifact is `<dir>/gate-r1.json`.
 - **Step 6.** As below. After a clean review of a pull request that changes the factory's code (which changes count:
-  `factory`'s CONTRIBUTING.md, step 4), the next step is `/autopilot:challenge factory#<n>`, and its findings, when
-  taken, get a further round (backlog #0-424); a pull request of text alone goes on as follows. Then the pull request leaves draft (`gh pr ready`, from `factory`'s container),
+  `factory`'s CONTRIBUTING.md, the step "Challenge"; when it cannot be read, or in doubt, the change counts), the next
+  step is `/autopilot:challenge factory#<n>`, once for each pull request: its findings, when taken, get a further round
+  of this review and no second challenge (backlog #0-424); a pull request of describing text alone goes on as follows. Then the pull request leaves draft (`gh pr ready`, from `factory`'s container),
   and the owner approves and merges it (`factory`'s CONTRIBUTING.md).
 
 ## Step 2: Confirm there's something to review, and always gate-check 4/5

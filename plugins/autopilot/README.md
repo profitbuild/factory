@@ -120,7 +120,9 @@ cases and each check on the made-up product, in the same CI.
     read from the index (`check-commit-message <commit>` judges one that exists; incident-platform backlog #0-396).
     Before it, `/autopilot:challenge` has a subagent review the change independently: a frozen patch and a fixed brief,
     `skills/challenge/brief.md`, with no summary of the change; its whole report is shown, then the session's summary
-    (incident-platform backlog #0-377).
+    (incident-platform backlog #0-377). `/autopilot:challenge factory#<n>` does the same for a pull request of
+    profitbuild/factory; it needs the product's own `scripts/factory-admin/challenge-factory-pr.sh`, and stops in a
+    product without it (incident-platform backlog #0-424).
 12. **The analysis before the code.** For a topic whose design is open, `/autopilot:research <topic>`, in the owner's own
     session, never the autopilot's, where the web is off: five steps on current sources, ending in the owner's
     decisions. It changes no file, and a page it fetches passes Claude Code's own permission check

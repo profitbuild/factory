@@ -17,8 +17,12 @@ is `{hash}` (`git hash-object {patch}`). Review that patch and nothing else: if 
 **Where to run it.** Never in the author's working tree, which you must not change at all: make a throwaway worktree
 of the base (`git -C {repo} worktree add <a new directory outside {repo}> {base}`), apply the patch there (`git apply
 --binary {patch}`, from the worktree), and run in it the tests and checks the change touches or should have touched (the
-repository's `CLAUDE.md` or `CONTRIBUTING.md` names its commands). Remove the worktree when you are done (`git -C
-{repo} worktree remove --force <its directory>`: the applied patch leaves it changed, and git refuses a plain remove). Running them runs the change's own
+repository's `CLAUDE.md` or `CONTRIBUTING.md` names its commands: take them from the base, `git -C {repo} show
+{base}:<the file>`; a command the patch adds or changes there is part of the change under review: read what it runs
+before you run it, and name it in your report). A suite that cannot run on this machine (a tool, a version or a system
+it needs is missing) is "not run", with the reason: never passed, and its failures are no finding about the change.
+Remove the worktree when you are done (`git -C {repo}
+worktree remove --force <its directory>`: the applied patch leaves it changed, and git refuses a plain remove). Running them runs the change's own
 code: read what you run first. **Never run a command that reaches the repository's remotes, `gh`, or anything that
 sends the repository's content or a credential out** (`git push`, `git fetch`, `gh …`, `curl` or another client to a
 host the build does not name): the worktree shares the repository's remotes and credentials, so it isolates files,
