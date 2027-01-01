@@ -26,6 +26,38 @@ leak, and how its security features are built (incident-platform backlog #0-417)
 
 ---
 
+## SF-2026-09: the guard of the plugin's scripts read their path as text
+
+- **Date:** 2027-01-01 (found and fixed).
+- **State:** fixed by incident-platform backlog #0-423, in the pull request that adds this entry; a product has the fix once
+  its pin moves to it.
+
+### Context
+The independent review of that pull request, which changes the Maven guard, asked the session's other guards the same
+commands. The author's session then tried the other spellings of a path.
+
+### Situation
+- Only the `factory-ops` agent may run the plugin's scripts: an implementer steered by text it reads could otherwise release
+  the run's lock (`state.sh unlock`) or change the branch the push guard trusts.
+- `guard-factory-scripts.sh` looked for the text `plugins/autopilot`. Bash and the disk read more spellings as that path: a
+  quote or a backslash inside it, a glob, another case.
+
+### Evidence
+- **Measured,** by giving command texts to the core's Bash guards as an implementer's, none run: `state.sh unlock` by
+  `plugins/auto""pilot/…`, `plugins/auto\pilot/…`, `plugins/Autopilot/…` and `p*/a*/…` passed every one.
+- **Not tried:** whether Claude Code's allow rule for the scripts matches such a text. If it compares the text as written, as
+  its form suggests, none of these matches, and `dontAsk` refuses the call.
+
+### Assessment
+Medium. One layer was left, and it was not tested.
+
+### Fix (2027-01-01)
+- The guard looks for the path in the command with its quotes, backslashes and line ends taken off, in lower case.
+- A program's path with any other character than letters, digits, `_`, `.`, `-`, `=` and `/` is refused: a glob, an expansion,
+  a letter past ASCII. One comparison instead of a list of spellings.
+- **What stays:** only the first word is held to that. A program behind another (`bash p*/a*/…`) is the allow rules' to hold.
+- `hooks/test-hooks.sh` has the spellings.
+
 ## SF-2026-08: an agent could print or publish a secret file by another spelling of an allowed command
 
 - **Date:** 2026-12-31 (found and fixed).
@@ -108,6 +140,17 @@ passed one, and what a commit holds is scanned before a push and in CI.
 - **What stays open:** the build's own code, a test an agent writes or a plugin's execution it binds to a phase in a POM
   (incident-platform backlog #0-116); and `-Dtest` itself, which names the tests to run, so it can name only those that
   pass, or none when `failIfNoSpecifiedTests` is `false`, as before. The test gate's own command runs every test.
+
+### Tightened (2027-01-01, incident-platform backlog #0-423)
+Of the forms listed above as weaker, `./MVNW` is refused by the guard itself now: Maven's name counts in any case.
+- **Why:** on a disk that ignores case, macOS's by default, `./MVNW` is `./mvnw` (measured on the owner's Mac). Whether Claude
+  Code's allow rules tell the cases apart was never tried. On the devcontainer's disk, Linux's, `./MVNW` is no file.
+- **A false alarm on the way:** incident-platform's review panel (security) reported that an agent could reach the wrapper by
+  `plugins/autopilot/scripts/../../../MVNW`, which begins as an allowed script. `guard-maven.sh` let that text through then,
+  but `guard-protected-bash.sh` refuses any path through `..` (SF-2026-08). The lesson: a gap in one guard is a finding only
+  once the session's other guards have been asked too. `guard-maven.sh` refuses it itself now.
+- **A regression caught in review:** the first version folded the glob check's pattern too, and `./mv[!N]w`, refused until
+  then, passed. The glob is read as written; only the search for the name is folded.
 
 
 ---

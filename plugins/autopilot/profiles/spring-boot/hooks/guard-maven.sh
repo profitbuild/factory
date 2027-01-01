@@ -19,6 +19,11 @@
 # Not seen, and let through: a name bash puts together, by an expansion (`./mv${x}nw`) or, after the first word, by a glob
 # (`timeout 60 ./mv?w`). The session's allow rule holds these: it asks for the text `./mvnw`, which they do not have. And the
 # build's own code: a test an agent writes, or a plugin's execution it binds to a phase in a POM (backlog #0-116).
+# And a run of no test: with `-Dsurefire.failIfNoSpecifiedTests=false`, which `-am` needs for the modules without the named
+# test, a misspelt `-Dtest` matches none and succeeds; the test gate runs every test by its own command.
+#
+# Maven's name counts in any case (backlog #0-423): a disk that ignores case, macOS's by default, runs ./mvnw as `./MVNW` too,
+# and only ./mvnw as written is the form above.
 #
 # The spring-boot profile's half of what was the core's guard-tests.sh (backlog #0-346 AC5, step 4a.2b: Maven and Surefire are
 # the stack's), run by plugins/autopilot/hooks/profile-hook.sh Bash, as profile.json's `hooks` names it. The core keeps
@@ -58,7 +63,7 @@ refuse() {
 tab=$'\t'
 # As bash joins it: a line continuation (an odd number of backslashes at a line's end), quotes and backslashes removed.
 # Not by bash's own substitution: every Bash call comes here, whatever its length, and on macOS's bash 3.2 that took over
-# a minute for 10 KB full of quotes. Without Maven's name there is nothing to read.
+# a minute for 10 KB full of quotes.
 plain=$(printf '%s\n' "$cmd" | LC_ALL=C awk 'match($0, /\\+$/) && RLENGTH % 2 { printf "%s", $0; next } { print }' \
     | LC_ALL=C tr -d "'\"\\\\") || block "the command could not be read, so it is refused"
 first=${plain#"${plain%%[![:space:]]*}"}; first=${first%%[[:space:]]*}
@@ -69,7 +74,10 @@ case "${first##*/}" in
             [[ $name == ${first##*/} ]] && refuse "a glob where the program's name goes ($first)"
         done ;;
 esac
-finds "$plain" '(^|[^[:alnum:]_-])mvnw?([^[:alnum:]_-]|$)' || exit 0
+# Without Maven's name, in any case, there is nothing to read. Only this search reads the folded text: a fold changes what a
+# glob matches (`mv[!N]w` is mvnw to bash, `mv[!n]w` is not), and the words below are read as written.
+folded=$(lower_ascii "$plain") || block "the command could not be read, so it is refused"
+finds "$folded" '(^|[^[:alnum:]_-])mvnw?([^[:alnum:]_-]|$)' || exit 0
 
 words=$(shell_words "$cmd"); rc=$?
 case "$rc" in
@@ -82,7 +90,7 @@ while IFS= read -r w; do list+=("$w"); done <<<"$words" || block "the command's 
 
 case "${list[0]}" in
     ./mvnw) ;;
-    mvn|mvnw|*/mvn|*/mvnw) refuse "${list[0]} is not the product's ./mvnw" ;;
+    [mM][vV][nN]|[mM][vV][nN][wW]|*/[mM][vV][nN]|*/[mM][vV][nN][wW]) refuse "${list[0]} is not the product's ./mvnw" ;;
     *=*) refuse "an assignment before Maven's name (${list[0]%%=*}) changes what it runs" ;;
     # Maven's name is a path or a text to these (`git add mvnw`, a commit's message), in every form the session allows.
     git|gh|ls|mkdir|jar|plugins/autopilot/scripts/*|./plugins/autopilot/scripts/*) exit 0 ;;
