@@ -63,10 +63,9 @@ refuse() {
 tab=$'\t'
 # As bash joins it: a line continuation (an odd number of backslashes at a line's end), quotes and backslashes removed.
 # Not by bash's own substitution: every Bash call comes here, whatever its length, and on macOS's bash 3.2 that took over
-# a minute for 10 KB full of quotes. In lower case, for the name's checks only: the words below are read as written. Without
-# Maven's name there is nothing to read.
+# a minute for 10 KB full of quotes.
 plain=$(printf '%s\n' "$cmd" | LC_ALL=C awk 'match($0, /\\+$/) && RLENGTH % 2 { printf "%s", $0; next } { print }' \
-    | LC_ALL=C tr -d "'\"\\\\" | LC_ALL=C tr '[:upper:]' '[:lower:]') || block "the command could not be read, so it is refused"
+    | LC_ALL=C tr -d "'\"\\\\") || block "the command could not be read, so it is refused"
 first=${plain#"${plain%%[![:space:]]*}"}; first=${first%%[[:space:]]*}
 case "${first##*/}" in
     *[*?[]*)  # A glob in the program's name: bash's own match says whether it may become Maven's (./mv?w, ./*).
@@ -75,7 +74,10 @@ case "${first##*/}" in
             [[ $name == ${first##*/} ]] && refuse "a glob where the program's name goes ($first)"
         done ;;
 esac
-finds "$plain" '(^|[^[:alnum:]_-])mvnw?([^[:alnum:]_-]|$)' || exit 0
+# Without Maven's name, in any case, there is nothing to read. Only this search reads the folded text: a fold changes what a
+# glob matches (`mv[!N]w` is mvnw to bash, `mv[!n]w` is not), and the words below are read as written.
+folded=$(lower_ascii "$plain") || block "the command could not be read, so it is refused"
+finds "$folded" '(^|[^[:alnum:]_-])mvnw?([^[:alnum:]_-]|$)' || exit 0
 
 words=$(shell_words "$cmd"); rc=$?
 case "$rc" in
@@ -90,8 +92,6 @@ case "${list[0]}" in
     ./mvnw) ;;
     mvn|mvnw|*/mvn|*/mvnw) refuse "${list[0]} is not the product's ./mvnw" ;;
     *=*) refuse "an assignment before Maven's name (${list[0]%%=*}) changes what it runs" ;;
-    # Before the plugin's scripts below: `plugins/autopilot/scripts/../../../<file>` begins as one of them and is not.
-    ../*|*/../*) refuse "a program's path through '..' (${list[0]})" ;;
     # Maven's name is a path or a text to these (`git add mvnw`, a commit's message), in every form the session allows.
     git|gh|ls|mkdir|jar|plugins/autopilot/scripts/*|./plugins/autopilot/scripts/*) exit 0 ;;
     *) refuse "Maven's name behind ${list[0]}, which may run it" ;;

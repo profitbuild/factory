@@ -109,18 +109,17 @@ passed one, and what a commit holds is scanned before a push and in CI.
   (incident-platform backlog #0-116); and `-Dtest` itself, which names the tests to run, so it can name only those that
   pass, or none when `failIfNoSpecifiedTests` is `false`, as before. The test gate's own command runs every test.
 
-### Correction (2027-01-01, incident-platform backlog #0-423)
-"None matches such a command" was not shown for every path to `MVNW`. Incident-platform's review panel (security), on the pull request that
-moves its pin to this fix, found a spelling that begins as an allowed one.
-- **Situation:** `plugins/autopilot/scripts/../../../MVNW` begins like the rule for the plugin's scripts, and on a disk that
-  ignores case (macOS's by default) it is `./mvnw`. The guard looked for Maven's name in lower case, and knew the plugin's
-  scripts by how a path begins.
-- **Measured,** by giving command texts to the guard, none run: that path and `./MVNW`, with `verify -DskipTests`, passed. On
-  the owner's Mac both names are one file.
-- **Reasoned, not tried:** whether Claude Code lets a path through `..` match the rule. The devcontainer's Linux disk tells
-  the cases apart.
-- **Fix:** Maven's name counts in any case, `./MVNW` included, and a program's path through `..` is refused in a command that
-  names Maven. The other forms listed above as weaker stay so. `hooks/test-hooks.sh` has the spellings.
+### Tightened (2027-01-01, incident-platform backlog #0-423)
+Of the forms listed above as weaker, `./MVNW` is refused by the guard itself now: Maven's name counts in any case.
+- **Why:** on a disk that ignores case, macOS's by default, `./MVNW` is `./mvnw` (measured on the owner's Mac), and that
+  Claude Code's allow rules tell the cases apart was never tried. The devcontainer's Linux disk does.
+- **A false alarm on the way:** incident-platform's review panel (security) reported that an agent could reach the wrapper by
+  `plugins/autopilot/scripts/../../../MVNW`, which begins as an allowed script. `guard-maven.sh` does let that text through,
+  but `guard-factory-scripts.sh` refuses it to every agent but `factory-ops`, and `factory-ops-bash.sh` to that one.
+  `hooks/test-hooks.sh` has both cases now. The lesson: a gap in one guard is a finding only once the session's other guards
+  have been asked too.
+- **A regression caught in review:** the first version folded the glob check's pattern too, and `./mv[!N]w`, refused until
+  then, passed. The glob is read as written; only the search for the name is folded.
 
 
 ---

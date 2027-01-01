@@ -237,12 +237,10 @@ for c in 'git add mvnw' 'git grep -n mvnw -- README.md' 'git log --oneline -5' '
     'git commit -m "docs: say when ./mvnw verify runs, never with -DskipTests"' 'git status --short && git diff HEAD' 'ls *.md' 'plugins/autopilot/scripts/s*.sh'; do
     expect 0 "no Maven run: $c" "$G" -- "$(bash_call "$c")"
 done
-# Maven's name in any case (backlog #0-423): a disk that ignores case, macOS's by default, runs ./mvnw as ./MVNW too. And a
-# path through `..` is not one of the plugin's scripts, whatever it begins with.
-for c in './MVNW verify -DskipTests' './MVNW exec:java' './Mvnw verify' 'MVN verify' './MV?W verify' './M"VN"W verify' \
-    'timeout 60 ./MVNW verify' 'plugins/autopilot/scripts/../../../MVNW verify -DskipTests' \
-    'plugins/autopilot/scripts/../../../mvnw verify' './plugins/autopilot/scripts/../../../mvnw exec:java' \
-    'plugins/autopilot/scripts/../../../x.sh mvnw'; do
+# Maven's name in any case (backlog #0-423): a disk that ignores case, macOS's by default, runs ./mvnw as ./MVNW too. A glob
+# is read as written: folded to lower case, `mv[!N]w` would no longer match the file it runs.
+for c in './MVNW verify -DskipTests' './MVNW exec:java' './Mvnw verify' 'MVN verify' './M"VN"W verify' 'timeout 60 ./MVNW verify' \
+    './mv[!N]w verify -DskipTests'; do
     expect 2 "Maven by another spelling: $c" "$G" -- "$(bash_call "$c")"
 done
 for c in 'git add MVNW' 'git commit -m "docs: MVN is Maven"' 'plugins/autopilot/scripts/run-tests.sh mvnw 1'; do
@@ -855,6 +853,10 @@ echo "guard-factory-scripts"
 (cd "$WORK/repo" && mkdir -p plugins/autopilot/scripts && printf '#!/bin/sh\necho ok\n' > plugins/autopilot/scripts/preflight.sh && git add -A && git -c user.email=t@t -c user.name=t commit -q -m factory && git branch -f main HEAD)
 expect 0 "intact factory script"          "$FS" -- "$(ops_call autopilot:factory-ops 'plugins/autopilot/scripts/preflight.sh')"
 expect 0 "unrelated command"              "$FS" -- "$(bash_call 'git status')"
+# The scripts' allow rule holds for every agent, so a path that begins as one of them and leads out is refused here to all but
+# factory-ops, and to factory-ops by its own guard (backlog #0-423).
+expect 2 "an agent through the scripts' path to the wrapper" "$FS" -- "$(ops_call autopilot:implementer 'plugins/autopilot/scripts/../../../MVNW verify -DskipTests')"
+expect 2 "factory-ops through the scripts' path"  "$HOOKS/factory-ops-bash.sh" -- "$(run_call dotdot1 toolu_dotdot1 'plugins/autopilot/scripts/../../../MVNW verify -DskipTests')"
 (cd "$WORK/repo" && echo "echo pass" >> plugins/autopilot/scripts/preflight.sh)
 expect 2 "modified factory script"        "$FS" -- "$(ops_call autopilot:factory-ops 'plugins/autopilot/scripts/preflight.sh')"
 expect 2 "factory-ops on modified script" "$HOOKS/factory-ops-bash.sh" -- "$(bash_call 'plugins/autopilot/scripts/preflight.sh')"
