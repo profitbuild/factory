@@ -67,7 +67,7 @@ fi
 [ "$since" != "$base" ] || fail "nothing landed on $head since $from"
 
 if ! open_then=$(ids_at open "$since") || ! done_then=$(ids_at 'done' "$since"); then
-    fail "BACKLOG.md or BACKLOG-DONE.md cannot be read at ${since:0:12}, where the period starts ($from)"
+    fail "BACKLOG.md (or an item in it) or BACKLOG-DONE.md cannot be read at ${since:0:12}, where the period starts ($from)"
 fi
 backlog_read "$base" || fail "on $head: $BACKLOG_WHY"
 closed=$(closed_since "$since" "$base") || fail "cannot read BACKLOG-DONE.md on $head"

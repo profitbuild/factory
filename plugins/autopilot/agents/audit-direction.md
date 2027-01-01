@@ -53,6 +53,9 @@ the period, and the open ones with no place in the queue. **Do not count again**
 One hard fact is enough: a dependency, a contradiction between two texts, work done twice. An opinion about priorities
 without one is not a proposal; put it under `dropped`. At most **8**, the most costly to leave first. Fewer is better,
 and none is a good answer: say so. Never propose to skip or weaken a review, a check or a guard to go faster.
+Never propose a new value for an item's `**Autopilot:**`, `**Risk:**` or `**Touches:**`: they decide whether the
+autopilot may take the item, and only `/autopilot:ready` sets them. When one is wrong, say what contradicts it and propose
+`/autopilot:ready #0-N`.
 
 Check each proposal against the files before you give it: that the item is open, that the row says what you quote, and
 that the change keeps every `**Depends on:**` before its dependant.

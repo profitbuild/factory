@@ -290,22 +290,21 @@ readied_items() {
 # text that may one day hold a table of its own, and a `| 0-N |` row of an open item there would make it "done" and let
 # a `**Depends on:**` through. The picker's own `git grep` re-check
 # (plugins/autopilot/agents/picker.md) still reads the whole file: it only repeats what next-item.sh decided from this.
-done_json() {
+done_json() { done_rows_json | jq 'map(.id) | unique'; }
+
+# The rows of that table, for a reader (backlog #0-429, direction-facts.sh): [{id, title, delivered}], the last cell being
+# where the item was delivered. A title may hold an escaped pipe, so the last cell is taken from the end. An item with two
+# rows is one item, by its first: counted twice, the facts and autopilot-backlog's line would differ.
+done_rows_json() {
     # awk reads to the end and stops printing, not `exit`: an early exit closes the pipe on the writer (`git show`,
     # `cat` of a 3000-line file), which then dies of SIGPIPE, and under pipefail the caller's `|| done_ids='[]'` would
     # read no item as done (seen in check-queue.sh on the real file, not on the test's small one).
-    LC_ALL=C awk '/^## Details/ { stop = 1 } !stop' | LC_ALL=C grep -oE '^\| *0-[0-9]+ *\|' | grep -oE '0-[0-9]+' \
-        | jq -R . | jq -s 'unique'
-}
-
-# The rows of that table, for a reader (backlog #0-429, direction-facts.sh): [{id, title, delivered}], the last cell being
-# where the item was delivered. A title may hold an escaped pipe, so the last cell is taken from the end.
-done_rows_json() {
     LC_ALL=C awk "$AWK_FIELDS"'
         /^## Details/ { stop = 1 }
         { gsub(/\t/, " ") }
         !stop && /^\| *0-[0-9]+ *\|/ {
-            n = split($0, c, "|"); title = c[3]
+            n = split($0, c, "|"); if (seen[trim(c[2])]++) next
+            title = c[3]
             for (i = 4; i < n - 1; i++) title = title "|" c[i]
             gsub(/\\\|/, "|", title); printf "%s\t%s\t%s\n", trim(c[2]), trim(title), trim(c[n - 1])
         }
@@ -316,17 +315,18 @@ done_rows_json() {
 # its one line, by autopilot-backlog, so both count the same. The older commit is read for its ids alone, never through
 # backlog_read: its configuration may be of a form this plugin no longer reads, or not be there yet.
 # ids_at <open|done> <commit>: the ids of BACKLOG.md's sections, or of BACKLOG-DONE.md's table. Fails when the file is
-# not on that commit: an empty list would make every item of today new, or none closed.
+# not on that commit, or when BACKLOG.md there has no item in the form read here: an empty list would make every item of
+# today new, or none closed. A table of done items with no row yet is a real answer, [].
 ids_at() {
     local file=BACKLOG.md ids
     [ "$1" = open ] || file=BACKLOG-DONE.md
     git cat-file -e "$2:$file" 2>/dev/null || return 1
     if [ "$1" = open ]; then
-        ids=$(git show "$2:$file" | LC_ALL=C sed -nE 's/^### (0-[0-9]+)\..*/\1/p' | jq -R . | jq -s 'unique') || return 1
+        ids=$(git show "$2:$file" | LC_ALL=C sed -nE 's/^### (0-[0-9]+)\..*/\1/p' | jq -R . | jq -cs 'unique') \
+            && [ "$ids" != '[]' ] || return 1
     else
-        ids=$(git show "$2:$file" | done_json)   # its grep answers 1 for a table with no row yet, and [] is printed
+        ids=$(git show "$2:$file" | done_json) || return 1
     fi
-    [ -n "$ids" ] || return 1
     printf '%s\n' "$ids"
 }
 # closed_since <since> <base>: the ids done on <base> and not yet on <since>.

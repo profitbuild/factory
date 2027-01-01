@@ -59,7 +59,8 @@ Target: <the target, in one sentence>
 ## Not checked
 ```
 
-The line `Base:` is what the next period starts from: a script reads it, so keep its form.
+The report's file name and its line `Base:` are what the next period starts from: `direction_last`
+(`plugins/autopilot/scripts/_backlog.sh`) reads both, so keep their form, and change them only together with it.
 
 Show the owner the numbers, the findings and every proposal with your recommendation, in the language they work in. Then
 stop and wait for the decisions, also when there is no proposal.
@@ -70,7 +71,8 @@ stop and wait for the decisions, also when there is no proposal.
 2. Make a branch from the base branch, named as the product's `CLAUDE.md` says for work with no item of its own. Make
    exactly the accepted changes, in `.ai/plan/queue.md` and `BACKLOG.md` alone. A change of code, a rule or a decision record
    is not made here: it becomes a backlog item, with its place in the queue (`plugins/autopilot/rules/planning.md`,
-   "Follow-ups").
+   "Follow-ups"). An item's `**Autopilot:**`, `**Risk:**` and `**Touches:**` are not changed here either, whatever a
+   proposal says: they decide whether the autopilot may take the item, and `/autopilot:ready` checks them first.
 3. Run `plugins/autopilot/scripts/check-queue.sh`; when `valid` is false, show its errors and correct your edit, never the
    owner's decision.
 4. Show the diff, then stop with the next step named: `/autopilot:review <digits>`, then the owner's ship step

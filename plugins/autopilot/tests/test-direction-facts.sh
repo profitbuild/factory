@@ -62,8 +62,8 @@ mkdir -p "$SRC/.ai/plan" "$SRC/.ai/audit"
 backlog 1 2 3 4 > "$SRC/BACKLOG.md"; finished 50 > "$SRC/BACKLOG-DONE.md"; queue 'Ship it.' > "$SRC/.ai/plan/queue.md"
 commit 2026-03-01 first
 first=$(git -C "$SRC" rev-parse HEAD)
-# 1 is closed; 5 and 7 are added; 6 is added and closed inside the period.
-backlog 2 3 4 5 7 > "$SRC/BACKLOG.md"; finished 50 1 6 > "$SRC/BACKLOG-DONE.md"
+# 1 is closed, in two rows; 5 and 7 are added; 6 is added and closed inside the period.
+backlog 2 3 4 5 7 > "$SRC/BACKLOG.md"; finished 50 1 6 1 > "$SRC/BACKLOG-DONE.md"
 commit 2026-03-10 second
 git clone -q "$SRC" "$CLONE" || { echo "::error::cannot clone the product"; exit 1; }
 
@@ -73,7 +73,7 @@ if [ "$code" -eq 0 ]; then ok "exit 0"; else fail "exit $code: $out"; fi
 is "the period: from the last commit before the day, to origin's base branch" \
     ".ok and .since == {commit: \"$first\", from: \"2026-03-05\"} and .base == \"$(git -C "$SRC" rev-parse HEAD)\"" "$out"
 is "the target's text" '.target == "Ship it."' "$out"
-is "the items closed, one added in the period marked, none of Details" \
+is "the items closed, each once, one added in the period marked, none of Details" \
     '[.closed[] | [.id, .addedInPeriod]] == [["0-1", false], ["0-6", true]]' "$out"
 is "where each was delivered, past an escaped pipe in its title" '.closed[0] | .delivered == "PR #1" and .title == "Done | 1"' "$out"
 is "the items added and still open" '[.added[].id] == ["0-5", "0-7"]' "$out"
@@ -81,6 +81,8 @@ is "the numbers" '.counts == {closed: 2, added: 3, addedStillOpen: 2, open: 5, o
 is "an item \"Not queued\" gives a reason, on a wrapped bullet" '.added[0].place == "not queued"' "$out"
 is "an item another section names has no place" '.added[1].place == null' "$out"
 is "the open ones without a place: no row, no reason" '[.openWithoutPlace[].id] == ["0-2", "0-7"]' "$out"
+counted=$(cd "$CLONE" && bash -c '. plugins/autopilot/scripts/_backlog.sh; closed_since "$1" HEAD' _ "$first")
+if [ "$counted" = '["0-1","0-6"]' ]; then ok "autopilot-backlog counts the same items"; else fail "closed_since: $counted"; fi
 places=$(cd "$CLONE" && bash -c '. plugins/autopilot/scripts/_backlog.sh; not_queued_json < .ai/plan/queue.md' | jq -c .)
 if [ "$places" = '["0-4","0-5"]' ]; then ok "an id inside a reason (#0-6) is given none"; else fail "not queued: $places"; fi
 if [ -z "$(git -C "$CLONE" status --porcelain --ignored)" ]; then ok "nothing is written"; else fail "it wrote: $(git -C "$CLONE" status --porcelain --ignored)"; fi
@@ -119,6 +121,17 @@ for bad in "Base: ${second:0:12}" "Base: $(printf '%040d' 7)" "base $second"; do
 done
 rm "$SRC/.ai/audit/2026-03-13-direction.md"; commit 2026-03-14 'the bad report gone'
 
+echo "the report the skill writes is one direction_last reads"
+# The file name and the Base line of the skill's own template, filled in as it says.
+skill=$CLONE/plugins/autopilot/skills/direction/SKILL.md
+name=$(grep -oE '\.ai/audit/<YYYY-MM-DD>-2-direction\.md|<YYYY-MM-DD>-2-direction\.md' "$skill" | head -1)
+line=$(awk '/^```markdown/ { on = 1; next } /^```/ { on = 0 } on && /^Base: /' "$skill")
+if [ -n "$name" ] && [ "$(grep -c . <<<"$line")" -eq 1 ]; then
+    name=${name##*/}; report "${name/<YYYY-MM-DD>/2026-03-14}" "${line/<*>/$second}"; commit 2026-03-14 'a report of the template'
+    is "the template's name and Base line" \
+        ".since == {commit: \"$second\", from: \".ai/audit/2026-03-14-2-direction.md\"}" "$(facts)"
+else fail "no file name or not one Base line in the template: '$name', '$line'"; fi
+
 echo "a file that cannot be read is no empty list"
 queue '' > "$SRC/.ai/plan/queue.md"; commit 2026-03-15 'no target'
 refused "no section Target" "no target" 2026-03-05
@@ -134,7 +147,11 @@ backlog 1 2 3 4 5 7 > "$SRC/BACKLOG.md"; commit 2026-03-20 'every row open'
 refused "no BACKLOG-DONE.md on the base" "cannot read BACKLOG-DONE.md" 2026-03-05
 finished 50 > "$SRC/BACKLOG-DONE.md"; commit 2026-03-21 'the done file back'
 refused "no BACKLOG-DONE.md where the period starts" "where the period starts" 2026-03-21
-(cd "$SRC" && git rm -q .ai/plan/queue.md); commit 2026-03-22 'no queue'
+cp "$SRC/BACKLOG.md" "$WORK/backlog.md"
+printf '# Backlog\n\n## 0-1. A heading of another form\n' > "$SRC/BACKLOG.md"; commit 2026-03-22 'no item in the form read'
+cp "$WORK/backlog.md" "$SRC/BACKLOG.md"; commit 2026-03-23 'the items back'
+refused "no item in BACKLOG.md where the period starts" "where the period starts" 2026-03-23
+(cd "$SRC" && git rm -q .ai/plan/queue.md); commit 2026-03-24 'no queue'
 refused "no queue" "no .ai/plan/queue.md" 2026-03-05
 
 if [ "$failures" -gt 0 ]; then echo "$failures direction-facts test(s) failed"; exit 1; fi
