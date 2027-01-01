@@ -132,63 +132,16 @@ done
 # start or times out refuses the call instead of letting it through. Claude Code honours the field from 2.1.295;
 # 2.1.294 ignores it without a word (spike of 2026-10-25), and the devcontainer installs whatever version is
 # current when its image is built. The version is the running binary's (CLAUDE_CODE_EXECPATH, which Claude Code
-# sets for its commands), or the one on PATH when that is unset; one that cannot say its version refuses. A field
-# has at most six digits: a longer one is not a version, and would reach `[ -gt ]` past what bash compares (review
-# round 1).
+# sets for its commands), or, in the devcontainer, the one on PATH when that is unset; one that cannot say its version
+# refuses. A field has at most six digits: a longer one is not a version, and would reach `[ -gt ]` past what bash
+# compares (review round 1).
 # Amended (backlog #0-249, ADR-0065): the devcontainer installs exactly the version .devcontainer/claude-code.pin names,
 # and the running binary must be that one, not merely 2.1.295 or newer: a container built from an older commit runs
 # another version, which ADR-0064's measurements (the hooks, the agents' tools) were not made on. 2.1.295 stays the
 # floor of the pin itself. The pin is read from this checkout (main, as the preflight requires), never sourced.
-MIN_CLAUDE_CODE=2.1.295
-PIN_FILE=.devcontainer/claude-code.pin
-# version_at_least <x.y.z> <x.y.z> — the first is the second or newer, field by field as numbers.
-version_at_least() {
-    local IFS=.
-    # shellcheck disable=SC2206
-    local a=($1) b=($2) i
-    for i in 0 1 2; do
-        [ "${a[i]}" -gt "${b[i]}" ] && return 0
-        [ "${a[i]}" -lt "${b[i]}" ] && return 1
-    done
-    return 0
-}
-# claude_version <binary> — the first line its --version prints, or nothing when it has not answered within
-# FACTORY_CLAUDE_VERSION_WAIT tenths of a second (default 100): a binary that hangs must refuse, not hang the
-# preflight (review round 2). Bash only, as macOS has no timeout(1).
-claude_version() {
-    local out pid i
-    out=$(mktemp) || return 1
-    "$1" --version >"$out" 2>/dev/null &
-    pid=$!
-    for ((i = 0; i < ${FACTORY_CLAUDE_VERSION_WAIT:-100}; i++)); do
-        kill -0 "$pid" 2>/dev/null || break
-        sleep 0.1
-    done
-    if kill -0 "$pid" 2>/dev/null; then
-        kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null; rm -f "$out"; return 1
-    fi
-    wait "$pid" 2>/dev/null
-    head -1 "$out"; rm -f "$out"
-}
-pinned=""
-if [ "$(grep -c '^CLAUDE_CODE_VERSION=' "$PIN_FILE" 2>/dev/null)" = 1 ]; then
-    pinned=$(sed -n 's/^CLAUDE_CODE_VERSION=//p' "$PIN_FILE")
-fi
-if ! [[ "$pinned" =~ ^[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}$ ]]; then
-    add "cannot read the pinned Claude Code version: $PIN_FILE must have one CLAUDE_CODE_VERSION=x.y.z line (backlog #0-249)"
-    pinned=""
-elif ! version_at_least "$pinned" "$MIN_CLAUDE_CODE"; then
-    add "the pinned Claude Code $pinned ($PIN_FILE) is older than $MIN_CLAUDE_CODE: it ignores the hooks' onFailure, so a hook that cannot start would let the call through (backlog #0-162)"
-fi
-claude_bin=${CLAUDE_CODE_EXECPATH:-$(command -v claude 2>/dev/null)}
-claude_out=$([ -n "$claude_bin" ] && claude_version "$claude_bin")
-if [[ "$claude_out" =~ ^([0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6})([^0-9.]|$) ]]; then
-    if [ -n "$pinned" ] && [ "${BASH_REMATCH[1]}" != "$pinned" ]; then
-        add "Claude Code ${BASH_REMATCH[1]} is running, not the pinned $pinned ($PIN_FILE): rebuild the devcontainer from main (backlog #0-249)"
-    fi
-else
-    add "cannot read the version of Claude Code (${claude_bin:-no claude on PATH}): it must be the pinned ${pinned:-version} (backlog #0-249)"
-fi
+# The pinned version and the running one, compared by _common.sh's claude_code_on_pin (backlog #0-365: plugin-live.sh,
+# the entry of the owner's sessions, holds them to the same pin).
+while IFS= read -r r; do [ -n "$r" ] && add "$r"; done <<<"$(claude_code_on_pin "rebuild the devcontainer from main")"
 
 [ -z "$(git status --porcelain)" ] || add "working tree is not clean"
 # The product's base branch, from its configuration as checked out (backlog #0-344); the run's own reading of it, and

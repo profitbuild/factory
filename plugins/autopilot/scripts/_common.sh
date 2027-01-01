@@ -127,6 +127,94 @@ claude_md_outside_blocks_differ() {
         || [ "$(git show "$a:CLAUDE.md" 2>/dev/null | _cm_markers)" != "$(git show "$b:CLAUDE.md" 2>/dev/null | _cm_markers)" ]
 }
 
+# The pinned Claude Code (backlog #0-249, ADR-0065), read from .devcontainer/claude-code.pin, never sourced.
+# 2.1.295 is the floor of the pin itself (the hooks' onFailure, backlog #0-162).
+MIN_CLAUDE_CODE=2.1.295
+PIN_FILE=.devcontainer/claude-code.pin
+# version_at_least <x.y.z> <x.y.z> — the first is the second or newer, field by field as numbers.
+version_at_least() {
+    local IFS=.
+    # shellcheck disable=SC2206
+    local a=($1) b=($2) i
+    for i in 0 1 2; do
+        [ "${a[i]}" -gt "${b[i]}" ] && return 0
+        [ "${a[i]}" -lt "${b[i]}" ] && return 1
+    done
+    return 0
+}
+# claude_version <binary> — the first line its --version prints, or nothing when it has not answered within
+# FACTORY_CLAUDE_VERSION_WAIT tenths of a second (default 100): a binary that hangs must refuse, not hang the
+# caller (review round 2 of #0-249). Bash only, as macOS has no timeout(1).
+claude_version() {
+    local out pid i
+    out=$(mktemp) || return 1
+    "$1" --version >"$out" 2>/dev/null &
+    pid=$!
+    for ((i = 0; i < ${FACTORY_CLAUDE_VERSION_WAIT:-100}; i++)); do
+        kill -0 "$pid" 2>/dev/null || break
+        sleep 0.1
+    done
+    if kill -0 "$pid" 2>/dev/null; then
+        kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null; rm -f "$out"; return 1
+    fi
+    wait "$pid" 2>/dev/null
+    head -1 "$out"; rm -f "$out"
+}
+# claude_code_on_pin <what to do on another version> [<ref>] — one reason per line, nothing when this session's Claude
+# Code binary (CLAUDE_CODE_EXECPATH, else in the devcontainer claude on PATH) is the version the pin names and the pin is readable and no
+# lower than MIN_CLAUDE_CODE. The preflight's check since #0-249, and plugin-live.sh's since backlog #0-365: what
+# plugin-live.sh gates in the owner's sessions runs the plugin's hooks too, and a Claude Code that updated itself on the
+# host changes what they receive before the autopilot's measurements (the hooks, the agents' tools) cover it.
+# Known limit: the version is that of the file on disk, not of the running process. The devcontainer's binary is root's
+# and does not change under a session; on a host an install or an update can replace it under one, which then reads as
+# the new version until it is restarted (so plugin-live.sh's reason asks for a new session).
+# With <ref> the pin file is that commit's, so an edit of the pin under review does not choose the version it is reviewed
+# on. A ref that has no such file (the change that adds a product's first pin) leaves the checkout's; one that does not
+# resolve refuses, as it says nothing of the base. Only the pin is the base's: these scripts are the checkout's, as for
+# the hooks' check, so a change that edits them can still switch the check off (backlog #0-434). And in a clone without
+# origin's branch the base is the local main, a pin committed there included.
+# Without CLAUDE_CODE_EXECPATH, the claude on PATH counts only in the devcontainer, which holds one binary: on a host it
+# is often another version than the one running, so there the check refuses.
+claude_code_on_pin() {
+    local fix=$1 ref=${2:-} pinned="" where=$PIN_FILE text bin out
+    if [ -n "$ref" ] && ! git rev-parse --verify --quiet "$ref^{commit}" >/dev/null 2>&1; then
+        # A run's lock names a commit this clone does not hold: the lock is what to look at, not origin/HEAD (the
+        # challenge of factory#79).
+        if [ "$ref" = "$(lock_field 2)" ]; then
+            echo "cannot read the pinned Claude Code version: the base $ref, the commit a run's lock names, is not in this clone: run git fetch origin, or /autopilot:factory-unlock if that run stopped (backlog #0-365)"
+            return
+        fi
+        echo "cannot read the pinned Claude Code version: the base $ref does not resolve to a commit, so which version it pins is unknown: run git fetch origin, and git remote set-head origin <the base branch> where origin/HEAD is missing (backlog #0-365)"
+        return
+    fi
+    if [ -n "$ref" ] && git cat-file -e "$ref:$PIN_FILE" 2>/dev/null; then
+        text=$(git show "$ref:$PIN_FILE" 2>/dev/null); where="$PIN_FILE at $ref"
+    else
+        text=$(cat "$PIN_FILE" 2>/dev/null)
+    fi
+    if [ "$(grep -c '^CLAUDE_CODE_VERSION=' <<<"$text")" = 1 ]; then
+        # Without a trailing ` # comment`, which the pin's header allows: the way install-claude-code.sh's pin_value
+        # reads it (the challenge of factory#79), so a pin the image builds from is one this check reads.
+        pinned=$(sed -n 's/^CLAUDE_CODE_VERSION=//p' <<<"$text" | sed -E 's/[[:space:]]+#.*$//')
+    fi
+    if ! [[ "$pinned" =~ ^[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}$ ]]; then
+        echo "cannot read the pinned Claude Code version: $where must have one CLAUDE_CODE_VERSION=x.y.z line (backlog #0-249)"
+        pinned=""
+    elif ! version_at_least "$pinned" "$MIN_CLAUDE_CODE"; then
+        echo "the pinned Claude Code $pinned ($where) is older than $MIN_CLAUDE_CODE: it ignores the hooks' onFailure, so a hook that cannot start would let the call through (backlog #0-162)"
+    fi
+    bin=${CLAUDE_CODE_EXECPATH:-}
+    if [ -z "$bin" ] && [ "${FACTORY_DEVCONTAINER:-}" = 1 ]; then bin=$(command -v claude 2>/dev/null); fi
+    out=$([ -n "$bin" ] && claude_version "$bin")
+    if [[ "$out" =~ ^([0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6})(\ |$) ]]; then
+        if [ -n "$pinned" ] && [ "${BASH_REMATCH[1]}" != "$pinned" ]; then
+            echo "Claude Code ${BASH_REMATCH[1]} is running, not the pinned $pinned ($where): $fix (backlog #0-249, #0-365)"
+        fi
+    else
+        echo "cannot read the version of Claude Code (${bin:-no binary named by CLAUDE_CODE_EXECPATH, or on PATH in the devcontainer}): it must be the pinned ${pinned:-version}: $fix (backlog #0-249, #0-365)"
+    fi
+}
+
 # is_int <value> — true for a non-negative integer
 is_int() { case "$1" in ''|*[!0-9]*) return 1 ;; *) return 0 ;; esac; }
 

@@ -4,7 +4,8 @@
 # round 1). The plugin's hooks may load only from the session after the one that installs the plugin (spike 4a.2.0, in `claude -p`; an interactive devcontainer session had them from the first, the live test of 4a.2a), and not
 # at all where its marketplace was declined; a session without them runs every agent unguarded, and nothing said so.
 # plugins/autopilot/scripts/plugin-live.sh, run first by /autopilot:review and by the workflows that start agents without the
-# autopilot's preflight (/autopilot:audit, /autopilot:docs-audit, /autopilot:seed-bugs), answers live only when this hook saw its call: it records the
+# autopilot's preflight (/autopilot:audit, /autopilot:docs-audit, /autopilot:seed-bugs), answers live only when this hook saw its call
+# (and the session's Claude Code is the pinned version, which that script checks itself, backlog #0-365): it records the
 # time and the session in plugin-hooks-live, in the run's state directory (_lib.sh's record_hooks_live, backlog #0-236,
 # #0-353). Every other command goes through untouched. Fails closed, like every hook here.
 # ============================================================
