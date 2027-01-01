@@ -72,7 +72,8 @@ pushed its later commits: this rests on only the owner and the app having write 
 another writer ends the mode until it is decided again. Then it
 clones `profitbuild/factory` into a new temporary directory outside this repository (the system removes it),
 writes the patch of its change (`git diff --binary` from the merge base to the head) to `.ai/runs/manual/challenge.patch` and prints `{"repo", "base", "head",
-"patch", "hash"}`; on a refusal it prints `{"error"}`: say it and stop. Its answer replaces the check of who wrote the
+"patch", "hash"}`; on a refusal it prints `{"error"}`: say it and stop. Anything else (no answer, one that does
+not parse, a key missing or empty, a `head` other than the reviewed one): say so and stop. Its answer replaces the check of who wrote the
 change and Step 1: `{repo}` is its `repo`, `{base}` its `base` (the merge base, a commit of that clone), `{patch}` and `{hash}` its own.
 Step 2 and Step 3 are as below. In Step 4 the report is about this patch when both hold: `git hash-object
 .ai/runs/manual/challenge.patch` still gives `{hash}` (the subagent ran the change's own code), and the pull request's
