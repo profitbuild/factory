@@ -39,7 +39,8 @@
 # redirection to a file and git's `--output` are refused (redirect_unsafe); the text patterns below stay as the
 # second line.
 # A label an agent may not set on a PR (`human:*`, the owner's; anything off the shipper's list) is refused on
-# `gh pr|issue create|new|edit` in the forms gh accepts (gh_label_unsafe, backlog #0-126).
+# `gh pr|issue create|new|edit` in the forms gh accepts (gh_label_unsafe, backlog #0-126), and the title and body it would
+# publish through the secret scan (backlog #0-436).
 # Fails closed without jq or python3, when the git grep or gh label check itself fails (backlog #0-130), and when a
 # pattern check cannot match (finds in _lib.sh: bash's own regex, no grep, backlog #0-132).
 # ============================================================

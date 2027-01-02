@@ -92,8 +92,12 @@ cases and each check on the made-up product, in the same CI.
     - `.github/repository-settings/repository.json`: `admins` (the owner, whose labels and approvals count) and
       `writers` (the accounts with write access, the app's bot not among them); `scripts/owner-login.sh` reads the first;
     - the secret scan the configuration's `secretScan.command` names, and what it calls (in the source repository
-      `.github/scripts/secret-scan-local.sh` and `secret-scan.sh`, with the scanner's version in the CI workflow), run by
-      the push guard; and `.githooks/pre-commit` and `pre-push`, which the devcontainer's git hooks run;
+      `.github/scripts/secret-scan-local.sh` and `secret-scan.sh`, with the scanner's version in the CI workflow). It
+      answers two calls: `<from> <to>`, the commits of a range and their messages, run by the test gate and the push
+      guard; and `--text`, a text on stdin, run on a pull request's title and body before gh publishes them, by the shell
+      guard (an issue's too) and `/autopilot:ship` (incident-platform backlog #0-436: a command without it refuses every
+      pull request). Exit 0: nothing found; 1: a finding, its `::error` lines without the value; any other: it could not
+      scan. And `.githooks/pre-commit` and `pre-push`, which the devcontainer's git hooks run;
     - the labels of the configuration's `labels`, which the shipper sets: create them in the repository;
     - a GitHub App of the autopilot's own (incident-platform backlog #0-330), installed on the repository alone, with
       Contents and Pull requests write and Issues, Actions and Metadata read: without Issues read GitHub shows it no

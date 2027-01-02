@@ -153,4 +153,7 @@ no architect ran, which is not a plan that predicted nothing; and with a `touche
 
 Then the attribution footer your session's instructions ask for, if any.
 
-Never paste logs, stack traces with data, secrets or a customer's content into the description.
+Never paste logs, stack traces with data, secrets or a customer's content into the description. A hook scans the title
+and the description for a secret before they are published (backlog #0-436). A string it finds is replaced with
+`[redacted: <rule>]` everywhere it stands, and `## Review` says so: the one change allowed in a verdict copied "exactly
+as returned".

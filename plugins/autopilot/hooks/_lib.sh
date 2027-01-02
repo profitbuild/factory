@@ -468,8 +468,8 @@ commit_unsafe() {
 # gh_label_unsafe <command> — prints why a `gh pr|issue create|new|edit` command is refused, or nothing when it
 # may run. The audits count a `human:*` label on a PR as the owner's word (plugins/autopilot/rules/audit.md), so an autopilot
 # session may add or remove only the shipper's own labels (backlog #0-126). An allow-list of label values, not a
-# refusal of `human:`: the same reasoning as git_grep_unsafe — gh accepts --label, --label=, -l, -l attached, -l in a
-# short-flag cluster and comma lists, and bash joins quoted pieces (`"hu"man:x`). The command is split as bash
+# refusal of `human:`: the same reasoning as git_grep_unsafe — gh accepts --label, --label=, -l and comma lists (-l
+# attached or in a short-flag cluster is refused as any joined short option is, below), and bash joins quoted pieces (`"hu"man:x`). The command is split as bash
 # splits it (shell_words), which refuses any expansion: a label or a label flag from a variable cannot be checked.
 # `gh issue edit` sets labels on a PR too (a PR is an issue to GitHub) and is checked the same way.
 # The labels are the product's (backlog #0-372 AC4): the names `.factory/autopilot.json` gives the roles the shipper
@@ -481,6 +481,13 @@ commit_unsafe() {
 # the audit's data (it lists PRs by that label); removing a human:* label would erase the owner's word (review round 2).
 # Checked here too, since it is the same command and the same reading of gh's flags (backlog #0-211): --body-file names a
 # file under .ai/runs/, and --template, which would put any file into the text, is refused.
+# And the text it publishes is scanned for a secret (backlog #0-436): the title and the body are public once gh runs, a
+# model wrote them, and no scan of the commits reads them. Every --title, --body and --body-file goes to secret_scan in
+# one text, after every other rule of this function has passed; a command that publishes no text is not scanned. The scan
+# is for a secret let out by mistake: it does not see one written in another encoding's bytes (a UTF-16 file). So that no
+# text goes out unscanned, the options are a closed list: one it does not know is refused (`--fill` takes the text from
+# the commits, `--editor` and `--web` from elsewhere, `--attach` uploads a file), and a short option is a word of its
+# own (`-tx` and `-dF x` hid a value).
 # gh_labels_load — sets GH_LABELS_ALLOWED and GH_LABELS_REMOVABLE from the base's configuration; returns 2 on any
 # failure (no base, a configuration that does not validate, a role without a name), so the guard refuses, with the
 # reason in GH_LABELS_WHY (not on stdout: a $(...) would lose the lists it sets).
@@ -493,7 +500,7 @@ gh_labels_load() {
         || { GH_LABELS_WHY="the blocked role has no name in the base's configuration"; return 2; }
 }
 gh_label_unsafe() {
-    local cmd=$1 plain head words w first second third value="" skip=0 body=0 rest why rc nl=$'\n'
+    local cmd=$1 plain head words w first second third value="" skip=0 body=0 text="" titles="" bodies="" files="" scan=0 tmp why rc nl=$'\n'
     plain=$(printf '%s' "$cmd" | tr -d "'\"\\\\\n") || return 2
     matches "$plain" '(^|[^[:alnum:]_-])(create|new|edit)([^[:alnum:]_-]|$)' || { [ $? -eq 1 ] && return 0; return 2; }
     matches "$plain" '(^|[^[:alnum:]_-])(pr|issue)([^[:alnum:]_-]|$)' || { [ $? -eq 1 ] && return 0; return 2; }
@@ -541,8 +548,8 @@ gh_label_unsafe() {
     body_ok() {   # body_ok <path>
         local rel
         rel=$(repo_rel "$1") || rel=""
-        case "$rel" in .ai/runs/?*) [ -L "$1" ] || return 0 ;; esac
-        echo "the body's file $1 is not a file under .ai/runs/: write the body there and pass that path (backlog #0-211)"; return 1
+        case "$rel" in .ai/runs/?*) [ -L "$1" ] || { [ -f "$1" ] && [ -r "$1" ] && return 0; } ;; esac
+        echo "the body's file $1 is not a file under .ai/runs/ that can be read: write the body there and pass that path (backlog #0-211)"; return 1
     }
     label_ok() {   # label_ok <allowed list, one per line> <comma-separated values>
         local IFS=, x
@@ -558,7 +565,11 @@ gh_label_unsafe() {
         # An unquoted glob: bash expands it into file names, which an agent can create (`./--remove-label`,
         # `./human:x`), so what runs is not what is read here — refused, as git_grep_unsafe does (review round 3, sec-3a9c).
         case "$w" in "$(printf '\t')"*) echo "an unquoted glob (${w#?}) in gh $second $third: quote it"; return 0 ;; esac
-        if [ "$body" = 1 ]; then body_ok "$w" || return 0; body=0; continue; fi
+        if [ "$body" = 1 ]; then body_ok "$w" || return 0; files="$files$w$nl"; scan=1; body=0; continue; fi
+        case "$text" in
+            title) titles="$titles$w$nl"; scan=1; text=""; continue ;;
+            body) bodies="$bodies$w$nl"; scan=1; text=""; continue ;;
+        esac
         if [ -n "$value" ]; then label_ok "$value" "$w" || return 0; value=""; continue; fi
         if [ "$skip" = 1 ]; then skip=0; continue; fi
         case "$w" in
@@ -569,24 +580,62 @@ gh_label_unsafe() {
             # A recover file carries the PR's metadata, labels included, where no word here shows them.
             --recover|--recover=*) echo "gh pr create --recover reads labels from a file: not allowed"; return 0 ;;
             --body-file|-F) body=1 ;;
-            --body-file=*) body_ok "${w#*=}" || return 0 ;;
+            --body-file=*) body_ok "${w#*=}" || return 0; files="$files${w#*=}$nl"; scan=1 ;;
+            --title|-t) text=title ;;
+            --body|-b) text=body ;;
+            --title=*) titles="$titles${w#*=}$nl"; scan=1 ;;
+            --body=*) bodies="$bodies${w#*=}$nl"; scan=1 ;;
             --template|--template=*|-T*) echo "gh $second $third --template puts a file into the text: write the body to a file under .ai/runs/ and use --body-file (backlog #0-211)"; return 0 ;;
-            # A flag that takes a value: its value is text (a title may start with a dash), not a flag.
-            --title|-t|--body|-b|--base|-B|--head|-H|--assignee|-a|--add-assignee|--remove-assignee|--reviewer|-r|--add-reviewer|--remove-reviewer|--milestone|-m|--project|-p|--add-project|--remove-project|--repo|-R)
+            # A flag that takes a value, which may start with a dash: a value, not a flag.
+            --base|-B|--head|-H|--assignee|-a|--add-assignee|--remove-assignee|--reviewer|-r|--add-reviewer|--remove-reviewer|--milestone|-m|--project|-p|--add-project|--remove-project|--repo|-R)
                 skip=1 ;;
-            --*) ;;
-            *)
-                # A short-flag cluster with F or T, the flags that read a file (`-dF x`, `-F.env`): written apart only.
-                if [[ "$w" =~ ^-[A-Za-z]*[FT] ]]; then echo "$w: write --body-file <file> as words of its own (backlog #0-211)"; return 0; fi
-                # A short-flag cluster with l (`-dl x`, `-lx`): what follows l is its value, else the next word is.
-                if [[ "$w" =~ ^-[A-Za-z]*l(.*)$ ]]; then
-                    rest=${BASH_REMATCH[1]}
-                    if [ -n "$rest" ]; then label_ok "$GH_LABELS_ALLOWED" "$rest" || return 0; else value=$GH_LABELS_ALLOWED; fi
-                fi ;;
+            --base=*|--head=*|--assignee=*|--add-assignee=*|--remove-assignee=*|--reviewer=*|--add-reviewer=*|--remove-reviewer=*|--milestone=*|--project=*|--add-project=*|--remove-project=*|--repo=*) ;;
+            --draft|-d|--dry-run|--no-maintainer-edit|--remove-milestone) ;;
+            -?*) echo "gh $second $third: ${w%%=*} is no option an agent may use here: give the text with --title and --body-file, so that it is scanned before it is public, and write each short option as a word of its own (backlog #0-436)"; return 0 ;;
+            *) ;;   # the pull request's number or address
         esac
         :   # a pass ends in status 0, whatever the branch above, so the status below is only the here-string's
     done <<<"$words" || return 2   # a here-string bash could not write
+    [ "$scan" = 1 ] || return 0
+    # The title first, whatever the options' order, as the refusal counts its lines. A file, not a pipe: a scanner that
+    # stops before it has read everything would end the writer with SIGPIPE. The body's file is copied as it is, since a
+    # bash variable would drop its NUL bytes.
+    tmp=$(mktemp) || return 2
+    { printf '%s' "$titles$bodies" && while IFS= read -r w; do
+        [ -z "$w" ] || { cat "$w" && echo; } || { scan=0; break; }
+    done <<<"$files"; } >"$tmp" && [ "$scan" = 1 ] || { rm -f "$tmp"; return 2; }
+    secret_scan --text <"$tmp"; rc=$?
+    rm -f "$tmp"
+    case "$rc" in
+        0) ;;
+        1) echo "the secret scan found a secret, or what looks like one, in the title and body this command would publish (its lines count the title first): nothing is published; an allow marker does not count there (backlog #0-436): $SCAN_WHY" ;;
+        *) echo "the secret scan could not read the title and body (exit $rc), so nothing is published (backlog #0-436): $SCAN_WHY" ;;
+    esac
     return 0
+}
+
+# secret_scan <its arguments> — runs the configuration's secretScan.command (`<from> <to>`, or `--text` with the text on
+# stdin) from the repository's root and returns its exit status: 0 nothing found, 1 a finding, any other: it could not
+# scan, which a caller refuses too. SCAN_WHY is then the scan's ::error lines (the rule and the place, never the value),
+# at most five and how many more there are. Without one it is the scan's first line, but never for a finding: that line
+# could hold the value. The caller has read the base's configuration (base_config). The one way the guards
+# run the scan: of a push (guard-git-push.sh, backlog #0-156) and of a pull request's text (gh_label_unsafe, #0-436).
+secret_scan() {
+    local cmd root out rc line errors="" n=0 first=""
+    SCAN_WHY=""
+    cmd=$(config_get '.secretScan.command // empty') && [ -n "$cmd" ] \
+        || { SCAN_WHY="no secretScan.command in .factory/autopilot.json on the base"; return 2; }
+    root=$(git rev-parse --show-toplevel 2>/dev/null) || { SCAN_WHY="cannot find the repository"; return 2; }
+    out=$(cd "$root" && bash "$cmd" "$@" 2>&1); rc=$?
+    [ "$rc" -ne 0 ] || return 0
+    while IFS= read -r line; do
+        [ -n "$first" ] || first=$line
+        case "$line" in '::error'*) [ "$n" -lt 5 ] && errors="$errors${errors:+ }$line"; n=$((n+1)) ;; esac
+    done <<<"$out"
+    [ "$n" -le 5 ] || errors="$errors (and $((n-5)) more)"
+    if [ "$rc" -eq 1 ]; then SCAN_WHY=${errors:-the scan gave no ::error line of its own}
+    else SCAN_WHY=${errors:-${first:0:300}}; fi
+    return "$rc"
 }
 
 # seed_record — the /autopilot:seed-bugs run on the checked-out branch (backlog #0-172): `<base> <head>` from the SEED record

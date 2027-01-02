@@ -60,14 +60,22 @@ expect() {
     # (base_config, backlog #0-346 step 4a.2b).
     mkdir -p .factory && fixture_config > .factory/autopilot.json
     # The stub secret scan at the configuration's secretScan.command (backlog #0-156): SCAN_MODE says what it answers,
-    # SCAN_ARGS (if set) gets the range guard-git-push.sh gave it.
+    # SCAN_ARGS (if set) gets the range guard-git-push.sh gave it. With --text (backlog #0-436) it reads stdin, keeps it
+    # in SCAN_TEXT (if set), and finds a made-up token in it, naming the rule and the line as the real one does.
     mkdir -p .github/scripts
     cat > .github/scripts/secret-scan-local.sh <<'STUB'
 #!/usr/bin/env bash
-[ -n "${SCAN_ARGS:-}" ] && echo "$1 $2" > "$SCAN_ARGS"
+[ -n "${SCAN_ARGS:-}" ] && echo "$1 ${2:-}" > "$SCAN_ARGS"
+if [ "$1" = --text ]; then
+    text=$(cat; echo .)
+    [ -n "${SCAN_TEXT:-}" ] && printf '%s' "${text%.}" > "$SCAN_TEXT"
+    case "$text" in *made-up-token*) echo "::error::github-pat in the text, line 1: a secret, or what looks like one"; exit 1 ;; esac
+fi
 case "${SCAN_MODE:-clean}" in
     clean) exit 0 ;;
     found) echo "::error file=a.txt,line=3::generic-api-key in commit 0123456789ab"; exit 1 ;;
+    many) for i in 1 2 3 4 5 6 7; do echo "::error::github-pat in the text, line $i: a secret"; done; exit 1 ;;
+    raw) echo "Finding: a-raw-value"; exit 1 ;;
     broken) echo "::error::no betterleaks to scan with"; exit 2 ;;
 esac
 exit 3
@@ -409,6 +417,8 @@ expect 2 "write the plugin's marketplace" "$P" -- "$(bash_call 'cp x plugins/.cl
 expect 0 "a POM's <plugins> is not the plugin" "$P" -- "$(bash_call "sed -i 's/<plugins>/<plugins><!-- x -->/' svc/pom.xml")"
 # Labels (backlog #0-126): the audits count a `human:*` label as the owner's word, so an autopilot session may
 # add or remove only the shipper's own labels, on both commands that set them, in every form gh accepts.
+# The body's file must exist: the text it holds is scanned (backlog #0-436).
+(cd "$WORK/repo" && mkdir -p .ai/runs/0-25 && echo body > .ai/runs/0-25/b) || { echo "::error::cannot make the body's file"; exit 1; }
 expect 0 "shipper creates a labelled PR"        "$P" -- "$(bash_call 'gh pr create --draft --base main --head fix/0-1-x --label autopilot --label blocked --body-file .ai/runs/0-25/b')"
 expect 0 "shipper relabels a PR"                "$P" -- "$(bash_call 'gh pr edit 12 --body-file .ai/runs/0-25/b --remove-label blocked --add-label autopilot,shadow,risk-high')"
 expect 0 "shipper labels a PR needs-decision"   "$P" -- "$(bash_call 'gh pr create --base main --head fix/0-1-x --label autopilot --label shadow --label risk-high --label needs-decision --body-file .ai/runs/0-25/b')"   # backlog #0-227
@@ -640,6 +650,10 @@ lock_sha=$(awk '{print $2}' "$WORK/repo/.git/autopilot/LOCK")
 why=$(cd "$WORK/repo" && bash_call 'git push -u origin fix/0-25-maintain-x' | SCAN_MODE=found SCAN_ARGS="$WORK/scan-args" "$GP" 2>&1 >/dev/null)
 case "$why" in *"${lock_sha:0:12}..fix/0-25-maintain-x"*"generic-api-key in commit 0123456789ab"*) echo "  ok: the refusal names the range and the scan's finding" ;;
     *) echo "::error::the push guard's refusal does not name the range and the finding: $why"; failures=$((failures+1)) ;; esac
+why=$(cd "$WORK/repo" && bash_call 'git push -u origin fix/0-25-maintain-x' | SCAN_MODE=raw "$GP" 2>&1 >/dev/null)
+case "$why" in *a-raw-value*) echo "::error::the push guard prints a raw line of a scan that found something: $why"; failures=$((failures+1)) ;;
+    *"no ::error line of its own"*) echo "  ok: a finding without an ::error line: said so, its raw line not printed" ;;
+    *) echo "::error::the push guard does not say that the scan named nothing: $why"; failures=$((failures+1)) ;; esac
 if [ "$(cat "$WORK/scan-args" 2>/dev/null)" = "$lock_sha refs/heads/fix/0-25-maintain-x" ]; then echo "  ok: the scan reads <the lock's base commit>..refs/heads/<branch>"
 else echo "::error::the scan read '$(cat "$WORK/scan-args" 2>/dev/null)'"; failures=$((failures+1)); fi
 # Review round 1 of #0-156 (sec-5c1e): a local branch named origin/main at HEAD would have made origin/main..<branch>
@@ -1363,7 +1377,48 @@ got=$(bash -c '. "$1"; shell_words_once "a b"; WORDS="kept"; shell_words "a b"; 
 if [ "$got" = $'kept\nc' ]; then echo "  ok: the words are read once, for that command alone"
 else echo "::error::shell_words_once: got $got"; failures=$((failures+1)); fi
 lib_fails "secret_unsafe: tr fails"           secret_unsafe 'git status' "PATH=$STUBS/tr:\$PATH"
-(cd "$WORK/repo" && git tag -d word-blob >/dev/null && git reset -q --hard HEAD~1 && rm -rf docker lib .env .ai/runs/0-25/b .ai/runs/0-25/link "$WORK/run")
+
+echo "a pull request's title and body are scanned before they are public (backlog #0-436)"
+(cd "$WORK/repo" && echo "see made-up-token" > .ai/runs/0-25/found && printf 'no end of line' > .ai/runs/0-25/open) \
+    || { echo "::error::cannot make the bodies' files"; failures=$((failures+1)); }
+B='--body-file .ai/runs/0-25/b'
+for form in 'gh pr create' 'gh pr new' 'gh pr edit 12'; do
+    for args in "--title 'a made-up-token' $B" "--title='a made-up-token' $B" "-t 'a made-up-token' $B" '--title t --body "a made-up-token"' \
+                '--title t --body="a made-up-token"' '--title t -b "a made-up-token"' '--title t --body-file .ai/runs/0-25/found' \
+                '--title t --body-file=.ai/runs/0-25/found' '--title t -F .ai/runs/0-25/found' "--title 'a made-up-token' --title t $B"; do
+        expect 2 "$form, a token: $args"                   "$P" -- "$(bash_call "$form $args")"
+        expect 0 "... the same without it"                 "$P" -- "$(bash_call "$form $(sed 's/made-up-token/word/g; s/found/b/g' <<<"$args")")"
+    done
+    for args in '--fill' '-f' '--fill-first' '--fill-verbose' '--editor' '-e' '--web' '-w' "--attach lib/a.txt $B" "-ta $B" "-dt a $B" \
+                "-t=a $B" '--title t -bx' "--title t $B --no-such-option" '--title t --body-file .ai/runs/0-25/missing' '--title t --body-file .ai/runs/0-25'; do
+        expect 2 "$form, a text the scan would not see: $args" "$P" -- "$(bash_call "$form $args")"
+    done
+    expect 2 "$form, a scan that cannot run"               env SCAN_MODE=broken "$P" -- "$(bash_call "$form --title t $B")"
+    expect 2 "$form, a scan that answers neither"          env SCAN_MODE=other "$P" -- "$(bash_call "$form --title t $B")"
+done
+why=$(cd "$WORK/repo" && bash_call "gh pr create --title 'a made-up-token' $B" | "$P" 2>&1 >/dev/null)
+case "$why" in *made-up-token*) echo "::error::the refusal prints the value: $why"; failures=$((failures+1)) ;;
+    *"github-pat in the text, line 1"*) echo "  ok: the refusal names the rule and the line, not the value" ;;
+    *) echo "::error::the refusal does not name the finding: $why"; failures=$((failures+1)) ;; esac
+why=$(cd "$WORK/repo" && bash_call "gh pr create --title t $B" | SCAN_MODE=many "$P" 2>&1 >/dev/null)
+case "$why" in *"line 6"*) echo "::error::the refusal lists more than five findings: $why"; failures=$((failures+1)) ;;
+    *"line 5: a secret (and 2 more)"*) echo "  ok: more than five findings: five named, the rest counted" ;;
+    *) echo "::error::the refusal does not count the findings it leaves out: $why"; failures=$((failures+1)) ;; esac
+why=$(cd "$WORK/repo" && bash_call "gh pr create --title t $B" | SCAN_MODE=raw "$P" 2>&1 >/dev/null)
+case "$why" in *a-raw-value*) echo "::error::the refusal prints a raw line of a scan that found something: $why"; failures=$((failures+1)) ;;
+    *"no ::error line of its own"*) echo "  ok: a finding in the text without an ::error line: said so, its raw line not printed" ;;
+    *) echo "::error::the refusal does not say that the scan named nothing: $why"; failures=$((failures+1)) ;; esac
+(cd "$WORK/repo" && bash_call "gh pr create --body-file .ai/runs/0-25/open --title 'the \"title\"' --label autopilot" | SCAN_TEXT="$WORK/scan-text" "$P" >/dev/null 2>&1)
+if [ "$(cat "$WORK/scan-text" 2>/dev/null)" = $'the "title"\nno end of line' ]; then echo "  ok: the scan reads the title, then the body's file"
+else echo "::error::the scan read '$(cat "$WORK/scan-text" 2>/dev/null)'"; failures=$((failures+1)); fi
+(cd "$WORK/repo" && bash_call 'gh pr create --body "the body" --title "the title"' | SCAN_TEXT="$WORK/scan-text" "$P" >/dev/null 2>&1)
+if [ "$(cat "$WORK/scan-text" 2>/dev/null)" = $'the title\nthe body' ]; then echo "  ok: the title is scanned first, whatever the options' order"
+else echo "::error::with --body before --title the scan read '$(cat "$WORK/scan-text" 2>/dev/null)'"; failures=$((failures+1)); fi
+expect 0 "a command that publishes no text is not scanned" env SCAN_MODE=broken "$P" -- "$(bash_call 'gh pr edit 12 --add-label shadow')"
+expect 2 "a configuration without secretScan: no text"     env FACTORY_BASE_REF=refs/heads/cfg-noscan "$P" -- "$(bash_call "gh pr create --title t $B")"
+lib_fails "gh_label_unsafe: the body's file cannot be copied" gh_label_unsafe "gh pr create --title t $B" 'cat() { return 1; }'
+lib_fails "gh_label_unsafe: no temporary file"             gh_label_unsafe "gh pr create --title t $B" 'mktemp() { return 1; }'
+(cd "$WORK/repo" && git tag -d word-blob >/dev/null && git reset -q --hard HEAD~1 && rm -rf docker lib .env .ai/runs/0-25/b .ai/runs/0-25/found .ai/runs/0-25/open .ai/runs/0-25/link "$WORK/run")
 
 echo "a newline inside a quoted word (review of #0-130, sec-4e1a)"
 expect 2 "git grep: newline makes a fake --"         "$P" -- "$(bash_call $'git grep \'x\n--\' --untracked --no-exclude-standard -e PASSWORD')"

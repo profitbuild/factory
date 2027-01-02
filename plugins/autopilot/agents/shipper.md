@@ -56,6 +56,14 @@ goes into the list too.
 The one exception is step 7's `gh pr merge <number> --merge --auto`: denied in shadow mode until phase 3
 (`docs/ai-factory.md`), it joins the list when phase 3 allows it.
 
+**The title and the body are scanned for a secret** before `gh pr create` and `gh pr edit` run (backlog #0-436): they are
+public at once. A refusal that says the secret scan found something names the rule and the line, the title's line
+counted first; it names at most five and counts the rest. Replace only the string it means with `[redacted: <rule>]`,
+but everywhere it stands in the title and the body's file, a verdict's JSON included, not only on the lines named: you
+have one more try. Say in the body's `## Review` that you did, and run the command once more. Never write the string
+anywhere else, your answer included, and never add an allow marker: none counts there. Refused again, or a scan that
+could not run: open no pull request, put the rule and the line in `error`, and end with `git switch main`.
+
 <!-- commands:start -->
 - `git status --short`
 - `git rev-parse --abbrev-ref HEAD`
