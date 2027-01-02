@@ -47,7 +47,8 @@ alternative). The same rules as `plugins/autopilot/skills/review-procedure/SKILL
    position), "Not queued" (each open item you left out, one line why), "Changes to BACKLOG.md".
    Replace the previous queue's rows, except its groups (rows with a `Group`, done ones too), which stay as they are
    until the last row of the group is done (`planning.md`, "When to re-plan"); other done items drop out. Your rows
-   come after the kept groups, unless a dependency puts one earlier.
+   come after the kept groups, unless a dependency puts one earlier. Keep the section `## Target` word for word: it is
+   the owner's, and the order serves it. Without one, write none.
 
 Prefer 5–15 rows of your own, besides the kept groups: a queue that reaches far into the future is re-planned before it
 is used.

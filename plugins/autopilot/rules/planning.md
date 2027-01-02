@@ -20,6 +20,9 @@ part the scripts read is the table between the markers; everything else is for t
 ```markdown
 # Execution queue — <date>
 
+## Target
+<what the work is meant to reach, one target at a time, and where its reasons stand>
+
 <!-- queue:start -->
 | # | Item | Why here |
 |---|---|---|
@@ -40,6 +43,8 @@ part the scripts read is the table between the markers; everything else is for t
 - #0-N: Touches added / Depends on #0-M added — <one line why>
 ```
 
+- **Target** (backlog #0-429): the owner's, in a few sentences; no agent writes or changes it. `/autopilot:direction`
+  judges the finished items and the order against it, and judges nothing without one. The autopilot does not read it.
 - **Item**: one backlog item per row, `#0-N`. Rows are in execution order; `#` is informational.
 - **Group** (optional, a column of its own between `#` and `Item`): a name for rows done as one piece of work, such as
   the packages of a plan; its rows stand together. The columns are read by their header's names, and a queue without
@@ -158,6 +163,11 @@ Work that an item shows is needed, but that is not part of the item:
   `ready`, and once its parent is done, it is taken **before** a High bug and the next queue row (`next-item.sh`), so it
   runs right after the item it came from, without a new plan.
 
+**An item added in the owner's session** (a review's follow-up, a research's, a challenge's) gets its place in the same
+change: a row of the queue, or a line under "Not queued" with why it has none (backlog #0-429). A product may say in its
+`CLAUDE.md` which of the two is the default. The autopilot's follow-ups above are outside this: an agent cannot write the
+queue, and they have a lane of their own.
+
 ## When to re-plan
 
 The queue is done (`next-item.sh` says so), a BLOCKED item changes what can follow, an audit or an ADR
@@ -166,6 +176,11 @@ the queue's other rows, and keeps every group the owner put in it (rows with a `
 row of the group is done: such a plan is ordered already and moves whole. The planner's own rows come after the kept
 groups, unless a dependency puts one earlier: 5 to 15 of them, besides the groups; what is further away keeps its
 priority only.
+
+Whether the queue still leads to its target is asked by `/autopilot:direction` (backlog #0-429), which the owner starts:
+it judges the items closed and added since its last report, the order of the next open groups and any drift from a
+decision, and proposes at most 8 changes. It does not write a new queue. `autopilot-backlog` shows how many items were
+closed since the last report.
 
 ## Calibration
 

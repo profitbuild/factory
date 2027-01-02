@@ -9,7 +9,7 @@
 # Since backlog #0-365 live also means the session's Claude Code binary is the version .devcontainer/claude-code.pin
 # names on the base (_common.sh's claude_code_on_pin, the preflight's check, and its known limit): on a host whose Claude
 # Code updated itself the hooks run on input no measurement covers. Only what runs this script is held to the pin: the
-# skills review, accept, ready and plan-backlog and the three workflows above, not /autopilot:research,
+# skills review, accept, ready, plan-backlog and direction and the three workflows above, not /autopilot:research,
 # /autopilot:challenge or a session that runs none of them. The base is base_ref's, a run's lock first: a lock a stopped
 # run left holds the session to that run's pin, and the reason says so.
 #   plugin-live.sh            (no arguments)

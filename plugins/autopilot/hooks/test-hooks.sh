@@ -1533,6 +1533,17 @@ expect 2 "plugin twin: the plugin's reviewer is refused rm"  "$R" --agent autopi
 expect 0 "plugin twin: the plugin's reviewer runs git status" "$R" --agent autopilot:review-general -- "$(agent_call autopilot:review-general Bash command 'git status')"
 expect 0 "plugin twin: a bare name is another agent"         "$R" --agent autopilot:review-general -- "$(agent_call review-general Bash command 'rm -rf x')"
 expect 0 "plugin twin: another plugin's agent is another"    "$R" --agent autopilot:review-general -- "$(agent_call other:review-general Bash command 'rm -rf x')"
+# The direction's agent (backlog #0-429), by the entry hooks.json gives it: read-only git, no gh, nothing that writes.
+direction_entry=$(jq -r '.hooks.PreToolUse[].hooks[].command | select(contains("readonly-bash.sh") and contains("autopilot:audit-direction")) | sub("^.*readonly-bash.sh "; "")' "$(dirname "$R")/hooks.json")
+if [ -n "$direction_entry" ]; then
+    read -r -a direction_args <<<"$direction_entry"
+    expect 0 "audit-direction reads git"                     "$R" "${direction_args[@]}" -- "$(agent_call autopilot:audit-direction Bash command 'git log --oneline -5')"
+    expect 2 "audit-direction has no gh"                     "$R" "${direction_args[@]}" -- "$(agent_call autopilot:audit-direction Bash command 'gh pr list')"
+    expect 2 "audit-direction commits nothing"               "$R" "${direction_args[@]}" -- "$(agent_call autopilot:audit-direction Bash command 'git commit -m x')"
+    expect 2 "audit-direction writes no file"                "$R" "${direction_args[@]}" -- "$(agent_call autopilot:audit-direction Bash command 'echo x > .ai/plan/queue.md')"
+else
+    echo "::error::no readonly-bash.sh entry of hooks.json names autopilot:audit-direction"; failures=$((failures+1))
+fi
 for bad in 'autopilot:' ':review-general' 'autopilot::review-general' 'a:b:c' 'autopilot:review-general,:x' 'Autopilot:x'; do
     expect 2 "plugin twin: --agent '$bad' is refused"        "$R" --agent "$bad" -- "$(agent_call implementer Bash command 'git status')"
 done

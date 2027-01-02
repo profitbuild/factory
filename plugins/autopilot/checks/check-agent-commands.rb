@@ -126,6 +126,7 @@ EXEMPT = {
   'review-architecture' => READ_ONLY, 'review-docs' => READ_ONLY, 'review-general' => READ_ONLY,
   'review-k8s' => READ_ONLY, 'review-migration' => READ_ONLY, 'review-performance' => READ_ONLY,
   'review-security' => READ_ONLY,
+  'audit-direction' => READ_ONLY,
   'audit-pipeline' => "#{READ_ONLY}, plus gh's read commands (--gh-read)",
   'audit-reviewers' => "#{READ_ONLY}, plus gh's read commands (--gh-read)",
   'architect' => "#{READ_ONLY}, plus git add of its own paths and its one commit form (--architect, #0-203)",

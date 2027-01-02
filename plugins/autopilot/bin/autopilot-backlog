@@ -22,6 +22,8 @@
 #     clone's HEAD and its origin's address are read, with --git-dir: git runs no program that clone's configuration
 #     names for them, as `git status` would (core.fsmonitor). A clone git cannot read is named, never skipped silently.
 #     The autopilot's own lock reads none of this: a clone left behind never holds the autopilot back.
+# Its first lines also say how many items were closed since the last report of /autopilot:direction (backlog #0-429): a
+# reminder with no threshold, which blocks nothing. A report it cannot use is said there, and the view goes on.
 # It writes nothing: no file, no ref (no fetch: run `git fetch` first for the newest), no state of the autopilot.
 #
 # A group is the queue's Group column; a row with none is a group of its own. A group is open while a row of it is not
@@ -79,6 +81,14 @@ if [ "$(jq -r '.valid' <<<"$check" 2>/dev/null)" != true ]; then
         | sed 's/^/  /' >&2 || echo "  check-queue.sh gave no answer" >&2
     exit 1
 fi
+direction_last "$base"
+case $? in
+    0) if closed=$(closed_since "$DIRECTION_BASE" "$base"); then
+           direction="Closed since the last direction report ($DIRECTION_REPORT): $(jq length <<<"$closed"). /autopilot:direction judges them and the order."
+       else direction="Closed since the last direction report: unknown, $DIRECTION_BASE has no BACKLOG-DONE.md."; fi ;;
+    2) direction="No direction report yet: /autopilot:direction <date> judges the items closed since then and the order." ;;
+    *) direction="Closed since the last direction report: unknown, $DIRECTION_WHY." ;;
+esac
 # The paths every item writes, left out of the comparison of files (#0-403 AC10): the backlog's own files, the pin and
 # the pinned copy as a whole (autopilot-vendor rewrites plugins/autopilot/ for every change of the plugin; a file in it,
 # named as one, is still compared).
@@ -143,7 +153,7 @@ locks=$(printf '%s\n%s\n' "$heads" "$local_branches" | sed '/^$/d' | jq -R . | j
 view=$(printf '%s' "$BACKLOG_ITEMS" | jq -r --argjson 'done' "$DONE_IDS" --argjson q "$queue" --argjson locks "$locks" \
       --argjson prs "$plugin_prs" --arg repo "$plugin_repo" --argjson unknown "$unknown" --argjson n "$n" \
       --argjson shared "$shared" --argjson clones "$clones" --arg unread "$unread" --argjson prefixOf "$BRANCH_PREFIX_OF" \
-      --arg base "$base" --arg head "$head" --arg when "$when" '
+      --arg direction "$direction" --arg base "$base" --arg head "$head" --arg when "$when" '
   . as $items
   | ($items | map({key: .id, value: .}) | from_entries) as $byId
   | '"$LOCKED_BY_JQ"'
@@ -191,6 +201,7 @@ view=$(printf '%s' "$BACKLOG_ITEMS" | jq -r --argjson 'done' "$DONE_IDS" --argjs
       | select(($common | length) > 0)
       | "#\($a.item) and #\($b.item) (\($a.s), \($b.s)) both name \($common | join(", "))"]) as $warnings
   | "Queue at \($base[0:12]) (\($head | ltrimstr("refs/remotes/")), \($when)): \([$rows[] | select(.s == "done")] | length) of \($rows | length) rows done, \($open | length) of \($groups | length) groups open"
+    + "\n" + $direction
     + (if ($shown | length) == 0 then "\n\nEvery row of the queue is done: run /autopilot:plan-backlog for the next one." else "" end)
     + ([$shown[] as $g
         | "\n\n" + $g
