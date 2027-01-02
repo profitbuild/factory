@@ -483,10 +483,11 @@ commit_unsafe() {
 # file under .ai/runs/, and --template, which would put any file into the text, is refused.
 # And the text it publishes is scanned for a secret (backlog #0-436): the title and the body are public once gh runs, a
 # model wrote them, and no scan of the commits reads them. Every --title, --body and --body-file goes to secret_scan in
-# one text, after every other rule has passed; a command that publishes no text is not scanned. So that no text goes out
-# unseen, the options are a closed list: one it does not know is refused (`--fill` takes the text from the commits,
-# `--editor` and `--web` from elsewhere, `--attach` uploads a file), and a short option is a word of its own (`-tx` and
-# `-dF x` hid a value).
+# one text, after every other rule of this function has passed; a command that publishes no text is not scanned. The scan
+# is for a secret let out by mistake: it does not see one written in another encoding's bytes (a UTF-16 file). So that no
+# text goes out unscanned, the options are a closed list: one it does not know is refused (`--fill` takes the text from
+# the commits, `--editor` and `--web` from elsewhere, `--attach` uploads a file), and a short option is a word of its
+# own (`-tx` and `-dF x` hid a value).
 # gh_labels_load — sets GH_LABELS_ALLOWED and GH_LABELS_REMOVABLE from the base's configuration; returns 2 on any
 # failure (no base, a configuration that does not validate, a role without a name), so the guard refuses, with the
 # reason in GH_LABELS_WHY (not on stdout: a $(...) would lose the lists it sets).
@@ -616,7 +617,8 @@ gh_label_unsafe() {
 # secret_scan <its arguments> — runs the configuration's secretScan.command (`<from> <to>`, or `--text` with the text on
 # stdin) from the repository's root and returns its exit status: 0 nothing found, 1 a finding, any other: it could not
 # scan, which a caller refuses too. SCAN_WHY is then the scan's ::error lines (the rule and the place, never the value),
-# at most five, or its first line. The caller has read the base's configuration (base_config). The one way the guards
+# at most five and how many more there are. Without one it is the scan's first line, but never for a finding: that line
+# could hold the value. The caller has read the base's configuration (base_config). The one way the guards
 # run the scan: of a push (guard-git-push.sh, backlog #0-156) and of a pull request's text (gh_label_unsafe, #0-436).
 secret_scan() {
     local cmd root out rc line errors="" n=0 first=""
@@ -630,7 +632,9 @@ secret_scan() {
         [ -n "$first" ] || first=$line
         case "$line" in '::error'*) [ "$n" -lt 5 ] && errors="$errors${errors:+ }$line"; n=$((n+1)) ;; esac
     done <<<"$out"
-    SCAN_WHY=${errors:-${first:0:300}}
+    [ "$n" -le 5 ] || errors="$errors (and $((n-5)) more)"
+    if [ "$rc" -eq 1 ]; then SCAN_WHY=${errors:-the scan gave no ::error line of its own}
+    else SCAN_WHY=${errors:-${first:0:300}}; fi
     return "$rc"
 }
 

@@ -74,6 +74,8 @@ fi
 case "${SCAN_MODE:-clean}" in
     clean) exit 0 ;;
     found) echo "::error file=a.txt,line=3::generic-api-key in commit 0123456789ab"; exit 1 ;;
+    many) for i in 1 2 3 4 5 6 7; do echo "::error::github-pat in the text, line $i: a secret"; done; exit 1 ;;
+    raw) echo "Finding: a-raw-value"; exit 1 ;;
     broken) echo "::error::no betterleaks to scan with"; exit 2 ;;
 esac
 exit 3
@@ -648,6 +650,10 @@ lock_sha=$(awk '{print $2}' "$WORK/repo/.git/autopilot/LOCK")
 why=$(cd "$WORK/repo" && bash_call 'git push -u origin fix/0-25-maintain-x' | SCAN_MODE=found SCAN_ARGS="$WORK/scan-args" "$GP" 2>&1 >/dev/null)
 case "$why" in *"${lock_sha:0:12}..fix/0-25-maintain-x"*"generic-api-key in commit 0123456789ab"*) echo "  ok: the refusal names the range and the scan's finding" ;;
     *) echo "::error::the push guard's refusal does not name the range and the finding: $why"; failures=$((failures+1)) ;; esac
+why=$(cd "$WORK/repo" && bash_call 'git push -u origin fix/0-25-maintain-x' | SCAN_MODE=raw "$GP" 2>&1 >/dev/null)
+case "$why" in *a-raw-value*) echo "::error::the push guard prints a raw line of a scan that found something: $why"; failures=$((failures+1)) ;;
+    *"no ::error line of its own"*) echo "  ok: a finding without an ::error line: said so, its raw line not printed" ;;
+    *) echo "::error::the push guard does not say that the scan named nothing: $why"; failures=$((failures+1)) ;; esac
 if [ "$(cat "$WORK/scan-args" 2>/dev/null)" = "$lock_sha refs/heads/fix/0-25-maintain-x" ]; then echo "  ok: the scan reads <the lock's base commit>..refs/heads/<branch>"
 else echo "::error::the scan read '$(cat "$WORK/scan-args" 2>/dev/null)'"; failures=$((failures+1)); fi
 # Review round 1 of #0-156 (sec-5c1e): a local branch named origin/main at HEAD would have made origin/main..<branch>
@@ -1394,6 +1400,14 @@ why=$(cd "$WORK/repo" && bash_call "gh pr create --title 'a made-up-token' $B" |
 case "$why" in *made-up-token*) echo "::error::the refusal prints the value: $why"; failures=$((failures+1)) ;;
     *"github-pat in the text, line 1"*) echo "  ok: the refusal names the rule and the line, not the value" ;;
     *) echo "::error::the refusal does not name the finding: $why"; failures=$((failures+1)) ;; esac
+why=$(cd "$WORK/repo" && bash_call "gh pr create --title t $B" | SCAN_MODE=many "$P" 2>&1 >/dev/null)
+case "$why" in *"line 6"*) echo "::error::the refusal lists more than five findings: $why"; failures=$((failures+1)) ;;
+    *"line 5: a secret (and 2 more)"*) echo "  ok: more than five findings: five named, the rest counted" ;;
+    *) echo "::error::the refusal does not count the findings it leaves out: $why"; failures=$((failures+1)) ;; esac
+why=$(cd "$WORK/repo" && bash_call "gh pr create --title t $B" | SCAN_MODE=raw "$P" 2>&1 >/dev/null)
+case "$why" in *a-raw-value*) echo "::error::the refusal prints a raw line of a scan that found something: $why"; failures=$((failures+1)) ;;
+    *"no ::error line of its own"*) echo "  ok: a finding in the text without an ::error line: said so, its raw line not printed" ;;
+    *) echo "::error::the refusal does not say that the scan named nothing: $why"; failures=$((failures+1)) ;; esac
 (cd "$WORK/repo" && bash_call "gh pr create --body-file .ai/runs/0-25/open --title 'the \"title\"' --label autopilot" | SCAN_TEXT="$WORK/scan-text" "$P" >/dev/null 2>&1)
 if [ "$(cat "$WORK/scan-text" 2>/dev/null)" = $'the "title"\nno end of line' ]; then echo "  ok: the scan reads the title, then the body's file"
 else echo "::error::the scan read '$(cat "$WORK/scan-text" 2>/dev/null)'"; failures=$((failures+1)); fi
